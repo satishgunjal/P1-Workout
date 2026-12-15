@@ -69,11 +69,10 @@ final class CoachModel {
         /// gone / rejected) moved ONTO the proposal so one card resolving never disturbs its siblings.
         var proposals: [WriteProposal] = []
 
-        /// The Health data card of this exchange (feature "coach-health-readiness", decision 19), or nil for none:
-        /// `.pending` when THIS live turn recorded an ask for the Health consent, then `.allowed` or `.declined`.
-        /// In memory only, like the cards above: never stored, never rebuilt by `loadThread`, gone after a relaunch.
-        /// The logic is in `CoachModelHealth.swift`.
+        /// Feature "coach-health-readiness": the Health data card (decision 19, `CoachModelHealth.swift`) and the re-read
+        /// line (decisions 24–29, `CoachModelHealthRecheck.swift`), or nil. In memory only, like the cards above.
         var healthCard: HealthCard? = nil
+        var healthRecheck: HealthRecheck? = nil
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -133,8 +132,8 @@ final class CoachModel {
     /// The readiness source every turn's Health seam reads (feature "coach-health-readiness", decision 6). nil =
     /// `HealthKitManager.shared`, resolved by `AgentHealthSeam`'s own init; tests inject a fake.
     private let healthReadiness: AgentHealthReadinessSource?
-    /// The Health seam of the in-flight turn, kept beside `pendingSink` so `settle` can read whether the turn
-    /// recorded an ask for the Health consent (`accessAsks > 0`); cleared on settle.
+    /// The Health seam of the in-flight turn, kept beside `pendingSink` so `settle` can read its ask for the Health
+    /// consent (`accessAsks > 0`) and whether a re-read is due (`recheckBaseline`); cleared on settle.
     private var pendingHealthSeam: AgentHealthSeam?
 
     /// Phase 5.3c — consecutive auto-continuations since the last HUMAN action (a user message or a
@@ -1197,6 +1196,7 @@ final class CoachModel {
         let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
         input = ""
+        noteTypedSendForHealthRecheck()   // decision 27 (b): a re-read's follow-up never talks over this message
         // A fresh user message is a human action — reset the continuation chain (D5): whatever runs next
         // is user-initiated, not an auto-continuation.
         continuationDepth = 0
@@ -1241,7 +1241,7 @@ final class CoachModel {
         // A continuation gets its own sink too — the writes IT proposes still bail to confirm cards.
         let sink = WriteProposalSink()
         pendingSink = sink
-        // This turn's Health seam (decision 6), typed or continuation: `live` offers the tools; settle reads its asks.
+        // This turn's Health seam (decision 6), typed or continuation: `live` offers the tools; settle reads it.
         let healthSeam = AgentHealthSeam(readiness: healthReadiness)
         pendingHealthSeam = healthSeam
         // Follow-up (y): where the copy stands NOW, as this turn begins — settle ties and validates its cards against
@@ -1292,8 +1292,8 @@ final class CoachModel {
         // Follow-up (y): this turn's copy capture, read once and cleared on every outcome.
         let copyCapture = pendingCopyCapture
         pendingCopyCapture = nil
-        // The Health seam of this turn: did it record an ask for the Health consent? Read once, cleared on every outcome.
-        let askedForHealth = (pendingHealthSeam?.accessAsks ?? 0) > 0
+        // This turn's Health seam — its ask (the card) and its re-read (decision 16). Read once, cleared on every outcome.
+        let healthSeam = pendingHealthSeam, askedForHealth = (pendingHealthSeam?.accessAsks ?? 0) > 0
         pendingHealthSeam = nil
         switch outcome {
         case .ran(let turn):
@@ -1354,8 +1354,7 @@ final class CoachModel {
             // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker never
             // produces a card (L13/Build 9b); on an empty answer strip/firstFact yield ""/nil (card-only).
             // (`settledProposals` was read and copy-validated above, before the status switch.)
-            // Feature "coach-health-readiness" (decision 19): a turn that recorded an ask for the Health consent joins
-            // too, even with no text and no write card, and its exchange carries the Health data card, pending.
+            // A turn that asked for the Health consent joins too, even with no text or card: its card pending (decision 19).
             if !turn.responseText.isEmpty || !settledProposals.isEmpty || askedForHealth {
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,
@@ -1368,6 +1367,7 @@ final class CoachModel {
                 // Follow-up (y): a new copy card is born done, or retires the older cards for its set.
                 settleCopyTies(inExchange: turn.id)
                 markHealthAnswer(turn)   // A49: the marker the retention trim cannot erase (`CoachModelHealth.swift`)
+                startHealthRecheckIfDue(after: turn, seam: healthSeam)   // decisions 16, 24 (`CoachModelHealthRecheck`)
             }
             // Follow-up (bk): a run that began before its copy's workout ended on a screen, and settles after, must not
             // leave a live card for that copy — ending it here retires the new tied card too.
@@ -1427,26 +1427,25 @@ final class CoachModel {
         }
     }
 
-    // MARK: - Health hooks: the logic is in `CoachModelHealth.swift`; these exist because the stores are private here.
+    // MARK: - Health hooks: the logic is in `CoachModelHealth*.swift`; these exist because the stores are private here.
 
-    /// The user's Health decision, on the model's consent store (the chosen provider's record, current version).
     func recordHealthDecision(granted: Bool) { consent.setDecision(granted: granted, scope: .health) }
     var isHealthConsentGranted: Bool { consent.isGranted(.health) }   // the chosen provider's Health consent, now
     var conversationCutoffStore: ConversationCutoffStore { cutoffStore }   // A49: the cutoff and the Health marker
-    var conversationContext: ModelContext { context }   // the model's store, for the A49 history check
+    var conversationContext: ModelContext { context }   // the model's store: the A49 history check, the re-read
 
-    /// Sets one exchange's Health card state; an exchange not in the thread is left alone.
-    func setHealthCard(_ state: HealthCard, forExchange exchangeID: UUID) {
+    /// Changes one exchange in the thread; an exchange not in it is left alone.
+    func updateExchange(_ exchangeID: UUID, _ change: (inout Exchange) -> Void) {
         guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
-        thread[index].healthCard = state
+        change(&thread[index])
     }
 
-    /// Starts the ONE continuation an Allow tap may start; a tap is a human action, so the depth resets to 0 before
-    /// this one counts (as Continue copy does). The caller checks when.
-    func startHealthAllowedContinuation() {
-        continuationDepth = 0
+    /// Starts ONE Health continuation (Allow, the re-read). A tap is a human action, so `afterTap` resets the depth to
+    /// 0 first (as Continue copy does); the re-read's start does not. Either counts one. The caller checks when.
+    func startHealthContinuation(_ signal: String, afterTap: Bool) {
+        if afterTap { continuationDepth = 0 }
         continuationDepth += 1
-        beginRun(.continuation(Self.healthAllowedSignal))
+        beginRun(.continuation(signal))
     }
 
     // MARK: - Controls

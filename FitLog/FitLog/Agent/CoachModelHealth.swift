@@ -59,7 +59,7 @@ extension CoachModel {
         // answer), so the continuation's request would not carry the question its signal points to (review R3-1:F2).
         guard let latest = thread.last, latest.id == exchangeID, !latest.answer.isEmpty,
               phase != .running, !hasPendingCardInLatestExchange else { return }
-        startHealthAllowedContinuation()
+        startHealthContinuation(Self.healthAllowedSignal, afterTap: true)   // a tap: the depth resets to 0, then 1
     }
 
     /// The user tapped **Not now** on an exchange's Health data card. Only while that card is pending. Records a
@@ -148,5 +148,10 @@ extension CoachModel {
     /// The Health card state of the exchange `exchangeID`, or nil when it has none (or is not in the thread).
     func healthCard(of exchangeID: UUID) -> HealthCard? {
         thread.first { $0.id == exchangeID }?.healthCard
+    }
+
+    /// Sets one exchange's Health card state; an exchange not in the thread is left alone.
+    func setHealthCard(_ state: HealthCard, forExchange exchangeID: UUID) {
+        updateExchange(exchangeID) { $0.healthCard = state }
     }
 }

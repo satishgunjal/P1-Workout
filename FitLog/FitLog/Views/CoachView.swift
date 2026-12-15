@@ -281,6 +281,8 @@ struct CoachView: View {
                                 onNotNow: { model.declineHealthTapped(exchange.id) },
                                 onAllow: { model.allowHealthTapped(exchange.id) })
             }
+            // The re-read line (decisions 24–29): in memory only. `Views/CoachHealthRecheckLine.swift`.
+            if let recheck = exchange.healthRecheck { CoachHealthRecheckLine(text: recheck.line) }
         }
     }
 

@@ -474,8 +474,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   which the turn no longer shows that it read Health: when an answered Coach turn that read Health settles,
   `CoachModel.markHealthAnswer` stores its `createdAt` (the newest wins) through the model's cutoff store
   (`ConversationCutoffStore.healthAnswerMarker()` / `setHealthAnswerMarker(_:)`; in production UserDefaults under
-  `agentConversationHealthAnswerMarker`, a device preference beside the cutoff — not schema, not backup; a no-op by
-  default for other stores), and the check cuts when the marker is after the visible lower bound
+  `agentConversationHealthAnswerMarker`, a device preference beside the cutoff — not schema, not backup; in a UI-test
+  launch the scripted path keeps it in memory for the launch, like the launch's consent, while the cutoff stays in
+  UserDefaults (`UITestLaunchConversationCutoff`); a no-op by default for other stores), and the check cuts when the marker is after the visible lower bound
   (`ConversationVisibility.lowerBound(cutoff)`), as the visibility rule compares `createdAt`. The marker is a time,
   never a Health figure; a turn that read no Health figure, trimmed or not, leaves it unchanged, so a user who never
   had a Health answer is never cut. Delete-all clears the cutoff but leaves the marker: with the Health consent not
@@ -563,7 +564,9 @@ signals), `Agent/ClaudeRequestBody.swift`.
   text of degraded and cancelled turns stays.
 - The cutoff is a timestamp under `agentConversationCutoff` in UserDefaults; clearing hides turns and deletes
   nothing. Delete-all removes the key. Beside it the same store keeps the Health-answer marker
-  (`agentConversationHealthAnswerMarker`, "Consent and spend"); it changes no turn's visibility.
+  (`agentConversationHealthAnswerMarker`, "Consent and spend"); it changes no turn's visibility. In a UI-test launch
+  the scripted path keeps the marker in memory for the launch, like the launch's consent; the cutoff stays in
+  UserDefaults.
 - **Backstop.** `ConversationWindow.fit` drops whole exchanges oldest-first until the window fits 24,000
   characters (characters, not tokens — there is no offline tokenizer); a user message starts each drop unit, and
   the newest unit is always kept.
@@ -634,8 +637,9 @@ unknown name returns `error`.
   rule or access state; tests inject a fake.
 - **The Health seam.** `AgentHealthSeam`, one per turn like the write tools' proposal sink, holds the readiness
   source (`HealthKitManager.shared` by default); the clock, calendar and display locale (the device's by default) —
-  every date, "today", "Read at" and figure the two figure tools produce uses them, and the calendar's time zone; and
-  the turn's record of asks for the Health consent, `accessAsks` (0 or 1). Recording an ask grants nothing.
+  every date, "today", "Read at" and figure the two figure tools produce uses them, and the calendar's time zone; the
+  turn's record of asks for the Health consent, `accessAsks` (0 or 1); and whether a re-read is due,
+  `recheckBaseline` (below). Recording an ask grants nothing.
 - **Schemas by consent.** Decided once, when the family is built, from the Health consent of the provider chosen
   then: not granted → exactly `request_health_access`; granted → exactly `get_readiness`, then
   `get_readiness_history`. Never all three, and never a figure tool without the consent.
@@ -693,9 +697,27 @@ unknown name returns `error`.
   (one the coding cannot read has only `date`, `weekday` and `headline`), and `daysWithRecord` and `verdictCounts`
   stay whole; `detailedRecords` is how many of the newest records keep their detail — `daysWithRecord` when
   everything fits.
+- **The re-read after an answer.** A `get_readiness` call that used today's reading from memory (the first branch of
+  "Which reading", no refresh) and returned `data` marks a re-read due on its seam, with that result
+  (`recheckBaseline`; the latest such call wins). A call that awaited a refresh, an `unavailable` result and
+  `get_readiness_history` mark nothing. Coach acts on the mark only for a TYPED turn — a continuation has no user
+  text — whose exchange joined the thread with answer text (`CoachModel.startHealthRecheckIfDue`,
+  `Agent/CoachModelHealthRecheck.swift`, called by settle). Settle completes first; then, in a task the model owns,
+  the exchange shows the line "Checking Apple Health again…" (coach.md "The thread") and `AgentHealthReadiness.reread`
+  awaits ONE `refresh()` of that seam's source and, while a refresh is still running, its end (as "Which reading"
+  does), then builds `get_readiness`'s `data` result again with the same function, the same seam (source, clock,
+  calendar, locale) and the model's context. `sameReading` compares it with the marked result, `readAt` left out; a
+  source that is then not connected (an `unavailable` result) counts as different. **Equal:** the line becomes
+  "Checked again at {time} — nothing changed", {time} the source's `lastRefreshed` in the seam's locale's short time
+  style and its calendar's time zone, as `ReadinessFormat.readAt` formats its time; no provider call, no turn,
+  nothing stored. **Different:** the line is removed, and at most one follow-up continuation starts ("Continuations
+  and copy machinery", "The re-read start"). The re-read sends nothing itself and checks no consent; it stores
+  nothing. The follow-up is a continuation, so its own `get_readiness` marks no re-read: one follow-up per answer at
+  most, and never a second refresh from it.
 
 Files: `Agent/AgentHealthToolExecutor.swift`, `Agent/AgentHealthSchemas.swift`, `Agent/AgentHealthSeam.swift`,
-`Agent/AgentHealthReadiness.swift`, `Agent/AgentHealthHistory.swift`, `Agent/WriteToolExecutorComposite.swift`.
+`Agent/AgentHealthReadiness.swift`, `Agent/AgentHealthHistory.swift`, `Agent/WriteToolExecutorComposite.swift`,
+`Agent/CoachModelHealthRecheck.swift` (the re-read).
 
 ### Exercise matching
 
@@ -916,6 +938,21 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   consent and shows the allowed line: no continuation, no provider call. Its signal, `CoachModel.healthAllowedSignal`, exactly:
   "CONTINUATION — there is no new user message. The user just tapped Allow on the Health data card, so you may now
   read their readiness and Apple Health figures with the Health tools. Answer the user's last question now."
+- **The re-read start — the one start without a tap.** When Coach's re-read of Apple Health after a typed answer
+  finds today's readiness different from what the answer used ("Health tools", "The re-read after an answer";
+  `Agent/CoachModelHealthRecheck.swift`), it removes the line and starts ONE continuation through
+  `beginRun(.continuation(…))` → `performContinuation` — only while ALL five hold, decided in one pure function,
+  `CoachModel.healthRecheckStartsFollowUp`: (a) the chosen provider's Health consent is still granted; (b) that
+  exchange is still the latest in the thread and the user has sent nothing since (every typed send marks the
+  exchanges whose re-read is running, `noteTypedSendForHealthRecheck`, so one that left no exchange counts too);
+  (c) no turn is running; (d) no card is pending in the latest exchange (`hasPendingCardInLatestExchange`); (e)
+  `continuationDepth` is under `maxConsecutiveContinuations`. Otherwise nothing is sent. No human acted, so the depth
+  is NOT reset: it is checked, then counted one, as on the confirm path. The continuation is built after the
+  re-read, with the Health consent granted, so its request offers `get_readiness`. As a continuation it marks no
+  re-read, so an answer gets at most one follow-up. Its signal, `CoachModel.healthRecheckSignal`, exactly:
+  "CONTINUATION — there is no new user message. FitLog read Apple Health again and today's readiness differs from
+  what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and
+  whether it changes your answer. Do not repeat what stayed the same."
 - **The ledger.** On confirming `start_session` with a source, `buildCopyLedger` reads the source's sets
   (`WorkoutRepository.orderedSets(forSessionID:)`) into `CopyTarget`s: exercise, `variationKey` (tidied by the same
   validator), set kind, reps, RIR, kg load. A target is unresolvable when its exercise is gone, its load is stack
@@ -986,6 +1023,7 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
 - **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
   copy shows when the next step is copyable; Skip this set when it is not.
 - File: `Agent/CoachModel.swift`; `Agent/CoachModelHealth.swift` (the Allow start);
+  `Agent/CoachModelHealthRecheck.swift` (the re-read start);
   `Agent/AgentPastWorkoutCopyTurn.swift` (the drop of finished-workout cards). Copy design labels D1–D10 map here
   (see History).
 
@@ -1141,8 +1179,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testAllow_recordsTheConsentBeforeTheContinuationStarts`, `testAllow_aSecondTapStartsNothing`,
   `testAllow_whileATurnRuns_*`, `testAllow_withALaterExchange_*`,
   `testAllow_onAnAskTurnWithNoAnswerText_recordsAndShowsTheLine_startsNoContinuation`,
-  `testHealthAllowedSignal_isTheApprovedText`). A write card pending in the latest exchange → NO GUARD. The re-read
-  start → not built yet (slice 4).
+  `testHealthAllowedSignal_isTheApprovedText`). A write card pending in the latest exchange → NO GUARD.
+- **The re-read start: a re-read that changed today's readiness after a typed answer starts exactly one
+  continuation with the approved signal, offering `get_readiness`, counted against the depth — and none when the
+  Health consent was taken back, the user sent anything since, a turn is running, a card is pending in the latest
+  exchange or the depth is at the maximum; a re-read that changed nothing sends nothing; no re-read after a refreshed
+  reading, a continuation or `get_readiness_history`** (A11). → `CoachHealthRecheckTests` (each condition alone
+  through the model, the depth through the one decision `healthRecheckStartsFollowUp`).
 - **The A49 history check catches a Health answer after the retention trim; a trimmed answer that read no Health
   figure sets no cutoff.** → `CoachHealthProviderSwitchTests`
   (`testTypedSend_afterAThumbsUpHealthAnswerWasTrimmed_andHealthNotGranted_setsTheCutoffBeforeTheRequest`,

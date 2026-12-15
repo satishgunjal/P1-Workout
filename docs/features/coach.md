@@ -260,11 +260,33 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **The settle rule:** a settled turn joins the thread when it produced text, a write card, or an ask for the
   Health consent ("The Health data card") — exactly one exchange either way. A continuation turn has no user text,
   so it shows as an answer with no question bubble.
+- **The re-read line** (agent-layer "Health tools"). When a TYPED question's turn read today's readiness from
+  memory — `get_readiness` found a reading from today and refreshed nothing — and its exchange joined the thread with
+  answer text, the exchange shows "Checking Apple Health again…" under its answer, after any Health data card
+  (`coachHealthRecheckLine`, a footnote in the secondary colour), while Coach reads Apple Health once more. The answer
+  is never held back for it. When the re-read says the same as what the answer used, the line becomes "Checked again
+  at {time} — nothing changed", {time} being the re-read's time in the device's short time style (en_US: "8:00 AM",
+  a narrow no-break space before AM), and nothing is sent. When it differs — or Health can no longer be read — the
+  line goes and Coach adds ONE short follow-up answer, with no question bubble, saying what changed and whether it
+  changes the answer (agent-layer "Continuations and copy machinery", "The re-read start"); it comes only while the
+  Health consent is still granted, that exchange is still the latest and the user has typed nothing since, no turn
+  is running, no card waits in the latest exchange and the continuation depth allows it. Otherwise the line goes and
+  nothing is sent. At most one follow-up per answer: the follow-up, like every continuation, shows no line, nor does
+  a turn whose reading had to be refreshed first or one that read only the readiness history.
+- **The re-read line is in memory only** (`Exchange.healthRecheck`): never stored, never rebuilt by `loadThread`, gone
+  after a relaunch.
+- **UI test.** `-uitestCoachHealthRecheck` (with `-uitestReadinessFixture`, whose first refresh reads the fixture at
+  08:00 today): idle, workout and Health consent granted; the scripted rounds, one queue for the launch — a
+  `get_readiness` call, a text answer, and a text answer for any later request. Pictures:
+  `coach-22-health-nothing-changed-dark` ("Checked again at 8:00 AM — nothing changed") and, with
+  `-uitestReadinessHoldRefresh` (every later refresh stays running), `coach-21-health-checking-dark` ("Checking Apple
+  Health again…").
 - `answer` is only the in-flight buffer and `pendingUserText` the question above it; on settle both clear.
 - The screen shows every exchange, while the model receives only the last 10: the window is a cost bound, not a
   reason to hide the user's own conversation. Turns pruned by retention (agent-layer A44) leave the thread.
 - A `ScrollViewReader` keeps the newest content in view on open and on every thread, answer or phase change.
-- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
+- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`; the re-read line: `Agent/CoachModelHealthRecheck.swift`,
+  `Views/CoachHealthRecheckLine.swift`.
 
 ### Clear Conversation
 
@@ -541,7 +563,9 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `-uitestCoach…` launch argument, in DEBUG simulator builds only, `CoachUITestState` picks a starting phase, its
   text and a scripted provider; on a device or in Release it is compiled out. It is inert without its argument.
   A state that is granted grants `workout` on the launch's in-memory consent store; one whose `healthGranted` is set
-  grants `health` too (none is today).
+  grants `health` too (only `-uitestCoachHealthRecheck`). The scripted path keeps the Health-answer marker in memory
+  for the launch, like the launch's consent (`UITestLaunchConversationCutoff`); the conversation cutoff stays in
+  UserDefaults.
 - `ScriptedAgentProvider` answers with text only, except a `rounds` script (DEBUG simulator builds only): rounds
   taken in order from one queue shared by every turn of the launch, each one named tool call (which the loop really
   runs) or a text answer; once the queue is empty, a short fixed answer.
@@ -580,6 +604,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testAllow_onAnAskTurnWithNoAnswerText_recordsAndShowsTheLine_startsNoContinuation`), `CoachHealthDeclineTests`; UI `CoachHealthCardUITests` (`coach-18`, `coach-19`,
   `coach-20`; the Anthropic sentence; no card on a turn with no tool call). The sentences, exactly → the UI tests
   only. The card gone after a relaunch → NO GUARD.
+- **The re-read line: only after a typed turn that read today's readiness from memory, with answer text; "Checking
+  Apple Health again…" while the refresh runs, the answer never held back; "Checked again at {time} — nothing
+  changed" and nothing sent when the re-read says the same; otherwise the line removed and at most one follow-up,
+  only under its five conditions; none after a refreshed reading, a continuation or the history tool.** →
+  `CoachHealthRecheckTests` (the two lines and the signal exactly, each condition alone, the one decision); UI
+  `CoachHealthRecheckUITests` (`coach-21`, `coach-22`). The line gone after a relaunch → NO GUARD.
 - **The consent prompt; a decline makes no call.** → `CoachTurnTests.testConsent*`; UI `testConsentPrompt`,
   `testConsentDeclined`.
 - **The prompt's sentence names the chosen provider; consent is asked once per provider.** →

@@ -29,6 +29,10 @@ struct CoachUITestState {
     /// Slice 2 (`-uitestCoachCopyPaused`): seed a COPY-START card whose source is the newest finished session in the
     /// store — resolved by `CoachComposition`, which has the context. False for every other state.
     var copySourceFromStore = false
+    /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
+    /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
+    /// Health consent only through the Health data card's Allow.
+    var healthGranted = false
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
@@ -353,12 +357,6 @@ struct CoachUITestState {
 // MARK: - The Health data card's states (feature "coach-health-readiness", slice 3)
 
 extension CoachUITestState {
-    /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
-    /// (`CoachComposition`). False for every state: no state here starts with the Health consent granted, so a
-    /// launch reaches it only through the Health data card's Allow. A computed property rather than a stored one, so
-    /// the struct above stays exactly as it was moved (decision 23); a state that needs it granted makes it stored.
-    var healthGranted: Bool { false }
-
     /// ⚠️ FIXTURE ONLY (`-uitestCoachHealthAsk`, round 2): the answer after the scripted `request_health_access` call —
     /// an answer from the training log that says, in one sentence, that Coach can't read Health data yet and FitLog
     /// is asking for permission. No Health figure and no unit: it never comes from the agent.
@@ -369,9 +367,31 @@ extension CoachUITestState {
     /// round 2, so a test can find it. No Health figure and no unit.
     static let healthAllowedAnswerDoNotCopy = "Thanks — going by your readiness and your training log, train as planned today."
 
-    /// The `-uitestCoach…` states of the Health data card, after the states above. nil without their argument.
+    /// ⚠️ FIXTURE ONLY (`-uitestCoachHealthRecheck`, round 2): the answer after the scripted `get_readiness` call —
+    /// short, with words no other fixture holds, so a test can find it. No Health figure and no unit.
+    static let healthRecheckAnswerDoNotCopy = "Your readiness looks steady this morning, so keep the session you planned."
+
+    /// ⚠️ FIXTURE ONLY (`-uitestCoachHealthRecheck`, round 3): the answer to any later round. No figure, no unit.
+    static let healthRecheckLaterAnswerDoNotCopy = "Nothing new to add from the readiness check."
+
+    /// The `-uitestCoach…` states of the Health data card and the re-read line, after the states above. nil without
+    /// their argument.
     static func healthStateFromLaunchArguments() -> CoachUITestState? {
         let args = ProcessInfo.processInfo.arguments
+        if args.contains("-uitestCoachHealthRecheck") {
+            // Idle, workout AND Health consent granted at launch. The test types the question and sends: round 1 calls
+            // `get_readiness` (with `-uitestReadinessFixture` Today has already read the fixture at 08:00 today, so it
+            // answers from memory and a re-read is due), round 2 answers, so the turn settles and Coach reads Apple
+            // Health again; round 3 answers any later request. One queue for the launch.
+            let rounds = ScriptedAgentProvider.RoundQueue([
+                .toolCall(id: "call_health_recheck_1", name: "get_readiness", argumentsJSON: "{}"),
+                .text(healthRecheckAnswerDoNotCopy),
+                .text(healthRecheckLaterAnswerDoNotCopy),
+            ])
+            return CoachUITestState(phase: .idle, answer: "", reason: nil,
+                                    provider: ScriptedAgentProvider(.rounds(rounds)), granted: true,
+                                    question: "Am I ready to train today?", healthGranted: true)
+        }
         if args.contains("-uitestCoachHealthAsk") {
             // Idle, workout granted, Health not granted. The test types the question and sends: round 1 calls
             // `request_health_access` (the readiness fixture makes Apple Health connected, so the ask is recorded),

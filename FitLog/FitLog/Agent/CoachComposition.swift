@@ -9,7 +9,8 @@ import SwiftData
 /// or in a UI-test launch one in-memory store held for the launch.
 /// Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
 /// a chosen consent state instead (a script that is granted grants `workout` on that store, and one whose
-/// `healthGranted` is set grants `health` too), so screenshots and the gate never hit the live API (LOCKED #5). The
+/// `healthGranted` is set grants `health` too, and the Health-answer marker is kept in memory for the launch,
+/// `UITestLaunchConversationCutoff`), so screenshots and the gate never hit the live API (LOCKED #5). The
 /// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds. The states
 /// are `CoachUITestState` (`Agent/CoachUITestState.swift`).
 ///
@@ -45,6 +46,9 @@ enum CoachComposition {
             let model = CoachModel(context: context,
                                    consent: consent,
                                    makeProvider: { script.provider },
+                                   // The Health-answer marker lives in memory for the launch, like its consent store;
+                                   // the cutoff itself stays in UserDefaults (`UITestLaunchConversationCutoff`).
+                                   cutoffStore: UITestLaunchConversationCutoff.launch,
                                    phase: script.phase,
                                    answer: script.answer,
                                    reason: script.reason,
@@ -148,6 +152,31 @@ struct ScriptedAgentProvider: LLMProvider {
 }
 
 #if DEBUG && targetEnvironment(simulator)
+/// The conversation cutoff store of a UI-test launch's scripted path (DEBUG simulator builds only). The cutoff,
+/// `setCutoff` and `clearCutoff` go UNCHANGED to `UserDefaultsConversationCutoff`, so the cutoff persists exactly as
+/// in production (`StoreConversationHistory` reads it from there). The Health-answer marker (agent-layer A49) is kept
+/// in memory instead, for the launch — as long as the launch's in-memory consent store (`AgentHealthConsentSource`)
+/// holds the Health grant. Written to UserDefaults it outlived that grant: every later launch, and the unit-test
+/// host, then saw "Health not granted + a live marker" and cut the conversation at its first turn.
+final class UITestLaunchConversationCutoff: ConversationCutoffStore {
+    /// The one store of the launch.
+    static let launch = UITestLaunchConversationCutoff()
+
+    private let persisted: UserDefaultsConversationCutoff
+    private var marker: Date?
+
+    /// `defaults` = where the cutoff persists; `.standard` in the app, a test's own suite in tests.
+    init(defaults: UserDefaults = .standard) {
+        persisted = UserDefaultsConversationCutoff(defaults: defaults)
+    }
+
+    func cutoff() -> Date? { persisted.cutoff() }
+    func setCutoff(_ date: Date) { persisted.setCutoff(date) }
+    func clearCutoff() { persisted.clearCutoff() }
+    func healthAnswerMarker() -> Date? { marker }
+    func setHealthAnswerMarker(_ date: Date) { marker = date }
+}
+
 extension ScriptedAgentProvider {
     /// One round of a `rounds` script.
     enum Round {

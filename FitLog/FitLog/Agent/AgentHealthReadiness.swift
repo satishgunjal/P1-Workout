@@ -11,6 +11,7 @@ import SwiftData
 ///   day — the source's `refresh()` is awaited once, and then, while a refresh is still running (one already running
 ///   queued ours and returned at once, `RefreshGate`), its end is awaited; only then is any figure read, so "last
 ///   night" is never an earlier night's figure (HK14). A cancelled wait throws `CancellationError` and reads nothing.
+///   A `data` result from the reading in memory marks a re-read due on the seam (decision 16, `reread`).
 /// - **Access**, read after that: unavailable, not connected, off — or still loading after the refresh — give
 ///   `unavailable` with that state's sentence and no figure; connected gives `data`.
 /// - **The data.** `readAt`, `headline`; with a verdict `comparedWith`, `reasons`, `suggestion`, `notes`, `basedOn`;
@@ -31,7 +32,7 @@ enum AgentHealthReadiness {
     /// The result, for a call that passed the consent gate.
     static func result(seam: AgentHealthSeam, context: ModelContext) async throws -> String {
         let source = seam.readiness
-        try await settleReading(source, seam: seam)
+        let fromMemory = try await settleReading(source, seam: seam)
         switch source.accessState {
         case .unavailable:
             return AgentHealthResult.unavailable(AgentHealthWords.unavailable)
@@ -40,17 +41,51 @@ enum AgentHealthReadiness {
         case .notConnected, .loading:
             return AgentHealthResult.unavailable(AgentHealthWords.notConnected)
         case .connected:
-            return AgentHealthResult.data(data(source, seam: seam, context: context))
+            let fields = data(source, seam: seam, context: context)
+            // Decision 16: today's reading served from memory — a re-read is due once the answer settles.
+            if fromMemory { seam.markRecheckDue(with: fields) }
+            return AgentHealthResult.data(fields)
         }
     }
 
-    /// Today's reading at once; otherwise one awaited refresh, then the end of any refresh still running.
-    private static func settleReading(_ source: AgentHealthReadinessSource, seam: AgentHealthSeam) async throws {
-        if let last = source.lastRefreshed, seam.calendar.isDate(last, inSameDayAs: seam.now()) { return }
+    /// Today's reading at once (true: from memory); otherwise one awaited refresh, then the end of any refresh still
+    /// running (false).
+    private static func settleReading(_ source: AgentHealthReadinessSource, seam: AgentHealthSeam) async throws -> Bool {
+        if let last = source.lastRefreshed, seam.calendar.isDate(last, inSameDayAs: seam.now()) { return true }
+        try await refreshAndWait(source)
+        return false
+    }
+
+    /// One awaited `refresh()`, then — while a refresh is still running (one already running queued ours and returned
+    /// at once, `RefreshGate`) — its end, looking every `pollInterval`. A cancelled wait throws `CancellationError`.
+    private static func refreshAndWait(_ source: AgentHealthReadinessSource) async throws {
         await source.refresh()
         while source.isRefreshing {
             try await Task.sleep(for: pollInterval)
         }
+    }
+
+    // MARK: - The re-read after an answer (decisions 24, 25 and 29)
+
+    /// Coach's re-read after a typed turn whose answer used today's reading from memory: ONE refresh of the seam's
+    /// source and the end of any refresh still running, then decision 15's `data` result built again by the same
+    /// function `get_readiness` uses, with the same seam (source, clock, calendar, locale) and context. nil when the
+    /// source is then not connected — the result would be `unavailable`. No consent check: nothing here is sent.
+    static func reread(seam: AgentHealthSeam, context: ModelContext) async throws -> [String: Any]? {
+        let source = seam.readiness
+        try await refreshAndWait(source)
+        guard source.accessState == .connected else { return nil }
+        return data(source, seam: seam, context: context)
+    }
+
+    /// PURE (decision 25): does the re-read say the same as the result the answer used, `readAt` left out? An
+    /// `unavailable` re-read (nil) never does (decision 29).
+    static func sameReading(_ used: [String: Any], _ reread: [String: Any]?) -> Bool {
+        guard var reread else { return false }
+        var used = used
+        used["readAt"] = nil
+        reread["readAt"] = nil
+        return NSDictionary(dictionary: used).isEqual(to: reread)
     }
 
     // MARK: - The data result
