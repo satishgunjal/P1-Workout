@@ -44,7 +44,8 @@ data, so the agent layer can read Health through it rather than needing a retrof
 - Real-device checks of Health values → `docs/device-signoff.md`.
 - `ReadinessDay`'s fields, schema version and migration → `docs/data-model.md`; its exclusion from FitLog's backup
   (SE5) → `docs/features/settings-export.md`.
-- Coach's future Apple Health tools (Phase 5.4) → `docs/roadmap.md`; the agent layer → `docs/features/agent-layer.md`.
+- Coach's Health tools, which read the readiness source and the stored daily records and own nothing here →
+  `docs/features/agent-layer.md` "Health tools"; the agent layer → `docs/features/agent-layer.md`.
 - Training load (`Utilities/TrainingLoad.swift`, `WorkoutRepository.loadSetRows`) → `docs/metrics.md` "Training load".
 - The icon rules the card and the verdict follow → CLAUDE.md Conventions ("Icons").
 
@@ -187,13 +188,25 @@ Original, verbatim:
 
 *new lock 2026-10-29 (Phase 5.4 slice 3b) · amended 2026-11-05 by operator decision (bundle B6, from a replay of past days: for resting heart rate and wrist temperature the 7-night shift must also be at least +2 bpm and +0.2 °C — signs of strain had fired on very small shifts; resting heart rate's spread floor raised to 2 bpm with it) · amended 2026-11-08 by operator decision (F3 — wording) · status: TRUE (as amended)*
 
-**HK3** *(Amended 2026-11-01, operator-approved; original kept below.)*
+**HK3** *(Amended 2026-11-01 and 2026-12-14, operator-approved; the previous wording and the original kept below.)*
 
 FitLog requests read access only, never writes back to HealthKit, and never stores Health's individual samples. It
 stores exactly one record per sleep day — what the Readiness card showed: its outcome, verdict, flagged signals and
 strain signals, with the figures behind each reason — on the iPhone and in the iPhone's own backup, never in FitLog's
-backup file or its iCloud backup; the daily summary holds only the figures behind each reason. WHY: Health owns the
-readings and keeps their history; this record keeps only what the card told the user.
+backup file or its iCloud backup; the daily summary holds only the figures behind each reason. One more place can
+hold a Health-derived figure: with the user's Health consent for Coach (agent-layer A49), Coach's answers may state
+such figures, and an answer is saved with the conversation on the iPhone — in the iPhone's own backup, never in
+FitLog's backup file or its iCloud backup. Coach's Health tools store nothing. WHY: Health owns the readings and
+keeps their history; this record keeps only what the card told the user, and the conversation only what Coach told
+the user.
+
+Previous wording (as amended 2026-11-01), verbatim:
+
+> FitLog requests read access only, never writes back to HealthKit, and never stores Health's individual samples. It
+> stores exactly one record per sleep day — what the Readiness card showed: its outcome, verdict, flagged signals and
+> strain signals, with the figures behind each reason — on the iPhone and in the iPhone's own backup, never in FitLog's
+> backup file or its iCloud backup; the daily summary holds only the figures behind each reason. WHY: Health owns the
+> readings and keeps their history; this record keeps only what the card told the user.
 
 Original, verbatim:
 
@@ -204,7 +217,7 @@ Original, verbatim:
 >    history; a second copy would only drift. Because nothing is stored, there is
 >    no migration.
 
-*formerly #3 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · amended 2026-11-01 by operator decision (the daily readiness history: one record per sleep day of what the card showed, never a raw reading — Phase 5.4, schema v13) · status: TRUE (as amended)*
+*formerly #3 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · amended 2026-11-01 by operator decision (the daily readiness history: one record per sleep day of what the card showed, never a raw reading — Phase 5.4, schema v13) · amended 2026-12-14 by operator decision (Coach's saved answers may state Health-derived figures, with the Health consent — the feature "coach-health-readiness") · status: TRUE (as amended)*
 
 **HK4**
 
@@ -873,7 +886,10 @@ surfacing", the transient class).
 
 **Where it lives.** On the iPhone, in the app's store — and so in the iPhone's own device backup. It is excluded from
 FitLog's backup (no DTO; SE5): never in the export, the iCloud backup or the pre-restore safety copy, and a restore
-(`clearAllData`) or an import never touches it. The UI-test launch reset clears it (UI-test store only).
+(`clearAllData`) or an import never touches it. The UI-test launch reset clears it (UI-test store only). Besides the
+strip, one reader: Coach's `get_readiness_history`, with the user's Health consent, reads the records read-only and
+redraws them with the same copy and formatting, labelling a record of rule version 3 or below `restingHeartRate`
+"daily" (agent-layer "Health tools"); it writes nothing.
 
 **The strip.** On the detail screen, between the verdict card and the strain section, a card headed "Last 7 days" with
 seven cells — the last seven sleep days, oldest first, by calendar day (`ReadinessHistoryStrip.cells`): the six before
@@ -1202,8 +1218,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hx)
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
-- Not an issue, a planned feature: an LLM analysis above the verdict (HK2), with Coach's Health tools, later in Phase
-  5.4; there is no numeric score (HK1). → roadmap: Phase 5.4
+- Not an issue, a planned feature: Coach's Health tools exist (agent-layer "Health tools"); the LLM analysis above the
+  verdict (the AI readiness note, HK2) is still a planned later feature; there is no numeric score (HK1). → roadmap:
+  Phase 5.4
 
 ## History
 

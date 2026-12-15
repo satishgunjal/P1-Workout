@@ -12,8 +12,9 @@ import SwiftData
 ///   answer the gate's sentence.
 /// - **`request_health_access`** records at most one ask per turn on the Health seam, and only when Apple Health is
 ///   connected (or still loading); otherwise it says why Coach can't read Health.
-/// - **For now** `get_readiness` answers why there is nothing to read and `get_readiness_history` that there is no
-///   record: neither returns a figure yet.
+/// - **With the consent**, `get_readiness` returns today's readiness as the Readiness detail screen shows it
+///   (`AgentHealthReadiness`), and `get_readiness_history` the stored daily records over the days asked, read-only
+///   (`AgentHealthHistory`) — both on the seam's clock, calendar and display locale. Neither stores anything.
 @MainActor
 struct AgentHealthToolExecutor: ToolExecutor {
     private let consent: AgentConsentStore
@@ -39,10 +40,10 @@ struct AgentHealthToolExecutor: ToolExecutor {
             return requestHealthAccess()
         case AgentHealthSchemas.getReadinessName:
             guard consent.isGranted(.health) else { return Self.gated }
-            return readiness()
+            return try await AgentHealthReadiness.result(seam: seam, context: context)
         case AgentHealthSchemas.getReadinessHistoryName:
             guard consent.isGranted(.health) else { return Self.gated }
-            return AgentHealthResult.empty(AgentHealthWords.noRecord)
+            return try AgentHealthHistory.result(argumentsJSON: argumentsJSON, seam: seam, context: context)
         default:
             return AgentHealthResult.error("unknown health tool '\(name)'")
         }
@@ -64,18 +65,6 @@ struct AgentHealthToolExecutor: ToolExecutor {
         case .loading, .connected:
             if seam.accessAsks == 0 { seam.recordAccessAsk() }
             return AgentHealthResult.unavailable(AgentHealthWords.askingForPermission)
-        }
-    }
-
-    /// get_readiness with the consent granted. It reads only the access state and returns no figure yet.
-    private func readiness() -> String {
-        switch seam.readiness.accessState {
-        case .unavailable:
-            return AgentHealthResult.unavailable(AgentHealthWords.unavailable)
-        case .accessOff:
-            return AgentHealthResult.unavailable(HealthCopy.accessOffGuidance)
-        case .notConnected, .loading, .connected:
-            return AgentHealthResult.unavailable(AgentHealthWords.notConnected)
         }
     }
 }

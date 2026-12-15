@@ -43,12 +43,31 @@ nonisolated enum AgentHealthWords {
     static let notConnected = "Apple Health isn't connected in FitLog. Connect it from the Readiness card on Today."
     static let unavailable = "Apple Health isn't available on this device."
     static let noRecord = "FitLog has no readiness record for those days."
+    /// A signal's value with no reading in today's sleep day (display state 3) — the detail screen's row says
+    /// "— no reading last night".
+    static let noReadingLastNight = "no reading last night"
+    /// After wrist temperature's value, as on the detail screen's row.
+    static let sleeping = "(sleeping)"
+    /// A signal's period: the night signals' and the day signals' (`ReadinessSignal.window`).
+    static let lastNight = "last night"
+    static let yesterday = "yesterday"
+    /// A stored record the record coding cannot read — its headline in `get_readiness_history`.
+    static let noReadableRecord = "no readable record"
+    /// A stored record's resting heart rate: Apple's daily value (rule version 3 or below) or the asleep value.
+    static let daily = "daily"
+    static let asleep = "asleep"
 }
 
 /// The Health tools' result envelope — the read tools' shape (JSON, sorted keys, `status` "data" | "empty" |
 /// "unavailable", or "error" for an unknown name, with a `message`), kept in the family so `AgentToolRegistry`'s own
-/// helper stays file-private. No Health tool returns data yet, so there is no `data` form here.
+/// helper stays file-private. `data` carries the result's own keys beside `status`.
 nonisolated enum AgentHealthResult {
+    /// `status` "data" and `fields`' keys. A `fields` key named "status" is overwritten.
+    static func data(_ fields: [String: Any]) -> String {
+        var object = fields
+        object["status"] = "data"
+        return json(object)
+    }
     static func empty(_ message: String) -> String { json(["status": "empty", "message": message]) }
     static func unavailable(_ message: String) -> String { json(["status": "unavailable", "message": message]) }
     static func error(_ message: String) -> String { json(["status": "error", "message": message]) }

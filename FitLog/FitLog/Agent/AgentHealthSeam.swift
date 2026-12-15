@@ -24,19 +24,30 @@ extension HealthKitManager: AgentHealthReadinessSource {
 }
 
 /// The Health seam: ONE per turn, like `WriteProposalSink`. It holds the readiness source the Health tools read
-/// (production: `HealthKitManager.shared`) and the turn's record of asks for the Health consent — each
-/// `request_health_access` call that found Apple Health connected (or still loading) and no ask yet this turn.
-/// Nothing here grants the consent; an ask is only a record the surface reads after the turn.
+/// (production: `HealthKitManager.shared`), the clock, calendar and display locale every date, "today", "Read at" and
+/// figure of the two figure tools is worked out with (production: the device's), and the turn's record of asks for
+/// the Health consent — each `request_health_access` call that found Apple Health connected (or still loading) and no
+/// ask yet this turn. Nothing here grants the consent; an ask is only a record the surface reads after the turn.
 @MainActor
 final class AgentHealthSeam {
     let readiness: AgentHealthReadinessSource
+    /// The clock: "today" for which reading `get_readiness` uses, the training load, and `get_readiness_history`'s range.
+    let now: () -> Date
+    /// The calendar days are counted in; its time zone is the one every date and time is read in.
+    let calendar: Calendar
+    /// The locale figures are shown in — the unit a temperature is shown in, and "Read at"'s time style.
+    let locale: Locale
     /// How many asks this turn recorded: 0 or 1 — the executor records at most one per turn.
     private(set) var accessAsks = 0
 
     /// `readiness` nil = `HealthKitManager.shared`, resolved in the body (a default argument reading it would warn
     /// under the main-actor default isolation).
-    init(readiness: AgentHealthReadinessSource? = nil) {
+    init(readiness: AgentHealthReadinessSource? = nil, now: @escaping () -> Date = { Date() },
+         calendar: Calendar = .current, locale: Locale = .current) {
         self.readiness = readiness ?? HealthKitManager.shared
+        self.now = now
+        self.calendar = calendar
+        self.locale = locale
     }
 
     /// Record one ask for the Health consent.

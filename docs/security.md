@@ -77,6 +77,26 @@ about five minutes to bill a repeat at a lower price. **Review:** this change wa
 security review (the operator's decision, 2026-12-12); one review of the merged change, in the manual loop, is a
 roadmap follow-up to be done before any release work.
 
+**Coach and Apple Health — a second class of data, behind its own consent (approved 2026-12-14).** With the user's
+Health consent for Coach — a scope of its own (`health`), kept per provider like the workout consent, asked on a
+card in Coach when a question first needs it, and switched on or off on Settings → Coach — Coach's requests may
+also carry Health-derived data: today's readiness as the Readiness screen shows it (the verdict, its reasons and
+notes, signs of strain, and each of the nine signals' value and usual) and the stored daily readiness records.
+Never a raw Health sample. Without that consent no tool that returns a Health figure is in the request, and a
+call to one returns none (agent-layer A49); tests pin both. The data travels as the rest of a turn does: the same
+provider API, the same `NoStoreNetworkSession`, no new endpoint, key or storage. **On the phone:** Coach's Health
+tools store nothing; an answer that states a Health figure is saved with the conversation (`AgentTurn` — in the
+store and the iPhone's own backup, excluded from FitLog's backup file and its iCloud backup; HK3 as amended); no
+memory fact is offered from a turn that read Health, because memory is in FitLog's backup and iCloud (App Store
+Review Guideline 5.1.3(ii)); and turning the Health consent off sets the conversation cutoff, so an earlier
+answer's figures are not sent again. **Retention at the provider** is as for the rest of a turn (the two
+paragraphs above). **Open before any release:** Apple's HealthKit documentation and the Developer Program License
+Agreement (3.3.3(H)) allow sharing HealthKit data with a third party only with the user's consent and only where
+that party provides a health or fitness service to the user — whether an AI provider qualifies is not settled (a
+roadmap follow-up, a release blocker); a privacy policy and the App Store privacy label must name this flow.
+**Review:** built without a dedicated security review (the operator's decision, 2026-12-14); it joins roadmap
+(yh), the review to be done before any release work.
+
 **Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
 reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio
 filenames are UNTRUSTED (a tampered/hand-edited container could carry a traversing/non-UUID `.m4a`

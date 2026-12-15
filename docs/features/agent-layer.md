@@ -600,8 +600,9 @@ unknown name returns `error`.
   `isRefreshing`) and its `refresh()`. `HealthKitManager` conforms, with no change to its queries, read set, refresh
   rule or access state; tests inject a fake.
 - **The Health seam.** `AgentHealthSeam`, one per turn like the write tools' proposal sink, holds the readiness
-  source (`HealthKitManager.shared` by default) and the turn's record of asks for the Health consent,
-  `accessAsks` (0 or 1). Recording an ask grants nothing.
+  source (`HealthKitManager.shared` by default); the clock, calendar and display locale (the device's by default) —
+  every date, "today", "Read at" and figure the two figure tools produce uses them, and the calendar's time zone; and
+  the turn's record of asks for the Health consent, `accessAsks` (0 or 1). Recording an ask grants nothing.
 - **Schemas by consent.** Decided once, when the family is built, from the Health consent of the provider chosen
   then: not granted → exactly `request_health_access`; granted → exactly `get_readiness`, then
   `get_readiness_history`. Never all three, and never a figure tool without the consent.
@@ -614,16 +615,54 @@ unknown name returns `error`.
   `connected` → records one ask on the seam if the turn has none yet (a second call records nothing more) and returns
   `unavailable` with the gate's sentence. Its description tells the model to call it once, answer what it can from
   the training log, pass the message on in one sentence and never guess a Health figure.
-- `get_readiness` — no parameters; its description promises today's readiness as the Readiness screen shows it. Its
-  result is not built yet: with the consent it returns `unavailable` — "Apple Health isn't available on this
-  device." when Health is unavailable, `HealthCopy.accessOffGuidance` when access is off, and otherwise "Apple
-  Health isn't connected in FitLog. Connect it from the Readiness card on Today." — and no figure.
-- `get_readiness_history(days)` — `days` an integer from 1 to 90; its description promises the stored daily
-  readiness records, newest first. Its read is not built yet: with the consent it returns `empty` with "FitLog has
-  no readiness record for those days." without reading anything.
+- `get_readiness` — no parameters; today's readiness as the Readiness detail screen shows it
+  (`AgentHealthReadiness`). **Which reading:** when the source's `lastRefreshed` lies on today (the clock's day in
+  the seam's calendar), the values in memory are used at once — no refresh, no wait, even while a refresh runs.
+  Otherwise (no reading, or one from an earlier day) the source's `refresh()` is awaited once, and if a refresh is
+  then still running (one already running queued ours, `RefreshGate`) its end is awaited, looking every 100 ms; only
+  then is any figure read, so "last night" is never an earlier night's figure (HK14). A cancelled wait reads nothing.
+  **Access**, read after that: `unavailable` → "Apple Health isn't available on this device."; `notConnected`, or
+  still `loading` after the refresh → "Apple Health isn't connected in FitLog. Connect it from the Readiness card on
+  Today."; `accessOff` → `HealthCopy.accessOffGuidance` — each `unavailable` with exactly `status` and `message`, no
+  figure. `connected` → `data`, every string made by the screen's own function, with the seam's locale: `readAt`
+  (`ReadinessFormat.readAt`); `headline` (the verdict's label, or the learning, waiting or not-enough-data line), from
+  `ReadinessVerdictLogic.assess` over the source's signals, deviations, strain and trends as of `lastRefreshed`, with
+  the training load computed as Today computes it for the card (a failed read is logged and the context left out);
+  only with a verdict, `comparedWith`, `reasons` (the green reason, then each flag's detail reason), `suggestion`,
+  `notes` and `basedOn`; `trainingContext` with any outcome; `strain` — `line`, `signals` (one
+  `ReadinessFormat.strainDetailLine` per signal off) and `reminder` — with signs of strain; and `signals`, one entry
+  per signal the source has, in the screen's order (Sleep, HRV, Resting Heart Rate (asleep), Respiratory Rate, Wrist
+  Temperature, Active Energy, Exercise Time, Blood Oxygen, Steps): `name`, `period` ("yesterday" for the day signals,
+  "last night" for the rest), `value` and, with a baseline, `usual` — "no reading last night" with no reading, the
+  display state's own copy when the signal is unavailable, and wrist temperature's value followed by "(sleeping)",
+  never with a usual. A key with nothing to say is absent, never empty or null; a missing reading is never 0; no key
+  holds a raw sample, a spread, a distance, a delta, a percent or a score.
+- `get_readiness_history(days)` — the stored daily readiness records (`AgentHealthHistory`). `days`: an integer, read
+  as 1 below 1 and as 90 above 90; missing or not an integer, 7. One read-only fetch on the loop's context — no
+  insert, change or save — of the `ReadinessDay` records whose stored day key (`dayKey`, "yyyy-MM-dd") is on or after
+  the key (`ReadinessRecordCoding.dayKey`) of the start of today less `days − 1` days in the seam's calendar (the last
+  `days` local days, today included); the key, never the stored instant `day`, decides, so a record written in
+  another time zone keeps its own day. A failed fetch is logged and thrown. No record → `empty` with
+  "FitLog has no readiness record for those days." Otherwise `data`: `days` (the number used), `daysWithRecord`,
+  `verdictCounts` (exactly "Ready to train", "Take it easier" and "Rest today", 0 included, counting the listed
+  readable records whose outcome is a verdict), `detailedRecords` and `records`, newest first by day key — each `date`
+  (its day key), `weekday` (the full English day name of that date, from the key alone — parsed and named in
+  Gregorian, en_US_POSIX and UTC, so never shifted by a time zone; absent when the key does not parse), then
+  `headline`; with a verdict `reasons`, `suggestion`, `notes` and
+  `basedOn`, built as `get_readiness` builds them from the record's own figures; `strain` with `line` and `signals`
+  (no reminder) when it had strain readings; and `restingHeartRate` — "daily" for rule version 3 or below (Apple's
+  daily value), else "asleep". A record the coding cannot read is listed with only `date`, `weekday` and `headline`
+  "no readable record" and counts in no verdict. A day without a record is not listed; a past day never carries a
+  training context. **The limit:** the result never runs over the loop's tool-result limit
+  (`toolResultCharacterLimit`, read from `AgentConfiguration()`), so the loop never cuts it — when it would, the
+  detail keys (`reasons`, `suggestion`, `notes`, `basedOn`, `strain`) are left out of the oldest records first, one
+  record at a time, until it fits. Every readable record keeps `date`, `weekday`, `headline` and `restingHeartRate`
+  (one the coding cannot read has only `date`, `weekday` and `headline`), and `daysWithRecord` and `verdictCounts`
+  stay whole; `detailedRecords` is how many of the newest records keep their detail — `daysWithRecord` when
+  everything fits.
 
 Files: `Agent/AgentHealthToolExecutor.swift`, `Agent/AgentHealthSchemas.swift`, `Agent/AgentHealthSeam.swift`,
-`Agent/WriteToolExecutorComposite.swift`.
+`Agent/AgentHealthReadiness.swift`, `Agent/AgentHealthHistory.swift`, `Agent/WriteToolExecutorComposite.swift`.
 
 ### Exercise matching
 
