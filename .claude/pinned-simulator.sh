@@ -1,8 +1,9 @@
 # pinned-simulator.sh — FitLog's pinned simulator, the ONE place its udid is written down.
 #
 # Sourced (not executed) by every tool that picks a simulator:
-#   .claude/hooks/schema-guard-clear.sh, scripts/regen-screenshots.sh, and the xcodebuild steps in
-#   .claude/agents/verify-fitlog.md and .claude/agents/README.md ("Shared procedure facts").
+#   .claude/hooks/schema-guard-clear.sh, scripts/regen-screenshots.sh, scripts/gate-ui-start.sh (verify-fitlog's
+#   step 5a), and the xcodebuild steps in .claude/agents/verify-fitlog.md and .claude/agents/README.md
+#   ("Shared procedure facts").
 #   From the repo root:   . .claude/pinned-simulator.sh
 #   From FitLog/:         . ../.claude/pinned-simulator.sh
 #

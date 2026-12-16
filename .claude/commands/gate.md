@@ -46,7 +46,8 @@ rm -f "$TMPDIR/fitlog-gate-ui-classes.txt"
 **Only then, with `--ui-classes <file>`:** check the branch and the file, and copy the file to that
 fixed place. Run this block with `src` set to the file named after `--ui-classes`. It prints `ok` or
 `INCOMPLETE — <why>`. INCOMPLETE → the gate is **INCOMPLETE**: report the line, start no checker and
-write no marker. The list rule is the same, word for word, as verify-fitlog's step 5a.
+write no marker. The list rule is the same, word for word, as `scripts/gate-ui-start.sh`'s (verify-fitlog's
+step 5a), except that awk's whole-line field is written `$(0)` here (the comment in the block says why).
 
 ```bash
 src='<the file named after --ui-classes>'
@@ -65,9 +66,11 @@ if [ -z "$why" ]; then
   elif [ "$(LC_ALL=C /usr/bin/tr -d 'A-Za-z0-9_\n' < "$src" | /usr/bin/wc -c | /usr/bin/tr -d ' ')" != 0 ]; then
     why="the list holds a byte that is not a letter, a digit, _ or a line end"
   else
+    # awk's whole-line field is written $(0) here, not as "dollar zero": Claude Code puts a command's
+    # arguments in place of dollar zero in a command file, so the plain form would not reach awk.
     why=$(LC_ALL=C /usr/bin/awk '
-      !/^[A-Za-z_][A-Za-z0-9_]*$/ { printf "line %d is not one plain Swift class name: [%s]", NR, $0; bad = 1; exit }
-      seen[$0]++                  { printf "line %d names %s a second time", NR, $0; bad = 1; exit }
+      !/^[A-Za-z_][A-Za-z0-9_]*$/ { printf "line %d is not one plain Swift class name: [%s]", NR, $(0); bad = 1; exit }
+      seen[$(0)]++                { printf "line %d names %s a second time", NR, $(0); bad = 1; exit }
       END                         { if (!bad && NR == 0) printf "the list is empty" }' "$src" 2>&1) \
       || why="${why:-the list could not be read}"
   fi

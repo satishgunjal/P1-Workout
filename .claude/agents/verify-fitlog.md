@@ -202,7 +202,7 @@ two red signals for one defect. The count now answers only "how many distinct te
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
-cd "$(git rev-parse --show-toplevel)"   # repo root — step 5a leaves the shell in FitLog/
+cd "$(git rev-parse --show-toplevel)"   # repo root — steps 1 and 2 leave the shell in FitLog/
 echo "step3 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 
@@ -251,7 +251,7 @@ BROKEN)** — they are mechanical rules with no judgement call. 4g's soft ℹ️
 # a bare *.swift (`no matches found`). Each check captures the PRIMARY grep's exit
 # so an abort (exit >1) is never masked as a clean pass:
 #   exit 1 = no matches (clean → OK) · exit 0 = hits (report) · exit >1 = FAIL LOUDLY.
-cd "$(git rev-parse --show-toplevel)"   # repo root — step 5a leaves the shell in FitLog/
+cd "$(git rev-parse --show-toplevel)"   # repo root — steps 1 and 2 leave the shell in FitLog/
 echo "step4 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 cd FitLog/FitLog
 
@@ -590,7 +590,7 @@ A clean UI-test build plus the full UI suite on 4 workers takes about **25 minut
 `600000` ms (10 min) is the Bash tool's MAXIMUM timeout, and the run is killed mid-suite at exactly
 that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
 
-So: **5a** starts the run with `nohup … &` — in the same shell command as the
+So: **5a** runs `scripts/gate-ui-start.sh`, which starts the run with `nohup … &` — in the same script as the
 `. ../.claude/pinned-simulator.sh` line, so `$FITLOG_SIM_DEST` is set — writing to
 `$TMPDIR/fitlog-ui.log`, and returns at once. Steps 3 and 4 run while it runs. **5b** then polls until
 the run has ended (the background job writes its exit status to `$TMPDIR/fitlog-ui.exit` when
@@ -602,108 +602,48 @@ Do NOT change the scheme/destination/skip-list/worker-count.
 
 **5a — start the UI suite (right after step 2; returns immediately):**
 ```bash
-cd "$(git rev-parse --show-toplevel)/FitLog"
-. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
-export FITLOG_SIM_DEST             # the background shell below reads it
-# ⚠️ DELETE THE STALE RESULT BUNDLE FIRST. `xcodebuild` REFUSES to overwrite an existing
-# -resultBundlePath and exits in ~2s with `error: Existing file at -resultBundlePath`. The counts
-# below then read 0 passed / 0 failed and no `** TEST FAILED **` line — i.e. the step reports NO
-# FAILURES for a suite that never ran. Found by plant on 2026-08-20; this rm is load-bearing.
-# The exit file is removed for the same reason: a stale one would make 5b think the run had ended.
-rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog-ui.pid"
-# Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,
-# not a pass/fail assertion — it must never red the health verdict) AND testAllExerciseStates
-# (regen-EXCLUDED per scripts/regen-screenshots.sh — its logger-08/09 shots are not regenerated and
-# it captures in LIGHT mode, conflicting with the committed dark shots; it is not part of the
-# committed screenshot set, so it must not gate the health verdict). Parallelism is 4 runners
-# (operator, 2026-11-30), from a trial of this command on this Mac (M5 Pro, 18 cores, 24 GB, Xcode 27.2):
-#   2 workers: 43.3 min, 174/174 (one run) · 3 workers: 30.5 / 31.0 / 30.4 min, 174 / 174 / 173 of 174
-#   4 workers: 24.1 / 24.7 / 24.6 min, 174 of 174 passed in each of the three runs
-# The flaky runner-launch failure that capped it at 2 in July 2026 (FBSOpenApplicationServiceErrorDomain /
-# RequestDenied — environmental, not an app bug) did not show in three runs at 4 on this Mac. If a
-# runner-launch failure comes back, the count goes back to 2 by the same kind of change.
-#
-# `-collect-test-diagnostics never` (added 2026-09-18): Xcode 27 runs a post-failure simulator
-# diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure. On the 2-worker gate that
-# stalls the failing worker for up to 600s. The gate log confirmed it: "Failure collecting diagnostics
-# from simulator: Timed out after 600.0 seconds." `never` disables that collection, so a failure no
-# longer stalls a worker (parallel stays). Flag spelling verified against `xcodebuild -help` on
-# Xcode 27.0 (27A266a): `-collect-test-diagnostics on-failure|never`.
-# CORRECTED RECORD (2026-10-12): the (0,0,874,338) safe-area rect was first blamed on the stalled
-# worker's sibling starving and returning FROZEN geometry. It was a LANDSCAPE test copy: iPhone then
-# allowed landscape, and the template launch test (`runsForEachTargetApplicationUIConfiguration`) ran
-# once per supported orientation and left its copy in landscape for the next suite. 874 × 338 is a
-# landscape iPhone 17 (874 × 402) minus the 64-point tab bar. Fixed by locking iPhone to portrait
-# (CLAUDE.md, 2026-10-12), guarded by `OrientationLockUITests`.
-echo "step5 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
-#
-# WHICH UI TESTS (operator, 2026-12-15): the whole suite — unless the list of named classes is at its
-# fixed place, "$TMPDIR/fitlog-gate-ui-classes.txt". /gate puts it there for `--ui-classes <file>` (the
-# automatic builder only, on a branch run/…) and removes it after the marker. With the list, each line
-# becomes one `-only-testing:FitLogUITests/<Class>` in place of `-only-testing:FitLogUITests`; every other
-# argument, both -skip-testing lines included, is the same. The list is checked again here, by the same
-# rule as /gate's step 0; a bad or an empty list starts NO xcodebuild, and step 5 is ❌.
-# The arguments are a shell ARRAY handed to the background shell as "$@", never one string, so a name is
-# always exactly one argument.
-L="$TMPDIR/fitlog-gate-ui-classes.txt"
-ui_only=(-only-testing:FitLogUITests)
-ui_scope="the whole suite"
-why=""
-if [ -e "$L" ]; then
-  # THE LIST RULE: a file of one plain Swift class name a line ([A-Za-z_][A-Za-z0-9_]*), not empty, no
-  # empty line, no name twice. The byte check comes first because awk cuts a line at a NUL byte.
-  if [ ! -f "$L" ]; then
-    why="the list is missing, or is not a file"
-  elif [ "$(LC_ALL=C /usr/bin/tr -d 'A-Za-z0-9_\n' < "$L" | /usr/bin/wc -c | /usr/bin/tr -d ' ')" != 0 ]; then
-    why="the list holds a byte that is not a letter, a digit, _ or a line end"
-  else
-    why=$(LC_ALL=C /usr/bin/awk '
-      !/^[A-Za-z_][A-Za-z0-9_]*$/ { printf "line %d is not one plain Swift class name: [%s]", NR, $0; bad = 1; exit }
-      seen[$0]++                  { printf "line %d names %s a second time", NR, $0; bad = 1; exit }
-      END                         { if (!bad && NR == 0) printf "the list is empty" }' "$L" 2>&1) \
-      || why="${why:-the list could not be read}"
-  fi
-  if [ -z "$why" ]; then
-    ui_only=()
-    while IFS= read -r c || [ -n "$c" ]; do ui_only+=("-only-testing:FitLogUITests/$c"); done < "$L"
-    ui_scope="${#ui_only[@]} named classes"
-  fi
-fi
-xc_args=(-scheme FitLog
-  -destination "$FITLOG_SIM_DEST"
-  "${ui_only[@]}"
-  -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger
-  -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates
-  -parallel-testing-worker-count 4
-  -collect-test-diagnostics never
-  test
-  -resultBundlePath "$TMPDIR/fitlog-verify.xcresult")
-if [ -n "$why" ]; then
-  echo "step5 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
-  echo "❌ STEP 5 — the list of UI test classes at $L is bad: $why. xcodebuild NOT started; step 5 is ❌ — skip 5b."
-else
-  nohup bash -c '
-    xcodebuild "$@" > "$TMPDIR/fitlog-ui.log" 2>&1
-    echo $? > "$TMPDIR/fitlog-ui.exit"
-    echo "step5 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
-  ' fitlog-step5 "${xc_args[@]}" > /dev/null 2>&1 &
-  echo $! > "$TMPDIR/fitlog-ui.pid"
-  echo "step 5a: UI tests ($ui_scope) started in the background (pid $!) — now run steps 3 and 4"
-fi
+"$(git rev-parse --show-toplevel)/scripts/gate-ui-start.sh"
 ```
-A ❌ from 5a (a bad list) is the step's result: do not run 5b, and report step 5 as ❌ with 5a's line.
+Run it **exactly so, as a Bash call of its own** — nothing before or after it in the same command. Write
+no `step5 start` line yourself: the script writes it. Never retype what the script does, in part or whole.
+WHY (2026-12-16): this was one long block here, and in the automatic gate (Claude Code's "don't ask"
+mode) a safety check of Claude Code's own refused it — its `rm -rf "$TMPDIR/…"` together with the
+background start in one command — so the UI tests never started; a checker also shortened the retyped
+block by itself. One short call of a script by its path is accepted, and its arguments cannot drift.
+The script first starts nothing when the pid file names an earlier gate's UI run that is still going (a
+gate stopped, then typed again); else it removes the stale result bundle, exit file and pid file, then
+starts the whole UI suite — or
+only the named classes, one `-only-testing:FitLogUITests/<Class>` each, when the list is at its fixed
+place, `"$TMPDIR/fitlog-gate-ui-classes.txt"` — on the pinned simulator, 4 workers,
+`-collect-test-diagnostics never`, and it leaves out by name
+`-skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger` and
+`-skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates`. It prints one line —
+`step 5a: UI tests (…) started in the background (pid …) — now run steps 3 and 4`, or a line starting
+`❌ STEP 5 — an earlier gate's UI run is still going`, or a line starting
+`❌ STEP 5 — the list of UI test classes … is bad` — and returns at once. The reasons for each of these
+(the `rm`, the two skips, the 4 workers, `-collect-test-diagnostics never`, the list rule) are the
+comments in the script; change them there.
+A ❌ line from 5a, or no `started` line from it for any reason (the call refused, the script missing, an
+error), is the step's result: do not run 5b, report step 5 as ❌ with what 5a printed, and the Verdict is
+BROKEN.
 
 **5b — wait for the UI suite, then count it (after step 4).** Poll in bounded rounds: each call ends
 within ~9 minutes, under the 10-minute Bash cap, so it is never moved to the background. Run it with
-an explicit Bash timeout of `600000`, and RE-RUN this poll block until it prints `finished`:
+an explicit Bash timeout of `600000`, and RE-RUN this poll block until it prints `finished` or a ❌ line:
 ```bash
-for i in $(seq 1 108); do [ -f "$TMPDIR/fitlog-ui.exit" ] && break; sleep 5; done
-if [ -f "$TMPDIR/fitlog-ui.exit" ]; then
-  echo "step 5: finished (xcodebuild exit $(cat "$TMPDIR/fitlog-ui.exit"))"
-elif kill -0 "$(cat "$TMPDIR/fitlog-ui.pid" 2>/dev/null)" 2>/dev/null; then
-  echo "step 5: still running — run this poll block again"
+# "step5 start" is in the times file only when 5a's script started the run in THIS gate (step 1 empties
+# the file). Without it, an exit file, log or bundle here is an OLDER gate's: never count it.
+if ! /usr/bin/grep -q '^step5 start ' "$TMPDIR/fitlog-gate-times.txt" 2>/dev/null; then
+  echo "❌ STEP 5 — 5a did not start the UI tests in this gate (no step5 start). Do NOT count any files here; step 5 is ❌."
 else
-  echo "❌ step 5: no exit file and no UI-suite process — the run did NOT complete; report ⏭️ NOT RUN"
+  for i in $(seq 1 108); do [ -f "$TMPDIR/fitlog-ui.exit" ] && break; sleep 5; done
+  if [ -f "$TMPDIR/fitlog-ui.exit" ]; then
+    echo "step 5: finished (xcodebuild exit $(cat "$TMPDIR/fitlog-ui.exit"))"
+  elif kill -0 "$(cat "$TMPDIR/fitlog-ui.pid" 2>/dev/null)" 2>/dev/null; then
+    echo "step 5: still running — run this poll block again"
+  else
+    echo "❌ step 5: no exit file and no UI-suite process — the run did NOT complete; report ⏭️ NOT RUN"
+  fi
 fi
 ```
 When it has finished, count it:
@@ -801,7 +741,7 @@ the **ui-reviewer** agent.
 
 **`-skip-testing` tests are absent, not skipped.** A skip-listed test does not appear in the count
 at all (the bundle does not report it as skipped), so the expected figure is source test methods minus
-the skip list. The skip list today (the `-skip-testing` lines in the command above):
+the skip list. The skip list today (the `-skip-testing` lines in `scripts/gate-ui-start.sh`, named in 5a's text):
 `LoggerScreenshotTests/testRecaptureLogger` and `LoggerScreenshotTests/testAllExerciseStates`. Do not
 reconcile a count against source methods without subtracting the skip list.
 
