@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-16 — Deleting a period's only workout froze the History list: one lazy child for each title and row](#2026-12-16--deleting-a-periods-only-workout-froze-the-history-list-one-lazy-child-for-each-title-and-row)
 - [2026-12-15 — The gate can run named UI test classes, for the automatic builder only](#2026-12-15--the-gate-can-run-named-ui-test-classes-for-the-automatic-builder-only)
 - [2026-12-15 — The commit guard clears a staged removal the gate tested](#2026-12-15--the-commit-guard-clears-a-staged-removal-the-gate-tested)
 - [2026-12-15 — coach-health-readiness, slice 6: the health paragraph and the Health starter](#2026-12-15--coach-health-readiness-slice-6-the-health-paragraph-and-the-health-starter)
@@ -432,7 +433,21 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 415 entries -->
+<!-- index: 416 entries -->
+
+---
+
+## 2026-12-16 — Deleting a period's only workout froze the History list: one lazy child for each title and row
+WHY: two full gates on 2026-12-16 (09:34 and 10:18) FAILED on one UI test of 190, `SessionDetailDeleteSetUITests.testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone`, with the app's main thread busy without end. The code was that of `main`, not the change under the gate.
+CAUSE, proven in a scratch clone: three things together freeze the app every time: a deletion takes a whole period (This Week, Last Week, a month) off the list, because the workout was alone in it; the list was scrolled down; the list is scrolled afterwards. `sample` shows SwiftUI placing the `LazyVStack`'s children again and again. Each period was ONE tall lazy child. Why SwiftUI never settles is a guess. The way of deleting does not matter, nor does the month the calendar shows. It did not end by itself in 8 minutes. No data is lost: the delete is saved before the screen closes. Not tried on a real iPhone. The test met it only on days when its seed put the Dip workout (12 days ago) alone in a period; no earlier gate on record ran on such a day.
+DECISION (the operator, 2026-12-16, "Yes, build fix 1"): `HistoryView.sessionList` gives the `LazyVStack` one child for each period title and one for each row; the spacing is the same (8; 16 above every title but the first). The list stays lazy.
+REJECTED:
+- (1) A new `.id` on the list whenever its periods change: it passed too, but it rebuilds the list and may move the scroll position.
+- (2) `LazyVStack` to `VStack`, rejected on 2026-08-08 already.
+THE TEST: the same UI test, now with `-uitestHistoryLonePeriod`, which puts the Dip workout alone in the month two months back on every date. The Reader checked the seed's dates for every day of 2026 to 2028 in 7 time zones: 0 failures.
+PROOF: /plant P1 (the old `sessionList` put back) RED: after the second swipe the app is never idle, "Failed to get matching snapshots: Timed out while evaluating UI query."; restored, the class is green, 6 of 6. Gate: PASS, 2,103 unit (0 failed, 1 skipped) and 190 UI (0 failed), the whole suite; tested tree 9e20dd95a432. Committed together with the gate-tools change of 2026-12-15, because the hook blocks a second gated commit from one gate.
+ALSO RECORDED:
+- (1) The Reader's /code-review before the gate: no bug, highest score 1; its points are roadmap (f730).
 
 ---
 
@@ -460,6 +475,7 @@ PROOF: a scratch clone of FitLog at fa839d3 in the session scratchpad (outside F
 ALSO RECORDED:
 - (1) The repo search for texts that say a gate is always full, list the marker's fields or read `uiTests` (CLAUDE.md, docs, .claude, scripts; line numbers at fa839d3). Changed because now false: `gate.md` 17–18 (the paragraph) and 184–187 (the UI count is a baseline only after a whole-suite gate); `README.md` 47–48; `gate-pass.sh` 86 (the marker's fields); `verify-fitlog.md` 712–727 (step 5's baseline). Still true, unchanged: `gate.md` 63 (the prompt asks for step 5) and 192 (history of `uiTests=40`); `README.md` 22 and 101; `verify-fitlog.md` 38–39, 47–48 (`--full`) and 588 (the whole suite's time); `brief.md` 46–53 (prints the marker's verdict, counts, method, HEAD and tree; prints "UI None" for a classes marker); `docs/device-signoff.md` 4; `docs/roadmap.md` 476. History, never changed: `docs/decisions.md` 7206, 7211, 7246, 7626, 11921.
 - (2) Not built (DON'T BUILD THE UNASKED), for the operator: a list copied in step 0 is removed only after the marker, so a gate that stops INCOMPLETE after step 0 leaves it; the next `/gate` removes it first, but a `verify-fitlog --full` run by hand would run only the named classes (its report line says so), and `gate-pass.sh` run by hand would write a `"classes"` marker, which blocks on `main` (score 4: how often 2, how bad 2). `/brief` does not show `uiScope` (score 3: how often 3, how bad 1).
+- (3) The Reader's /code-review before the gate: two findings of 6, neither loses data, nothing fixed; they are in roadmap (f729). Gate: two FAILs on 2026-12-16 on a freeze of the History list that was on `main` already (the entry of 2026-12-16), then PASS for both changes together, 2,103 unit and 190 UI; tested tree 9e20dd95a432.
 
 ---
 
