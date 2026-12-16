@@ -636,22 +636,62 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog
 # landscape iPhone 17 (874 × 402) minus the 64-point tab bar. Fixed by locking iPhone to portrait
 # (CLAUDE.md, 2026-10-12), guarded by `OrientationLockUITests`.
 echo "step5 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
-nohup bash -c '
-  xcodebuild -scheme FitLog \
-    -destination "$FITLOG_SIM_DEST" \
-    -only-testing:FitLogUITests \
-    -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
-    -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
-    -parallel-testing-worker-count 4 \
-    -collect-test-diagnostics never \
-    test \
-    -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" > "$TMPDIR/fitlog-ui.log" 2>&1
-  echo $? > "$TMPDIR/fitlog-ui.exit"
+#
+# WHICH UI TESTS (operator, 2026-12-15): the whole suite — unless the list of named classes is at its
+# fixed place, "$TMPDIR/fitlog-gate-ui-classes.txt". /gate puts it there for `--ui-classes <file>` (the
+# automatic builder only, on a branch run/…) and removes it after the marker. With the list, each line
+# becomes one `-only-testing:FitLogUITests/<Class>` in place of `-only-testing:FitLogUITests`; every other
+# argument, both -skip-testing lines included, is the same. The list is checked again here, by the same
+# rule as /gate's step 0; a bad or an empty list starts NO xcodebuild, and step 5 is ❌.
+# The arguments are a shell ARRAY handed to the background shell as "$@", never one string, so a name is
+# always exactly one argument.
+L="$TMPDIR/fitlog-gate-ui-classes.txt"
+ui_only=(-only-testing:FitLogUITests)
+ui_scope="the whole suite"
+why=""
+if [ -e "$L" ]; then
+  # THE LIST RULE: a file of one plain Swift class name a line ([A-Za-z_][A-Za-z0-9_]*), not empty, no
+  # empty line, no name twice. The byte check comes first because awk cuts a line at a NUL byte.
+  if [ ! -f "$L" ]; then
+    why="the list is missing, or is not a file"
+  elif [ "$(LC_ALL=C /usr/bin/tr -d 'A-Za-z0-9_\n' < "$L" | /usr/bin/wc -c | /usr/bin/tr -d ' ')" != 0 ]; then
+    why="the list holds a byte that is not a letter, a digit, _ or a line end"
+  else
+    why=$(LC_ALL=C /usr/bin/awk '
+      !/^[A-Za-z_][A-Za-z0-9_]*$/ { printf "line %d is not one plain Swift class name: [%s]", NR, $0; bad = 1; exit }
+      seen[$0]++                  { printf "line %d names %s a second time", NR, $0; bad = 1; exit }
+      END                         { if (!bad && NR == 0) printf "the list is empty" }' "$L" 2>&1) \
+      || why="${why:-the list could not be read}"
+  fi
+  if [ -z "$why" ]; then
+    ui_only=()
+    while IFS= read -r c || [ -n "$c" ]; do ui_only+=("-only-testing:FitLogUITests/$c"); done < "$L"
+    ui_scope="${#ui_only[@]} named classes"
+  fi
+fi
+xc_args=(-scheme FitLog
+  -destination "$FITLOG_SIM_DEST"
+  "${ui_only[@]}"
+  -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger
+  -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates
+  -parallel-testing-worker-count 4
+  -collect-test-diagnostics never
+  test
+  -resultBundlePath "$TMPDIR/fitlog-verify.xcresult")
+if [ -n "$why" ]; then
   echo "step5 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
-' > /dev/null 2>&1 &
-echo $! > "$TMPDIR/fitlog-ui.pid"
-echo "step 5a: UI suite started in the background (pid $!) — now run steps 3 and 4"
+  echo "❌ STEP 5 — the list of UI test classes at $L is bad: $why. xcodebuild NOT started; step 5 is ❌ — skip 5b."
+else
+  nohup bash -c '
+    xcodebuild "$@" > "$TMPDIR/fitlog-ui.log" 2>&1
+    echo $? > "$TMPDIR/fitlog-ui.exit"
+    echo "step5 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
+  ' fitlog-step5 "${xc_args[@]}" > /dev/null 2>&1 &
+  echo $! > "$TMPDIR/fitlog-ui.pid"
+  echo "step 5a: UI tests ($ui_scope) started in the background (pid $!) — now run steps 3 and 4"
+fi
 ```
+A ❌ from 5a (a bad list) is the step's result: do not run 5b, and report step 5 as ❌ with 5a's line.
 
 **5b — wait for the UI suite, then count it (after step 4).** Poll in bounded rounds: each call ends
 within ~9 minutes, under the 10-minute Bash cap, so it is never moved to the background. Run it with
@@ -707,8 +747,34 @@ if $G -q '\*\* TEST FAILED \*\*' "$TMPDIR/fitlog-ui.log"; then
   $G -A20 '^Failing tests:' "$TMPDIR/fitlog-ui.log" | head -25
 fi
 
-# BASELINE — identical shape to step 2, including the method guard.
+# NAMED CLASSES (only when the list is at its fixed place — see 5a). xcodebuild calls a run in which a
+# named class ran no test a success (scripts/run-named-tests.sh, header), so the result bundle is read,
+# as run-named-tests.sh does: every Test Case node whose result is Passed, Failed or Expected Failure,
+# its nodeIdentifierURL cut to Target/Class/method, counted once per distinct test. A class with none is ❌.
+# The count of a list is not comparable with a whole-suite count, so it is compared with NO baseline.
+L="$TMPDIR/fitlog-gate-ui-classes.txt"
 M=../.claude/.gate-passed
+if [ -e "$L" ]; then
+  tj="$TMPDIR/fitlog-ui-tests.json"
+  if xcrun xcresulttool get test-results tests --path "$TMPDIR/fitlog-verify.xcresult" --format json > "$tj" 2>/dev/null; then
+    while IFS= read -r c || [ -n "$c" ]; do
+      n=$(/usr/bin/jq -r --arg c "$c" '
+        [.. | objects | select(.nodeType? == "Test Case")
+           | select(.result == "Passed" or .result == "Failed" or .result == "Expected Failure")
+           | (.nodeIdentifierURL // "") | sub("^test://com\\.apple\\.xcode/[^/]+/"; "")
+           | select(startswith("FitLogUITests/" + $c + "/"))] | unique | length' "$tj" 2>/dev/null)
+      case "$n" in
+        ''|*[!0-9]*) echo "❌ STEP 5 — class $c: the result bundle could not be read for it" ;;
+        0)           echo "❌ STEP 5 — class $c: 0 tests ran (xcodebuild calls this a success)" ;;
+        *)           echo "class $c: $n tests ran" ;;
+      esac
+    done < "$L"
+  else
+    echo "❌ STEP 5 — xcresulttool could not read the tests of $TMPDIR/fitlog-verify.xcresult, so no named class is known to have run"
+  fi
+  echo "UI count: named classes only — not a baseline"
+else
+# BASELINE — identical shape to step 2, including the method guard.
 prev=$(sed -n 's/.*"uiTests"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$M" 2>/dev/null)
 prev_method=$(sed -n 's/.*"countMethod"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$M" 2>/dev/null)
 if [ -z "$prev" ]; then
@@ -720,12 +786,15 @@ elif [ "$ui_tests" -lt "$prev" ]; then
 else
   echo "OK: UI count $ui_tests >= last green gate's $prev"
 fi
+fi
 ```
-PASS = `** TEST SUCCEEDED **`, **`' failed on '` == 0**, and a **non-zero test count**. UI-target warnings
+PASS = `** TEST SUCCEEDED **`, **`' failed on '` == 0**, and a **non-zero test count** — and with a list,
+every named class with at least one test that ran. UI-target warnings
 are step 1's job. Report the measured counts — and the script's
 `source=`/`crosscheck=` lines with them. A DECREASE against the last green gate's
 `uiTests` in `.claude/.gate-passed` means UI tests were removed — same self-maintaining baseline as
 step 2; a missing value, or a `countMethod` that is not `dedup-v2`, means "no baseline", never zero.
+With a list, no baseline is compared: the count is of the named classes only.
 These screenshot suites double as smoke tests for every screen they capture (the
 `screenshots/<feature>/` areas — Logger, History, Progress, Settings, Analytics, Routines, Coach and more). Deep UI-consistency review is a separate job — hand that to
 the **ui-reviewer** agent.
@@ -764,7 +833,7 @@ FitLog verify — <date>
 ✅ Git hooks on (4e): core.hooksPath=.githooks, .githooks/pre-commit executable
 ✅ No shared URLSession (4f): none in FitLog/FitLog/ or tools/*/Sources/ (self-test 5/5, 0)
 ✅ File sizes (4g): 0 violations · 8 at ceiling · ℹ️ 10 over 500 · self-test 20/20   # plus the script's ℹ️ lines
-⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
+⏭️  UI smoke skipped (run with --full)   # when run: "UI smoke — <the whole suite | <n> named classes>:" then the same "tests / failed / source / crosscheck" shape
 ⏱ Step timings: step 1 14:02:15–14:02:35 · step 2 14:02:35–14:05:32 · step 3 14:05:40–14:05:52 · step 4 14:05:52–14:07:10 · step 5 14:05:34–14:18:15
 
 Verdict: HEALTHY (1 warning to review)

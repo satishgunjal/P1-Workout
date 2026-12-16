@@ -446,13 +446,13 @@ enum UITestSeed {
                 entries: [(lb(45), 10, 2)], startOrder: 6)
 
         // S4 — dip with NIL bodyweight (should render "BW —", no volume). (12 days ago)
-        let s4 = makeSession(context, daysAgo: 12, durationMin: 35, bodyweightKg: nil)
+        let s4 = makeSession(context, daysAgo: historyDipDaysAgo(), durationMin: 35, bodyweightKg: nil)
         addSets(context, session: s4, exerciseID: "dip",
                 variationKey: "dip", attributes: [:],
                 entries: [(0, 10, 2), (lb(45), 6, 1)], startOrder: 1)
 
         // S5 — a session in the PREVIOUS month (for calendar paging dots). (~40 days ago)
-        let s5 = makeSession(context, daysAgo: 40, durationMin: 55, bodyweightKg: 79)
+        let s5 = makeSession(context, daysAgo: historyOldBenchDaysAgo(), durationMin: 55, bodyweightKg: 79)
         addSets(context, session: s5, exerciseID: "bench_press",
                 variationKey: "bench_press|angle=flat|equipment=barbell",
                 attributes: ["angle": "Flat", "equipment": "Barbell"],

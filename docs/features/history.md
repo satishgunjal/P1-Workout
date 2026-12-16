@@ -63,7 +63,8 @@ A month calendar (days with a finished workout are filled; today is ringed; "N w
 finished workouts grouped by period ("This Week", "Last Week", …), newest first. Each row is a `SessionRow`: the
 HI7 title and date, the set count, volume and duration, set notation from `SetFormatting`, and the excluded-volume
 note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
-session detail.
+session detail. The list is one `LazyVStack` with one lazy child for each period title and one for each row — never
+one child for a whole period.
 **A row follows an edit with no relaunch.** An edit of a finished workout changes no `WorkoutSession` (HI9), so
 `SessionRow` reads its sets through a live per-session query (`@Query` filtered by the session's id, in `orderIndex`
 order): its exercise line (`VariationFormatting.sessionExerciseEntries` over those sets — what
@@ -480,6 +481,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   swipes the list nor switches a tab between Back and the check, so a rebuilt lazy row cannot hide a stale one. Never
   read a `SessionRow` figure from a one-off fetch alone with nothing live behind it: keep its per-session `@Query` of
   sets, and keep the Last Workout card's count on Today's live working-set query.
+- **The History list has one lazy child for each period title and one for each row, never one for a whole period.**
+  With one tall child per period, deleting the only workout of a period while the list was scrolled down froze the
+  app on the next scroll: the `LazyVStack` placed its children again and again and never settled (the delete itself
+  was saved). → UI `SessionDetailDeleteSetUITests`
+  `testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone`, launched with
+  `-uitestHistoryLonePeriod` beside `-uitestSeedHistory` (`Utilities/UITestSeed+HistoryLonePeriod.swift`: the Dip
+  workout on the 15th of the month two months back, the old bench workout three months back, so on every date the Dip
+  workout is alone in its period and below the fold); it deletes that workout, then scrolls the whole list. Never wrap
+  a period's title and rows in one container inside the lazy stack.
 
 ## Known issues
 

@@ -44,8 +44,12 @@ verdicts. Use this instead of running the two agents by hand.
   `$TMPDIR/fitlog-gate-times.txt`), the marker time and the total — so speed work has
   measured numbers. Timings change no verdict.
 - **Manual-only:** `disable-model-invocation: true` — it never auto-fires; you
-  type `/gate`. Every gate runs all of verify-fitlog's steps, including UI smoke
-  (operator decision 2026-10-05).
+  type `/gate`. Every gate you type runs all of verify-fitlog's steps, the whole UI suite
+  included (operator decision 2026-10-05). One exception, for the automatic builder only (operator,
+  2026-12-15): `/gate --ui-classes <file>` on a branch `run/…` runs only the UI test classes the file
+  names in step 5. The marker then records `"uiScope": "classes"` and no UI count (`uiTests` null), and
+  the commit guard lets it clear a commit only on a branch `run/…` — never on `main`. A full gate writes
+  `"uiScope": "full"`. Every feature ends with a full gate before the phone test.
 - **Scope:** ui-reviewer reviews **all** screens every run. Diff-scoping was
   deliberately not implemented — shared code (WorkoutRepository / SetFormatting /
   models) can't be cleanly mapped to one screen, and under-reviewing would defeat

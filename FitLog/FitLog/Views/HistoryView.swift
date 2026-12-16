@@ -64,24 +64,29 @@ struct HistoryView: View {
 
     // MARK: Session list, grouped by week
 
+    /// One lazy child per period title and per row — never one child per whole period: a period's removal (its last
+    /// workout deleted) must not take a tall child out of the lazy stack. Without this, deleting the only workout of a
+    /// period while the list was scrolled down froze the app on the next scroll: the stack placed its children again
+    /// and again and never settled. The spacing is the same as before: 8 between a title and its rows and between
+    /// rows, 16 above every title but the first.
     private var sessionList: some View {
-        LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
-            ForEach(groupedSessions, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title)
-                        .font(.subheadline).fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
+        let groups = groupedSessions
+        return LazyVStack(alignment: .leading, spacing: 8, pinnedViews: []) {
+            ForEach(groups, id: \.title) { group in
+                Text(group.title)
+                    .font(.subheadline).fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .padding(.top, group.title == groups.first?.title ? 0 : 8)
 
-                    ForEach(group.sessions) { session in
-                        NavigationLink {
-                            SessionDetailView(session: session)
-                        } label: {
-                            SessionRow(session: session)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal)
+                ForEach(group.sessions) { session in
+                    NavigationLink {
+                        SessionDetailView(session: session)
+                    } label: {
+                        SessionRow(session: session)
                     }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal)
                 }
             }
         }

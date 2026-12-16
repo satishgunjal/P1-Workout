@@ -163,6 +163,23 @@ EOF
   # b. verdict is not FAIL
   [ "$verdict" = "FAIL" ] && commit_block "the last /gate FAILED — re-run /gate green."
 
+  # b2. a gate that ran named UI test classes only clears a commit only on a branch run/… (2026-12-15).
+  #     `/gate --ui-classes <file>` (the automatic builder) runs named UI test classes in step 5 instead
+  #     of the whole suite, and gate-pass.sh records "uiScope": "classes". Such a marker clears a commit
+  #     only when the present branch is run/…; on main, any other branch, a detached HEAD or a HEAD git
+  #     cannot name, it blocks. A marker with no uiScope (or null) was written by the older gate-pass.sh
+  #     and reads as "full", as before; any other value that is not "full" blocks off run/….
+  #     The branch is read as a FULL ref name (refs/heads/…): git's short name turns into heads/run/… when
+  #     a tag of the same name exists, and a full name never changes that way.
+  ui_scope="$(get 'if .uiScope == null then "full" else (.uiScope | tostring) end')"
+  if [ "$ui_scope" != "full" ]; then
+    cur_ref="$(git symbolic-ref --quiet HEAD 2>/dev/null || echo "")"
+    case "$cur_ref" in
+      refs/heads/run/?*) : ;;
+      *) commit_block "the last /gate ran named UI test classes only (uiScope '${ui_scope}'), which clears a commit only on a branch run/…; here HEAD is '${cur_ref:-detached}'. Run /gate in full (no argument), then commit." ;;
+    esac
+  fi
+
   # c. HEAD has not moved since the gate
   cur_head="$(git rev-parse HEAD 2>/dev/null || echo "")"
   [ "$head_sha" = "$cur_head" ] || commit_block "HEAD moved since the gate (was ${head_sha:0:12}, now ${cur_head:0:12}) — re-run /gate."

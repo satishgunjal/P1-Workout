@@ -5,6 +5,8 @@
 #     gate-pass.sh "PASS"                → marker written (authorizes commits)
 #     gate-pass.sh "PASS (with warnings)" → marker written (authorizes commits)
 #     gate-pass.sh "FAIL"                → marker + ref DELETED (nothing authorized)
+# Environment: GATE_UNIT_TESTS, GATE_UI_TESTS, GATE_COUNT_METHOD (below) and GATE_UI_SCOPE ("classes" when
+# the gate ran named UI test classes only, else "full"; recorded as the marker's "uiScope").
 #
 # On a green verdict it snapshots the FULL working tree to a git tree object via a
 # temp index (includes untracked non-ignored files, respects .gitignore), pins it
@@ -40,6 +42,14 @@ UI="${GATE_UI_TESTS:-}"
 # stored counts as NO BASELINE (fails safe, never as a decrease). Never hand-edit the numbers in
 # the marker to make a comparison pass — re-gate instead.
 METHOD="${GATE_COUNT_METHOD:-}"
+# WHICH UI TESTS the gate's step 5 ran (operator, 2026-12-15): "full" = the whole UI suite; "classes" =
+# only the classes named by `/gate --ui-classes <file>` (the automatic builder, on a branch run/…). It is
+# "classes" when /gate says so OR when the list still lies at its fixed place — the list is what makes
+# verify-fitlog's step 5 smaller, so its presence alone can never yield a "full" marker. With "classes"
+# the UI count is recorded as null: a count of named classes is not a baseline for the whole suite. The
+# commit guard lets a marker that is not "full" clear a commit only on a branch run/… (guard-core.sh).
+UI_LIST="${TMPDIR:-/tmp}/fitlog-gate-ui-classes.txt"
+if [ "${GATE_UI_SCOPE:-}" = "classes" ] || [ -e "$UI_LIST" ]; then UI_SCOPE=classes; else UI_SCOPE=full; fi
 
 cd "$REPO_ROOT" || exit 1
 
@@ -80,9 +90,10 @@ now="$(date +%s)"
 unit_json="${UNIT:-null}"; ui_json="${UI:-null}"
 case "$unit_json" in ''|*[!0-9]*) unit_json=null ;; esac
 case "$ui_json"   in ''|*[!0-9]*) ui_json=null ;; esac
+[ "$UI_SCOPE" = "classes" ] && ui_json=null   # named classes only — never a UI baseline
 # Method is a JSON string when supplied, else `null` (absent = no comparable baseline).
 if [ -n "$METHOD" ]; then method_json="\"$METHOD\""; else method_json=null; fi
 cat > "$MARKER" <<EOF
-{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "unitTests": $unit_json, "uiTests": $ui_json, "countMethod": $method_json }
+{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "unitTests": $unit_json, "uiTests": $ui_json, "countMethod": $method_json, "uiScope": "$UI_SCOPE" }
 EOF
-echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, unit=$unit_json, ui=$ui_json, method=$method_json)."
+echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, unit=$unit_json, ui=$ui_json, method=$method_json, uiScope=$UI_SCOPE)."

@@ -113,7 +113,7 @@ final class SessionDetailDeleteSetUITests: XCTestCase {
     /// Workout?", and confirming closes the screen and takes the row off History.
     @MainActor
     func testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone() throws {
-        launch()
+        launch(lonePeriod: true)
         openFromHistory(row: dipRowTitle, named: "Dip")
         enterEditMode()
 
@@ -295,9 +295,11 @@ final class SessionDetailDeleteSetUITests: XCTestCase {
 
     // MARK: - Acting
 
-    @MainActor private func launch(failingFirstDelete: Bool = false) {
+    /// `lonePeriod`: the Dip workout alone in its period, below the fold, on every date (`-uitestHistoryLonePeriod`).
+    @MainActor private func launch(failingFirstDelete: Bool = false, lonePeriod: Bool = false) {
         app.launchArguments = ["-uitestSeedHistory", "-uitestDark"]
             + (failingFirstDelete ? ["-uitestFailFirstSetDelete"] : [])
+            + (lonePeriod ? ["-uitestHistoryLonePeriod"] : [])
         app.launch()
     }
 

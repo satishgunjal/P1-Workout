@@ -2,7 +2,7 @@
 description: FitLog verification gate — spawns the verify-fitlog and ui-reviewer subagents side by side, waits for both, and merges their verdicts into one pass/fail report. Manual-only, single-shot.
 disable-model-invocation: true
 user-invocable: true
-argument-hint: "[--all]"
+argument-hint: "[--all] [--ui-classes <file>]"
 ---
 
 # /gate — FitLog verification gate
@@ -14,8 +14,12 @@ BOTH, and merge their verdicts. Do NOT run the checklists yourself inline, and
 do NOT fork this command into a single subagent — the whole point is that
 `verify-fitlog` and `ui-reviewer` each execute in their own subagent context.
 
-**Every /gate runs in FULL** — all of verify-fitlog's steps, including UI smoke (operator decision
-2026-10-05). There is no lighter gate and no `--full` argument.
+**Every /gate you type runs in FULL** — all of verify-fitlog's steps, the whole UI suite
+included (operator decision 2026-10-05; changed by the operator 2026-12-15). ONE
+EXCEPTION, for the automatic builder only: `--ui-classes <file>` on a branch `run/…` runs
+the named UI test classes in step 5 instead of the whole suite. Everything else of the
+gate is the same. Such a gate never clears a commit on `main`, and every feature ends
+with a FULL gate before the phone test.
 
 Arguments (`$ARGUMENTS`):
 - `--all` — **no-op**: ui-reviewer reviews every screen on every run regardless
@@ -23,12 +27,59 @@ Arguments (`$ARGUMENTS`):
   WorkoutRepository / SetFormatting / models — can't be cleanly mapped to one
   screen, and under-reviewing would defeat the gate). Accept the flag silently
   so scripts that pass it don't error.
+- `--ui-classes <file>` — for the automatic builder only. `<file>` holds names of test classes of the
+  `FitLogUITests` target, one a line; verify-fitlog's step 5 then runs these classes instead of the
+  whole UI suite, and the marker says so (step 3b). Checked and copied in step 0.
+- **Anything else** — any other argument, `--ui-classes` with no file after it, or `--ui-classes`
+  given twice: the gate is **INCOMPLETE**. Report the argument and spawn nothing. Never run a smaller
+  or a full gate by guess.
 
-## Step 0 — note the start time
+## Step 0 — the UI class list, then the start time
 
-Run `date +%H:%M:%S` and keep the result as the gate's START time (it goes into the timing line,
-step 3c). Also run `date +%s` and keep it as the START in epoch seconds. It names THIS gate's
-ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (steps 2 and 3a).
+**Always, and first:** remove the list at its fixed place, so a list that an earlier gate left can
+never make this gate smaller:
+
+```bash
+rm -f "$TMPDIR/fitlog-gate-ui-classes.txt"
+```
+
+**Only then, with `--ui-classes <file>`:** check the branch and the file, and copy the file to that
+fixed place. Run this block with `src` set to the file named after `--ui-classes`. It prints `ok` or
+`INCOMPLETE — <why>`. INCOMPLETE → the gate is **INCOMPLETE**: report the line, start no checker and
+write no marker. The list rule is the same, word for word, as verify-fitlog's step 5a.
+
+```bash
+src='<the file named after --ui-classes>'
+dst="$TMPDIR/fitlog-gate-ui-classes.txt"
+why=""
+# The branch must be run/… — a detached HEAD, or a HEAD git cannot name, is not.
+case "$(git symbolic-ref --quiet HEAD 2>/dev/null)" in
+  refs/heads/run/?*) : ;;
+  *) why="the branch is not run/… ($(git symbolic-ref --quiet --short HEAD 2>/dev/null || echo 'detached HEAD'))" ;;
+esac
+# THE LIST RULE: a file of one plain Swift class name a line ([A-Za-z_][A-Za-z0-9_]*), not empty, no
+# empty line, no name twice. The byte check comes first because awk cuts a line at a NUL byte.
+if [ -z "$why" ]; then
+  if [ ! -f "$src" ]; then
+    why="the list is missing, or is not a file"
+  elif [ "$(LC_ALL=C /usr/bin/tr -d 'A-Za-z0-9_\n' < "$src" | /usr/bin/wc -c | /usr/bin/tr -d ' ')" != 0 ]; then
+    why="the list holds a byte that is not a letter, a digit, _ or a line end"
+  else
+    why=$(LC_ALL=C /usr/bin/awk '
+      !/^[A-Za-z_][A-Za-z0-9_]*$/ { printf "line %d is not one plain Swift class name: [%s]", NR, $0; bad = 1; exit }
+      seen[$0]++                  { printf "line %d names %s a second time", NR, $0; bad = 1; exit }
+      END                         { if (!bad && NR == 0) printf "the list is empty" }' "$src" 2>&1) \
+      || why="${why:-the list could not be read}"
+  fi
+fi
+[ -z "$why" ] && { cp -- "$src" "$dst" || why="the list could not be copied to $dst"; }
+if [ -z "$why" ]; then echo "ok — $(/usr/bin/awk 'END { print NR }' "$dst") named classes"; else rm -f "$dst"; echo "INCOMPLETE — $why"; fi
+```
+
+Then note the start time. Run `date +%H:%M:%S` and keep the result as the gate's START time (it goes
+into the timing line, step 3c). Also run `date +%s` and keep it as the START in epoch seconds. It names
+THIS gate's ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (steps 2 and
+3a).
 
 ## Steps 1 and 2 — spawn BOTH subagents in ONE turn (side by side)
 
@@ -64,6 +115,9 @@ its full verification sequence **including the UI smoke step** (i.e. `--full`
 semantics — steps 1–5 in its own definition), to report its step timings, and to end with its
 one-line **Verdict**. Capture its returned checklist and parse the
 verdict line, which is one of: **HEALTHY**, **HEALTHY-WITH-WARNINGS**, **BROKEN**.
+
+The prompt is the same with `--ui-classes` and without it: it does not name the list. verify-fitlog finds
+the list at its fixed place by its own definition (its step 5a).
 
 Do not modify or re-run its shell steps yourself — the subagent owns them.
 
@@ -148,6 +202,7 @@ Then print a single block in this shape:
 FitLog /gate — <date>
 • verify-fitlog: <HEALTHY | HEALTHY-WITH-WARNINGS | BROKEN>
 • ui-reviewer:   <CONSISTENT | MINOR DRIFT | VIOLATIONS FOUND>
+• UI tests: <the whole suite | <n> named classes>
 
 <combined verdict: PASS | PASS (with warnings) | FAIL>
 ```
@@ -178,12 +233,20 @@ sessions. Run — with the exact merged verdict string:
 ```bash
 GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
   GATE_COUNT_METHOD=<the countMethod verify-fitlog reported, e.g. dedup-v2> \
+  GATE_UI_SCOPE=<classes when --ui-classes was given, else full> \
   ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
+rm -f "$TMPDIR/fitlog-gate-ui-classes.txt"   # after the marker, whatever the verdict
 ```
+
+`GATE_UI_SCOPE` is `classes` when the gate was given `--ui-classes`, else `full`. With `classes` the marker
+records `"uiScope": "classes"` and `uiTests` as `null` — a count of named classes is never a baseline —
+and the commit guard lets such a marker clear a commit only on a branch `run/…`. gate-pass.sh also
+records `classes` when it finds the list at its fixed place, whatever `GATE_UI_SCOPE` says. The `rm`
+after the call removes the list once the marker is written.
 
 Pass the counts **verify-fitlog actually measured this run** — every gate measures both. They are
 recorded in the marker so the NEXT run can
-detect a DECREASE in test count. Never substitute a remembered or estimated number: the
+detect a DECREASE in test count (the UI count only after a gate of the whole suite). Never substitute a remembered or estimated number: the
 previous hardcoded baseline drifted from 145 to an actual 484 without the tripwire ever firing.
 
 `GATE_COUNT_METHOD` is the `countMethod=` line `scripts/count-tests.sh` printed (today
