@@ -5,7 +5,8 @@
 # command holds `fitlog-step5`), it starts nothing, touches no file, writes NO "step5 start" (step 5b reads
 # that line to know 5a started the run in this gate) and prints the ❌ line for it. Otherwise it removes the
 # last run's result bundle, exit file and pid file; records "step5 start" in the step-timings file; then
-# starts ONE `xcodebuild … test` on the pinned simulator with `nohup … &` — the whole UI suite, or only
+# starts ONE `xcodebuild … test` with `nohup … &` on the gate's own simulator (the copy step 1 made, its udid
+# in "$TMPDIR/fitlog-gate-sim.udid"), or on the pinned simulator when that file is not there — the whole UI suite, or only
 # the named UI test classes when the list is at its fixed place (checked here by the same rule as
 # /gate's step 0; a bad or an empty list starts nothing and prints its ❌ line). It prints one line
 # saying what it started, or one of the two ❌ lines, and exits; the run goes on alone. When `xcodebuild`
@@ -21,13 +22,15 @@
 # runs is one short line, nothing is retyped, and every argument stays the same.
 # The code below is step 5a's block, moved UNCHANGED with its comments, except its first line — it finds
 # FitLog/ from this script's own place (scripts/../FitLog), not from the caller's folder — and the check
-# for an earlier gate's UI run still going, added before the `rm` (2026-12-16, the Reader's review).
+# for an earlier gate's UI run still going, added before the `rm` (2026-12-16, the Reader's review) — and the
+# two lines after the pinned-simulator line that pick the gate's own simulator (2026-12-17).
 #
 # USAGE: run it as a call of its own, exactly so:   "$(git rev-parse --show-toplevel)/scripts/gate-ui-start.sh"
 #   It works from any folder. It takes no arguments.
 #
 # READS:  $TMPDIR (from the caller's environment); "$TMPDIR/fitlog-ui.pid" (an earlier run's pid, and that
-#         process's command line by `ps`); .claude/pinned-simulator.sh (the destination);
+#         process's command line by `ps`); .claude/pinned-simulator.sh (the destination), and in its place
+#         "$TMPDIR/fitlog-gate-sim.udid" when it is there (the gate's own simulator, written by step 1);
 #         "$TMPDIR/fitlog-gate-ui-classes.txt" (the list of named classes, only when it is there).
 # WRITES: nothing when an earlier run is still going. Else: removes "$TMPDIR/fitlog-verify.xcresult",
 #         "$TMPDIR/fitlog-ui.exit" and "$TMPDIR/fitlog-ui.pid";
@@ -41,6 +44,8 @@
 
 cd "$(dirname "$0")/../FitLog"
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
+# the gate's own simulator, when step 1 made it (scripts/gate-sim-prepare.sh); else the pinned one
+[ -s "$TMPDIR/fitlog-gate-sim.udid" ] && FITLOG_SIM_DEST="platform=iOS Simulator,id=$(cat "$TMPDIR/fitlog-gate-sim.udid")"
 export FITLOG_SIM_DEST             # the background shell below reads it
 # AN EARLIER GATE'S UI RUN STILL GOING (a gate that was stopped, then typed again): its job would write the
 # exit file, the log and the bundle this gate reads, and two runs would share the simulator. Start nothing.
@@ -66,6 +71,10 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog
 # The flaky runner-launch failure that capped it at 2 in July 2026 (FBSOpenApplicationServiceErrorDomain /
 # RequestDenied — environmental, not an app bug) did not show in three runs at 4 on this Mac. If a
 # runner-launch failure comes back, the count goes back to 2 by the same kind of change.
+#   ↑ Written 2026-11-30; no longer the rule. A runner-launch failure came back with Xcode 27.3 — "Busy
+#   (Application failed preflight checks)" — and its cause is known now, and it is not the workers: the test
+#   copies were made from a simulator that never had the app. Fixed by running on the gate's own simulator,
+#   which has it (scripts/gate-sim-prepare.sh, docs/decisions.md 2026-12-17); the count stays 4.
 #
 # `-collect-test-diagnostics never` (added 2026-09-18): Xcode 27 runs a post-failure simulator
 # diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure. On the 2-worker gate that

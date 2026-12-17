@@ -203,7 +203,14 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
     (an "already booted" error is fine), then `xcrun simctl bootstatus "$FITLOG_SIM_UDID" -b`.
   - Clean app install / leave it clean: `xcrun simctl uninstall "$FITLOG_SIM_UDID" com.satish.FitLog`
     (and `com.satish.FitLogUITests.xctrunner` for the UI-test runner). WHY: a run that leaves app data behind
-    can leak into the next run, and the gate's parallel simulator copies can inherit it.
+    can leak into the next run, and the gate's own simulator, a copy of this one, can inherit it (and from it
+    the gate's parallel test copies).
+  - **The gate's own simulator (2026-12-17).** `verify-fitlog`'s steps 2 and 5 do not run on the pinned simulator
+    but on "FitLog gate", a copy of it with the app and the UI test runner installed, which its step 1 makes
+    (`scripts/gate-sim-prepare.sh`; its udid in `"$TMPDIR/fitlog-gate-sim.udid"`); only when that copy was not
+    made do they run on the pinned one. WHY: since Xcode 27.3 the UI tests often did not start on test copies of a
+    simulator that never had the app ("Busy … Application failed preflight checks"). The pinned simulator stays
+    bare: /plant and /capture run on it directly, and there an installed older test app makes the start fail.
 - **Every named test run goes through `scripts/run-named-tests.sh` ((eo), 2026-10-18)** — every `/plant` and
   `/capture` run, and `schema-guard-clear.sh`'s migration tests. Never a bare `xcodebuild test`, and never a helper
   written in a session scratchpad. Give it full identifiers, `FitLogTests/<Class>[/<method>]` or

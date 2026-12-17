@@ -31,7 +31,11 @@ a human or another agent can act on it.
   `.claude/pinned-simulator.sh` (see `.claude/agents/README.md`, "Shared procedure
   facts"). Every `xcodebuild` block below sources it (`. ../.claude/pinned-simulator.sh`)
   and passes `-destination "$FITLOG_SIM_DEST"`. Two simulators are named "iPhone 17",
-  so a name-based destination can pick either one. If that udid is gone, run
+  so a name-based destination can pick either one. Steps 2 and 5 then run on the GATE'S OWN
+  simulator, "FitLog gate", a copy of the pinned one with the app and the UI test runner installed,
+  which step 1 makes at its end (`scripts/gate-sim-prepare.sh`): when its udid is in
+  `"$TMPDIR/fitlog-gate-sim.udid"`, they put it in `$FITLOG_SIM_DEST` in place of the pinned one's;
+  when that file is not there, they run on the pinned one, as before. If the pinned udid is gone, run
   `xcrun simctl list devices available | grep -i iphone`, use any available iPhone
   (iOS 26.4+), and report which udid you used.
 - Run all `xcodebuild` from inside `FitLog/` (where the `.xcodeproj` lives).
@@ -56,7 +60,9 @@ WHY this order is safe (adopted 2026-10-05, to save the ~1.5 minutes steps 3–4
   `fitlog-verify.xcresult`, `fitlog-ui.exit`) — 4g included.
 - **Steps 2 and 5 both use the simulator, so they never overlap.** Start 5a only after step 2's
   `xcodebuild` has exited and its counts are read. Step 1 builds into its own DerivedData and runs no
-  tests, so it never competes with either.
+  tests; at its end it makes the gate's own simulator that steps 2 and 5 run on (it shuts the pinned
+  one down, copies it, and installs the two built apps on the copy). It runs before both and is done
+  before step 2 starts, so it never competes with either.
 
 **Step timings.** Every step records its start and end clock time in `"$TMPDIR/fitlog-gate-times.txt"` (step 1
 empties it first; 5a's background job writes step 5's end itself, the moment `xcodebuild` exits).
@@ -95,9 +101,21 @@ compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fit
 echo "warning-check: compiled=$compiled ALL=$all SOURCE=$src"
 [ "$src" -gt 0 ] && $G -n 'warning:' "$TMPDIR/fitlog-warncheck.log" \
   | $G -iv 'no AppIntents.framework dependency found' | sort -u | head -40
+../scripts/gate-sim-prepare.sh "$DD/Build/Products/Debug-iphonesimulator"   # the gate's own simulator, for steps 2 and 5
 rm -rf "$DD"                            # clean up the dedicated path; leave the default untouched
 echo "step1 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
+**The gate's own simulator (2026-12-17).** The line `../scripts/gate-sim-prepare.sh …`, just before the last
+`rm -rf "$DD"`, makes the simulator steps 2 and 5 run on: "FitLog gate", a copy of the pinned simulator with
+the two apps this build made (FitLog and the UI test runner) installed. It deletes the "FitLog gate" of the
+gate before, by its name, and writes the copy's udid to `"$TMPDIR/fitlog-gate-sim.udid"` only when all went
+well. WHY: since Xcode 27.3 the UI tests often did not start — "Busy (Application failed preflight checks)" —
+on test copies of a simulator that never had the app; on copies of one that has it, they did, every time.
+The pinned simulator itself stays bare, because /plant and /capture run on it directly
+(`docs/decisions.md` 2026-12-17). It prints one line. `gate simulator ready: …` is the normal one. A
+`⚠️ gate simulator NOT made: …` line changes NO verdict — steps 2 and 5 then run on the pinned simulator, as
+before — but report it, word for word, on step 1's line of the report.
+
 PASS = `** TEST BUILD SUCCEEDED **` AND `SOURCE == 0` AND `compiled > 0`. **`compiled == 0` is a FAIL,
 not a pass** — a zero from an empty compile is the false green this step exists to kill (the `rm -rf`
 guarantees a full compile; a 0 means the clean did not take). Any `SOURCE > 0` FAILS the gate (verdict
@@ -125,6 +143,8 @@ trap applies. Set the timeout generously.
 cd FitLog
 echo "step2 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
+# the gate's own simulator, when step 1 made it (scripts/gate-sim-prepare.sh); else the pinned one
+[ -s "$TMPDIR/fitlog-gate-sim.udid" ] && FITLOG_SIM_DEST="platform=iOS Simulator,id=$(cat "$TMPDIR/fitlog-gate-sim.udid")"
 # ⚠️ DELETE THE STALE BUNDLE FIRST — xcodebuild REFUSES to overwrite a -resultBundlePath and
 # exits in ~2s (the same load-bearing rm as step 5, proven by plant 2026-08-20).
 rm -rf "$TMPDIR/fitlog-unit.xcresult"
@@ -614,7 +634,8 @@ The script first starts nothing when the pid file names an earlier gate's UI run
 gate stopped, then typed again); else it removes the stale result bundle, exit file and pid file, then
 starts the whole UI suite — or
 only the named classes, one `-only-testing:FitLogUITests/<Class>` each, when the list is at its fixed
-place, `"$TMPDIR/fitlog-gate-ui-classes.txt"` — on the pinned simulator, 4 workers,
+place, `"$TMPDIR/fitlog-gate-ui-classes.txt"` — on the gate's own simulator (step 1's copy; the pinned
+simulator when step 1 did not make it), 4 workers,
 `-collect-test-diagnostics never`, and it leaves out by name
 `-skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger` and
 `-skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates`. It prints one line —
