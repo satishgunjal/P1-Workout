@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — priority-one-workout-name, slice 4: the full name in Coach, and the rule on the app's two names](#2026-12-18--priority-one-workout-name-slice-4-the-full-name-in-coach-and-the-rule-on-the-apps-two-names)
 - [2026-12-18 — priority-one-workout-name, slice 3: the full name in the app's other texts](#2026-12-18--priority-one-workout-name-slice-3-the-full-name-in-the-apps-other-texts)
 - [2026-12-18 — priority-one-workout-name, slice 2: Today's title drawn in the page, the short name when the full one does not fit](#2026-12-18--priority-one-workout-name-slice-2-todays-title-drawn-in-the-page-the-short-name-when-the-full-one-does-not-fit)
 - [2026-12-17 — The app's visible name: Priority One Workout, and P1 Workout under the icon](#2026-12-17--the-apps-visible-name-priority-one-workout-and-p1-workout-under-the-icon)
@@ -438,7 +439,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 421 entries -->
+<!-- index: 422 entries -->
+
+---
+
+## 2026-12-18 — priority-one-workout-name, slice 4: the full name in Coach, and the rule on the app's two names
+WHY: slice 4 of 4, the last, of the feature "priority-one-workout-name" (its decisions and slice 1 are the 2026-12-17 entry, slices 3 and 2 the two 2026-12-18 entries directly below; none of them is changed — this log is append-only, so slice 4's choices are recorded here and not added to the 2026-12-17 entry). Coach's texts that name the app now say the full name, "Priority One Workout", by the feature's DECISION (1), and the rule on the two names is in CLAUDE.md. Built in 4caad9e.
+DECISION (as built):
+- (1) CLAUDE.md's rule on the two names is now in force: the line "The app's two names (LOCKED, operator, 2026-12-17)" in Conventions. It was added in this last slice, once every text carries the new name, as the 2026-12-17 entry's DECISION (9) planned.
+- (2) The Coach prompt moved to `coach-scope-14` for the name only: its first sentence says "a training assistant inside Priority One Workout" where it said "inside FitLog". No other word of the prompt, of a tool description or of a tool result changed. No golden-set run (the operator's decision): the texts are proven by unit tests and one Coach question on the phone (the feature's phone checks in `docs/device-signoff.md`).
+- (3) `AppName` is now `nonisolated`, so the nonisolated Coach texts (`CoachSystemPrompt`, `AgentHealthSchemas`) can use its constants.
+BUILT — SLICE 4 (4caad9e): "Priority One Workout", each built from `AppName.full`, in the base prompt's first sentence (`coach-scope-13` → `coach-scope-14`); the descriptions of `request_health_access`, `get_readiness` and `get_readiness_history`; the three Health result sentences (`AgentHealthWords.askingForPermission`, `notConnected` and `noRecord`); the re-read note (`CoachModel.healthRecheckSignal`); the offline line (`AgentFailureCopy`); the UI-test stand-in answer (`CoachUITestState.healthAskAnswerDoNotCopy`); and the debug feedback export's heading and provenance note. New unit tests: P8 in `AgentHealthPromptTests` (the prompt opens with the full name and holds no "FitLog") and P9 in `FeedbackExportTests` (the export's heading and provenance note, and no old name); `AgentLayeringTests.testPromptVersion_isCoachScope14` (was `…isCoachScope13`) and the Health, re-read and failure-copy tests follow the new texts, each against a literal. Pictures coach-18, coach-19 and coach-20 retaken. The quoting lines of `docs/features/agent-layer.md` and `docs/features/coach.md` updated; CLAUDE.md's new line in Conventions. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their four follow-ups are (f754)–(f757) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f754) six texts a person reads changed — the offline line, the three Health results and the feedback export's heading and provenance note — and the review found no approval of the new wording, although each only swaps "FitLog" for `AppName.full`, as the operator's rule asks (score 4); (f755) pictures coach-18, coach-19 and coach-20 still show the old answer (the code commit 4caad9e retook all three, and coach-18 as committed reads "…Priority One Workout is asking for your permission now…") (score 2); (f756) a doc comment in `AgentHealthHistory.swift` still quotes the old empty result (score 1); (f757) on Claude-provider continuations the model sees both names — the prompt says "Priority One Workout", the fixed marker line, whose wording agent-layer A11 fixes, still says "(FitLog: no new message from the user…)"; the operator's call (score 4).
+ALSO RECORDED:
+- (1) Slice 4 of 4 of the feature "priority-one-workout-name" is done; the feature's build is complete.
+- (2) New roadmap follow-up (f753), from the approved feature, at slice 4: `.claude/agents/ui-reviewer.md`'s checklist follows CLAUDE.md's new line on the app's two names — a manual edit, as the Runner does not change `.claude/` (CLAUDE.md "UI-review checklist ownership"). Follow-ups (f754)–(f757), from this slice's reviews.
+- (3) Roadmap (zd), (ze), (zs) and (f713) quoted Coach texts this slice changed; only their quotes now follow the new texts.
+- (4) The feature's eleven phone checks (its section 12) are recorded in `docs/device-signoff.md`, under "priority-one-workout-name", all open.
 
 ---
 
