@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — priority-one-workout-name, slice 2: Today's title drawn in the page, the short name when the full one does not fit](#2026-12-18--priority-one-workout-name-slice-2-todays-title-drawn-in-the-page-the-short-name-when-the-full-one-does-not-fit)
 - [2026-12-17 — The app's visible name: Priority One Workout, and P1 Workout under the icon](#2026-12-17--the-apps-visible-name-priority-one-workout-and-p1-workout-under-the-icon)
 - [2026-12-17 — The gate runs on its own simulator, a copy of the pinned one with the app installed](#2026-12-17--the-gate-runs-on-its-own-simulator-a-copy-of-the-pinned-one-with-the-app-installed)
 - [2026-12-16 — The gate starts its UI tests from a script, because Claude Code refused step 5a's block](#2026-12-16--the-gate-starts-its-ui-tests-from-a-script-because-claude-code-refused-step-5as-block)
@@ -436,7 +437,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 419 entries -->
+<!-- index: 420 entries -->
+
+---
+
+## 2026-12-18 — priority-one-workout-name, slice 2: Today's title drawn in the page, the short name when the full one does not fit
+WHY: slice 2 of 4 of the feature "priority-one-workout-name" (its decisions and slice 1 are the 2026-12-17 entry directly below, which already gives the why of Today's own title — its DECISION (6) and (7) and ALTERNATIVES REJECTED; that entry is not changed — this log is append-only, so slice 2's as-built note is recorded here). Today's title is drawn by the app as the page's first line: "Priority One Workout", or "P1 Workout" when the full name does not fit at the user's text size. Built in eec3cfc.
+DECISION (as built):
+- (1) Today's title as built in slice 2 — `ViewThatFits(in: .horizontal)` over the full and the short name, each one line, fixed size; the bar's title removed with `.navigationBarTitleDisplayMode(.inline)` and `.toolbar(removing: .title)`, which left no title in the bar at rest or scrolled on the pinned simulator (checked by TodayTitleUITests).
+- (2) Each name is a `Text` in the large-title font, bold, `.lineLimit(1)` and `.fixedSize(horizontal: true, vertical: false)`, read by VoiceOver as a heading; the measured width chooses the name, never a list of text sizes or phones. `.navigationTitle` stays, as `AppName.full`, for iOS's own use (the back button's menu on a pushed screen).
+- (3) Both names carry the accessibility identifier "FitLog" (the 2026-12-17 entry's DECISION (7)); only the chosen text is in the tree, so Today has exactly one element with it.
+BUILT — SLICE 2 (eec3cfc): the new `Views/TodayTitle.swift`; `TodayView` puts it above the date line, in one stack with it; `ScreenshotVisibility`'s comment on Today's bar brought in line. New `TodayTitleUITests` (P2, P3, P4): P2, the full name at the default text size, wholly inside the window and above the date line; P3, the short name at AccessibilityXXXL, wholly inside the window (picture home-10); P4, neither name in a navigation bar, at rest and after scrolling up; each label compared with a literal. Every picture of Today taken again — home-01 to home-09; readiness-04 to readiness-09, readiness-12, readiness-13 and readiness-17; routines-03 and routines-07 — and home-10-title-large-text-dark new. No docs/ file changed in the build. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f743)–(f745) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f743) on a narrow phone at the largest text sizes the short name can still run past the page's right edge, because `ViewThatFits` shows its last child when neither name fits, and that child neither wraps nor shrinks; the tests run only on the pinned iPhone 17 (402 pt wide), so they cannot catch it (score 4); (f744) the new tests depend on the simulator's width (P2 expects the full name, which a 375-pt-wide simulator would correctly not show) and on the clock (P2 builds the date line from the test's own `Date()`, so a run that crosses midnight looks for the wrong day) (score 1); (f745) no current doc describes Today's new title — it is only in this log's 2026-12-17 entry, items (6) and (7); Today has no feature doc and no row in the routing table (score 1).
+ALSO RECORDED:
+- (1) Slice 2 of 4 of the feature "priority-one-workout-name" is done; slices 3 and 4 follow.
+- (2) New roadmap follow-ups (f743)–(f745), from this slice's reviews.
+- (3) No phone check this slice; the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
