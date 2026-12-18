@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — priority-one-workout-name, slice 3: the full name in the app's other texts](#2026-12-18--priority-one-workout-name-slice-3-the-full-name-in-the-apps-other-texts)
 - [2026-12-18 — priority-one-workout-name, slice 2: Today's title drawn in the page, the short name when the full one does not fit](#2026-12-18--priority-one-workout-name-slice-2-todays-title-drawn-in-the-page-the-short-name-when-the-full-one-does-not-fit)
 - [2026-12-17 — The app's visible name: Priority One Workout, and P1 Workout under the icon](#2026-12-17--the-apps-visible-name-priority-one-workout-and-p1-workout-under-the-icon)
 - [2026-12-17 — The gate runs on its own simulator, a copy of the pinned one with the app installed](#2026-12-17--the-gate-runs-on-its-own-simulator-a-copy-of-the-pinned-one-with-the-app-installed)
@@ -437,7 +438,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 420 entries -->
+<!-- index: 421 entries -->
+
+---
+
+## 2026-12-18 — priority-one-workout-name, slice 3: the full name in the app's other texts
+WHY: slice 3 of 4 of the feature "priority-one-workout-name" (its decisions and slice 1 are the 2026-12-17 entry, slice 2 the 2026-12-18 entry directly below; neither entry is changed — this log is append-only, so slice 3's choices are recorded here). The app's other texts that name it now say the full name, "Priority One Workout", by the feature's DECISION (1). Built in 8e8934d.
+DECISION (as built):
+- (1) The lock's three texts — the lock screen's first line, the Face ID unlock reason and the Passcode Required alert's message — are constants of `AppLockCopy` in `Utilities/AppName.swift`, so a unit test reads them (the 2026-12-17 entry's DECISION (8): no lock switch for the UI tests). Every renamed text is built from `AppName.full`; the tests compare each with a literal, so a text that still says "FitLog" fails.
+- (2) The Passcode Required message keeps the FULL name although it mentions iOS Settings ("Set a device passcode in iOS Settings to use App Lock. Priority One Workout uses Face ID with your passcode as the fallback, so a passcode is required."): it sends the user to the device's passcode settings, not to the app's own page in iOS Settings, so the short-name rule (the 2026-12-17 entry's DECISION (1)) does not apply. This is the approved text of the feature's section 3.
+- (3) The Health primer's second sentence is "It only reads this." (was "FitLog only reads this.") — the one wording change the operator approved with the feature (its section 3, decision 7). The primer now reads "Priority One Workout reads your sleep, HRV, and heart rate to show how recovered you are before training. It only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data."
+BUILT — SLICE 3 (8e8934d): "Priority One Workout" in the lock screen's first line ("Priority One Workout is locked"), the Face ID unlock reason ("Unlock Priority One Workout"), the Passcode Required alert, the App Lock footnote, the version line, the Automatic Backup sentence, the Restore footnote, the Health primer, the Sleep explanation's title ("How Priority One Workout counts sleep") and two of its texts, and three texts of "How readiness works". New `AppLockCopy` in `Utilities/AppName.swift`; `AppLock`, `LockScreenView` and `SettingsView` read it. New unit tests `AppNameTextsTests` (P5, the lock's three texts, the unlock reason through a recording authenticator; P7, the Sleep explanation), each against a literal; `ReadinessVerdictTests`, `SettingsRowValuesTests` and the Settings and Readiness UI tests follow the new texts. 24 pictures retaken: readiness-03, readiness-11 and readiness-16; settings-03, settings-08 and settings-11 to settings-29. The quoting lines of `docs/features/app-lock.md`, `docs/features/settings-export.md` and `docs/features/healthkit.md` updated. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their six follow-ups are (f747)–(f752) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f747) the primer's second sentence was reworded, not only renamed, and healthkit.md still credits it to the approval of 2026-11-01 (score 2); (f748) healthkit.md mixes the two names in one sentence and keeps approval notes that no longer hold (score 1); (f749) the screenshot README still quotes "How FitLog counts sleep" and "FitLog only reads this." (the finding also says no picture was retaken; the code commit 8e8934d retook the 24 listed above) (score 2); (f750) app-lock.md does not describe the lock screen's first line or the Passcode Required message, and its "Rules for changing it" does not name `AppNameTextsTests` (score 1); (f751) roadmap (cn) still quotes the old Face ID reason "Unlock FitLog" (score 1); (f752) the Passcode Required message and the App Lock footnote use the full name although the message mentions iOS Settings — this entry's DECISION (2) is the slice's reading; reported for the operator to confirm (score 2).
+ALSO RECORDED:
+- (1) Slice 3 of 4 of the feature "priority-one-workout-name" is done; slice 4 follows.
+- (2) Roadmap (f735) and (f737) closed by this slice: the primer now says "Priority One Workout reads your sleep, HRV, and heart rate… It only reads this." and healthkit.md's quote of it is updated.
+- (3) New roadmap follow-up (f746), planned by the feature (section 11): the lock screen has no automatic picture and its look at large text is checked on the phone only; a picture needs a test switch in the lock's code. Follow-ups (f747)–(f752), from this slice's reviews.
+- (4) No phone check this slice; the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
