@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-17 — The app's visible name: Priority One Workout, and P1 Workout under the icon](#2026-12-17--the-apps-visible-name-priority-one-workout-and-p1-workout-under-the-icon)
 - [2026-12-17 — The gate runs on its own simulator, a copy of the pinned one with the app installed](#2026-12-17--the-gate-runs-on-its-own-simulator-a-copy-of-the-pinned-one-with-the-app-installed)
 - [2026-12-16 — The gate starts its UI tests from a script, because Claude Code refused step 5a's block](#2026-12-16--the-gate-starts-its-ui-tests-from-a-script-because-claude-code-refused-step-5as-block)
 - [2026-12-16 — Deleting a period's only workout froze the History list: one lazy child for each title and row](#2026-12-16--deleting-a-periods-only-workout-froze-the-history-list-one-lazy-child-for-each-title-and-row)
@@ -435,7 +436,33 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 418 entries -->
+<!-- index: 419 entries -->
+
+---
+
+## 2026-12-17 — The app's visible name: Priority One Workout, and P1 Workout under the icon
+WHY: the operator's second app is "Priority One Money", so this app's visible name becomes "Priority One Workout", with "P1 Workout" under the icon. This is the feature "priority-one-workout-name" (4 slices). This entry records the feature's decisions and its slice 1, built in 7c25568 (7c255686).
+DECISION:
+- (1) The rule for the two names. The full name, "Priority One Workout", stands in every text a person reads. The short name, "P1 Workout", stands only under the icon; in a text iOS shows beside that name, or a text that sends the user to a place in iOS Settings; and where the full name does not fit on its line (Today's title at large text sizes). The operator's words: "whenever it is possible, use the complete name".
+- (2) What keeps "FitLog", and why: the user's data and Apple's record of the app are held under it. The bundle ID; the iCloud container, and the backup's name in it; the backup type identifier and its ending; the Keychain service; the consent keys; the recovery file's first line; the notification ids.
+- (3) The exported backup's name, `fitlog-backup-<date>`, stays, because `Repository/BackupService.swift` is changed only in the manual loop; the feedback export's name stays with it. Roadmap (f734).
+- (4) The permission texts (Face ID, Health, Microphone, Speech Recognition) say the short name, to match the heading iOS shows above them.
+- (5) The iCloud-unavailable text now says "P1 Workout", by the operator's decision 5 of this feature. This supersedes the operator's note of 2026-11-20 that kept that message unchanged (decision (10) of the entry "2026-11-21 — iCloud backup you can watch finish, slice 2: the Back Up to iCloud row's states, the success alert and the toast removed"). That entry stays as it reads; this log is append-only.
+- (6) Today's title is drawn by the app, so its words can change when the full name does not fit on its line. Rejected alternatives are listed below.
+- (7) The title keeps the accessibility identifier "FitLog". This spares about 70 UI-test lines.
+- (8) No golden-set run: it costs about $0.50, and the golden set has no Health case. No lock switch for the UI tests.
+- (9) The CLAUDE.md line on the two names follows in slice 4, once the last text carries the new name.
+BUILT SO FAR — SLICE 1 (7c25568): the app shows "P1 Workout" under its icon (`INFOPLIST_KEY_CFBundleDisplayName`, Debug and Release). The Face ID, Health, Microphone and Speech Recognition usage texts say "P1 Workout". The backup file's type reads "Priority One Workout Backup"; its identifier and its ending are unchanged. New `Utilities/AppName.swift` holds the two names (`AppName.full` "Priority One Workout", `AppName.short` "P1 Workout") and `SettingsDirectionsCopy`, with one constant each for the iCloud-unavailable text (the Back Up and the Restore from iCloud alerts) and the microphone line (the logger and the Finish sheet). `HealthCopy.accessOffGuidance`, the iCloud-unavailable text and the microphone line say "P1 Workout". `docs/features/healthkit.md` and `docs/features/settings-export.md` quote the new texts. No schema change.
+PROOF: P1 is proven by the new `AppNameTests`, which compares the two names, `HealthCopy.accessOffGuidance`, the iCloud-unavailable text and the microphone line word for word with the approved texts, each against a literal. `AgentHealthReadingTests`' access-off sentence follows the new text.
+REVIEW: the reviews' remaining findings were all below 8, so the code was left alone. Their eight follow-ups are (f735)–(f742) in `docs/roadmap.md`, recorded there word for word as the reviews gave them. In short: (f735), (f737) and (f739) the Health primer still says "FitLog" just before the system Health sheet, which now says "P1 Workout", against healthkit.md's own rule "Change it with the primer and HK3" (scores 6, 4 and 4); (f736), (f738) and (f740) settings-export.md still calls the changed iCloud-unavailable message "unchanged", does not name the Restore from iCloud alert's change, and does not record the new decision (scores 1, 1 and 2); (f741) the backup file type's description, "Priority One Workout Backup", is not on the slice's approved list and uses the full name where the other system-facing texts use the short one; no data risk (score 2); (f742) the names are typed by hand in Info.plist and the pbxproj, no app code uses `AppName.full`, and no test checks the display name or the permission texts (score 1).
+ALSO RECORDED:
+- (1) Slice 1 of 4 of the feature "priority-one-workout-name" is done; slices 2 to 4 follow.
+- (2) New roadmap follow-up (f734), from the approved feature: the exported backup's name. Follow-ups (f735)–(f742), from this slice's reviews.
+- (3) No phone check this slice; the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
+ALTERNATIVES REJECTED (Today's title):
+- (1) The system's title: it cannot change its words when they do not fit.
+- (2) The toolbar's large-title slot: its reported overlap.
+- (3) A title that wraps or shrinks.
 
 ---
 
