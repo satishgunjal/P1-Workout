@@ -65,6 +65,12 @@ extension WorkoutDay {
         self.init(dayKey: session.dayKey, startedAt: session.startedAt, timeZone: timeZone)
     }
 
+    /// This day written as "yyyy-MM-dd" text — four-digit year, two-digit month, two-digit day, zero-padded, ASCII
+    /// digits — whatever the phone's locale and calendar: (2026, 11, 27) → "2026-11-27". For a readable stored day it
+    /// gives back exactly the stored text (`stored`), so `WorkoutDay(session).dayKey` is the day Coach's read tools
+    /// return (docs/features/agent-layer.md "Read tools").
+    var dayKey: String { String(format: "%04d-%02d-%02d", year, month, day) }
+
     /// The first moment of `session`'s workout day in `calendar` — the day a training-load row is keyed by
     /// (docs/metrics.md "Training load"). For a READABLE stored day (`stored(session.dayKey)`) it is 00:00 of that
     /// year, month and day in `calendar`'s zone, never the phone's. The stored day's numbers are Gregorian, so they are

@@ -180,7 +180,9 @@ struct AgentToolRegistry: ToolExecutor {
                 return $0.name == $1.name ? $0.exerciseId < $1.exerciseId : $0.name < $1.name
             }
 
-        let starts = sessions.map { $0.startedAt }
+        // The span is the earliest and the latest of the workouts' DAYS in range — over every session, not the day
+        // of the min/max `startedAt`, so a stored day that runs against its moment still falls inside it.
+        let days = sessions.map { Self.day($0) }
         let total = try repo.totalVolume(range: range)
 
         // Every finished session's date + id, NEWEST FIRST (Build 7d). Total comparator: `startedAt`
@@ -193,15 +195,15 @@ struct AgentToolRegistry: ToolExecutor {
             $0.startedAt == $1.startedAt ? $0.id.uuidString < $1.id.uuidString : $0.startedAt > $1.startedAt
         }
         let capped = Array(ordered.prefix(maxSummarySessions))
-        let dateList = capped.map { AgentSessionDate(date: Self.day($0.startedAt), sessionId: $0.id) }
+        let dateList = capped.map { AgentSessionDate(date: Self.day($0), sessionId: $0.id) }
         let sessionsNote = ordered.count > capped.count
             ? "Showing the \(capped.count) most recent of \(ordered.count) sessions (cap \(maxSummarySessions)). Narrow the range to see older dates."
             : nil
 
         let summary = AgentTrainingSummary(
             sessionCount: sessions.count,
-            from: Self.day(starts.min()),
-            to: Self.day(starts.max()),
+            from: days.min() ?? "",
+            to: days.max() ?? "",
             perExerciseSessionCounts: perExerciseCounts,
             totalVolume: w(total.volumeKg),
             volumeIsPartial: total.usedRepsOnlyFallback,
@@ -545,7 +547,7 @@ struct AgentToolRegistry: ToolExecutor {
 
         return AgentSessionSummary(
             sessionId: sid,
-            date: Self.day(session.startedAt),
+            date: Self.day(session),
             volume: w(vol.volumeKg),
             volumeIsPartial: vol.usedRepsOnlyFallback,
             excludedSetCount: vol.excludedNonKgSetCount,
@@ -686,10 +688,9 @@ struct AgentToolRegistry: ToolExecutor {
 
     private func round1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
 
-    private static func day(_ date: Date?) -> String {
-        guard let date else { return "" }
-        return DateFormatter.localDayKey(from: date)
-    }
+    /// A workout's day as "yyyy-MM-dd" — the date the read tools return for it (agent-layer.md "Read tools"): the
+    /// stored `dayKey` text when readable, otherwise the day of `startedAt` in the phone's zone of now, never empty.
+    private static func day(_ session: WorkoutSession) -> String { WorkoutDay(session).dayKey }
 
     /// Delimit user-supplied note text so it reads as DATA, never as an instruction to the model (R6).
     private static func delimit(_ text: String) -> String { "⟦USER_NOTE⟧ \(text) ⟦END_USER_NOTE⟧" }

@@ -636,6 +636,14 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   debug API key is present.
 - `resolve_exercise(name)` — see Exercise matching.
 
+**A workout's date in the read tools is its day.** The dates `get_training_summary` (each entry of `sessions`, and
+`dateSpan`'s `from` and `to` — the earliest and the latest of the workouts' days in range, taken over every session in
+range, not the day of the earliest or latest `startedAt`), `get_noted_sessions` and `get_session_detail` (the session
+summary's `date`) return are the workout's day as "yyyy-MM-dd": the stored `dayKey` text when it is readable, otherwise
+the day of `startedAt` in the phone's zone of now — read through `WorkoutDay` (`WorkoutDay(session).dayKey`), never an
+empty date. So after travel Coach names the same day as the History list. The order of every list stays by `startedAt`
+descending then id ascending, and the range filter stays on `startedAt`. Guarded by `AgentToolStoredDayTests`.
+
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
 Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
