@@ -96,7 +96,7 @@ struct HistoryView: View {
         var order: [String] = []
         var map: [String: [WorkoutSession]] = [:]
         for session in sessions {
-            let title = Self.weekBucketTitle(for: session.startedAt)
+            let title = Self.weekBucketTitle(for: session)
             if map[title] == nil { order.append(title); map[title] = [] }
             map[title]?.append(session)
         }
@@ -126,22 +126,25 @@ struct HistoryView: View {
         return cal.date(from: cal.dateComponents([.year, .month], from: date)) ?? date
     }
 
-    /// "This Week" / "Last Week" for recent sessions; "LLLL yyyy" (e.g. "June 2026")
-    /// for older ones. Recent + readable, and preserves most-recent-first ordering.
-    static func weekBucketTitle(for date: Date) -> String {
-        let cal = Calendar.current
-        let now = Date()
-        let (w, y) = (cal.component(.weekOfYear, from: date), cal.component(.yearForWeekOfYear, from: date))
-        let (nowW, nowY) = (cal.component(.weekOfYear, from: now), cal.component(.yearForWeekOfYear, from: now))
-        if w == nowW && y == nowY { return "This Week" }
-        if let lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: now),
-           cal.component(.weekOfYear, from: lastWeek) == w,
-           cal.component(.yearForWeekOfYear, from: lastWeek) == y {
-            return "Last Week"
+    /// The group title of `session`, read from the WORKOUT'S DAY (`WorkoutDay`: its stored day, or for an unreadable
+    /// one the moment's day in the calendar's zone) against the phone's week (`WorkoutDay.weekPlace`): "This Week",
+    /// "Last Week", or else the month and year of that day, "LLLL yyyy" (e.g. "November 2026") — so a workout stored a
+    /// day ahead of this week stands under its month. The clock, calendar and locale default to the device's; only a
+    /// test passes others (docs/features/history.md "The weeks").
+    static func weekBucketTitle(for session: WorkoutSession, now: Date = Date(), calendar: Calendar = .current,
+                                locale: Locale = .autoupdatingCurrent) -> String {
+        let day = WorkoutDay(session, timeZone: calendar.timeZone)
+        switch day.weekPlace(now: now, calendar: calendar) {
+        case .thisWeek: return "This Week"
+        case .lastWeek: return "Last Week"
+        case .other:
+            let f = DateFormatter()
+            f.calendar = WorkoutDay.fixedCalendar
+            f.timeZone = WorkoutDay.fixedCalendar.timeZone
+            f.locale = locale
+            f.dateFormat = "LLLL yyyy"
+            return f.string(from: day.fixedDate)
         }
-        let f = DateFormatter()
-        f.dateFormat = "LLLL yyyy"
-        return f.string(from: date)
     }
 }
 

@@ -565,10 +565,19 @@ struct TodayView: View {
     }
 
     private var workoutsThisWeek: Int {
-        let cal = Calendar.current
-        guard let weekStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())),
-              let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart) else { return 0 }
-        return finishedSessions.filter { $0.startedAt >= weekStart && $0.startedAt < weekEnd }.count
+        Self.workoutsThisWeekCount(finishedSessions)
+    }
+
+    /// The "N workouts this week" count: the FINISHED workouts whose day (`WorkoutDay`: the stored day, or for an
+    /// unreadable one the moment's day in the calendar's zone) is in the phone's week (`WorkoutDay.weekPlace`) — never
+    /// read from `startedAt`. The clock and calendar default to the device's; only a test passes others
+    /// (docs/features/history.md "The weeks").
+    static func workoutsThisWeekCount(_ sessions: [WorkoutSession], now: Date = Date(),
+                                      calendar: Calendar = .current) -> Int {
+        sessions.filter {
+            $0.status == "finished"
+                && WorkoutDay($0, timeZone: calendar.timeZone).weekPlace(now: now, calendar: calendar) == .thisWeek
+        }.count
     }
 
     private var trainedDaysThisWeek: Set<String> {

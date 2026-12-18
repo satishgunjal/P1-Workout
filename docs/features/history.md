@@ -60,9 +60,9 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
 
 ### The History tab
 A month calendar (days with a finished workout are filled; today is ringed; "N workouts in <month>"), then the
-finished workouts grouped by period ("This Week", "Last Week", …), newest first. Each row is a `SessionRow`: the
-HI7 title and date, the set count, volume and duration, set notation from `SetFormatting`, and the excluded-volume
-note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
+finished workouts grouped by period ("This Week", "Last Week", …; each workout under its own day's period, see "The
+weeks"), newest first. Each row is a `SessionRow`: the HI7 title and date, the set count, volume and duration, set
+notation from `SetFormatting`, and the excluded-volume note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
 session detail. The list is one `LazyVStack` with one lazy child for each period title and one for each row — never
 one child for a whole period.
 **A row follows an edit with no relaunch.** An edit of a finished workout changes no `WorkoutSession` (HI9), so
@@ -116,6 +116,20 @@ detail's title and header (`SessionDetailView.dateLine(for:)`); Analytics' notes
 (`docs/features/analytics.md`).
 Files: `Utilities/WorkoutDay.swift`, `Utilities/SessionFormatting.swift`, `Views/SessionRow.swift`,
 `Views/TodayView.swift`, `Views/SessionDetailView.swift`.
+
+### The weeks
+History's period titles and Today's week figures read the WORKOUT'S DAY — its stored day, or for an unreadable one the
+moment's day in the phone's zone, as on the date line — against the phone's week; never `startedAt`. A week is seven
+days beginning on the phone calendar's first weekday. "This Week" holds the phone's day of now (the Gregorian day of
+now in the phone's zone); "Last Week" is the seven days before it. Any other workout stands under the month and year
+of its day, "LLLL yyyy" ("November 2026") — a workout stored a day ahead of this week too, under its month, never
+"This Week". The periods keep their order of first appearance, and the list stays ordered by `startedAt`, newest
+first. Today's "N workouts this week" (`TodayView.workoutsThisWeekCount`) and its working-set count
+(`WorkoutRepository.workingSetsThisWeek`, warm-ups excluded) count the FINISHED workouts whose day is in this week. The
+rule lives in `Utilities/WorkoutDay.swift` (`WorkoutDay.weekPlace`): the days are counted in the fixed Gregorian
+calendar in UTC, never through a time zone. Today's week dots and the streak are not part of this rule.
+Files: `Utilities/WorkoutDay.swift`, `Views/HistoryView.swift` (`weekBucketTitle(for:now:calendar:locale:)`),
+`Views/TodayView.swift`, `Repository/WorkoutRepository.swift`.
 
 ### Session detail
 Opened from a History row or from Today's "Last Workout" card — one shared view, `SessionDetailView`. The header
@@ -405,6 +419,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `WorkoutDayDateLineTests` (`SessionRow.dateText`, `TodayView.lastWorkoutDateText` and Analytics' notes row each give
   the stored day's line); `ProgressReadoutAndDetailDateTests.testSessionDetailDate_isTheDateLine`
   (`SessionDetailView.dateLine(for:)`). That each screen CALLS its function → NO GUARD (ui-reviewer checks the sites).
+- **The weeks read the workout's day** — History's period title, Today's "N workouts this week" and
+  `WorkoutRepository.workingSetsThisWeek` place the stored day (or for an unreadable one the moment's day) in the
+  phone's week, which begins on the calendar's first weekday; a day after this week is in neither week. →
+  `WorkoutWeekTests.testHistoryGroup_isTheStoredDaysWeek_eastWestAheadMonthAndFirstWeekday` (east, west, a day ahead,
+  the month, first weekday Monday), `testTodayWeekCount_countsByTheStoredDay` (an active workout never counted),
+  `testWorkingSetsThisWeek_countsByTheStoredDay` (2, where `startedAt` gives 5). That HistoryView and TodayView CALL
+  these functions → NO GUARD (review).
 - **Each exercise entry is its name plus the parts ALL its sets share, from the key, in catalog order** (HI7, amended
   2026-11-02). → `SessionExerciseEntriesTests`: four typical sessions exactly
   (`testOperatorsSessions_exactTitles`), a shared part kept and a differing one dropped

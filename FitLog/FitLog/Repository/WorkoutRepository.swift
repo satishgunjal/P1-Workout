@@ -837,19 +837,16 @@ struct WorkoutRepository {
         return weekDayKeys.intersection(Set(finished.map { $0.dayKey }))
     }
 
-    /// Total working-set count across this week's FINISHED sessions (warmups excluded).
-    /// Sessions are scoped by `startedAt` in [weekStart, weekStart+7), matching Home's
-    /// week-workout count.
-    func workingSetsThisWeek(now: Date = Date()) throws -> Int {
-        let cal = Calendar.current
-        guard let weekStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)),
-              let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart) else { return 0 }
+    /// Total working-set count (warmups excluded) across the FINISHED sessions whose workout's day (`WorkoutDay`: the
+    /// stored day, or for an unreadable one the moment's day in the calendar's zone) is in the phone's week
+    /// (`WorkoutDay.weekPlace`) — never scoped by `startedAt`; matches Home's week-workout count.
+    func workingSetsThisWeek(now: Date = Date(), calendar: Calendar = .current) throws -> Int {
         let finished = try context.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
         )
-        let weekSessionIDs = Set(
-            finished.filter { $0.startedAt >= weekStart && $0.startedAt < weekEnd }.map { $0.id }
-        )
+        let weekSessionIDs = Set(finished.filter {
+            WorkoutDay($0, timeZone: calendar.timeZone).weekPlace(now: now, calendar: calendar) == .thisWeek
+        }.map { $0.id })
         guard !weekSessionIDs.isEmpty else { return 0 }
         let workingSets = try context.fetch(
             FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })

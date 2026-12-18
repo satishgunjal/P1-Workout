@@ -70,6 +70,34 @@ extension WorkoutDay {
         day(of: now, in: timeZone)
     }
 
+    /// Where a workout's day stands against the phone's week (docs/features/history.md "The weeks").
+    enum WeekPlace: Equatable {
+        /// The week holding the phone's day of now.
+        case thisWeek
+        /// The seven days before this week.
+        case lastWeek
+        /// Any other day — earlier, or after this week (a day stored ahead of the phone's).
+        case other
+    }
+
+    /// This day's place against the phone's week. A week is seven days beginning on `calendar.firstWeekday`; THIS
+    /// WEEK holds the phone's day of now — the Gregorian day of `now` in `calendar.timeZone` — and LAST WEEK is the
+    /// seven days before it. The counting is done in `fixedCalendar`, never in a zone: today's weekday there, back
+    /// to the week's first weekday, then the whole days from that start to this day — 0...6 this week, −7...−1 last
+    /// week, anything else `other`. The clock and calendar default to the device's; only a test passes others.
+    func weekPlace(now: Date = Date(), calendar: Calendar = .current) -> WeekPlace {
+        let fixed = Self.fixedCalendar
+        let today = Self.today(now: now, timeZone: calendar.timeZone).fixedDate
+        let back = (fixed.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
+        guard let weekStart = fixed.date(byAdding: .day, value: -back, to: today),
+              let offset = fixed.dateComponents([.day], from: weekStart, to: fixedDate).day else { return .other }
+        switch offset {
+        case 0...6: return .thisWeek
+        case -7 ... -1: return .lastWeek
+        default: return .other
+        }
+    }
+
     /// The Gregorian day of `date` in `timeZone`.
     private static func day(of date: Date, in timeZone: TimeZone) -> WorkoutDay {
         var calendar = Calendar(identifier: .gregorian)
