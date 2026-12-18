@@ -742,12 +742,10 @@ struct WorkoutRepository {
 
     // MARK: - Analytics: note ↔ performance (simple pairing)
 
-    /// Finished sessions that have a non-empty note, most-recent-first, each paired
-    /// with its TOTAL working-set volume via the EXISTING `sessionVolume` (incl. the
-    /// bodyweight-nil → reps-only fallback; never computed against 0). This is a plain
-    /// pairing — no sentiment, no keyword tagging, no computer judgment (real LLM note
-    /// analysis is deferred to the Phase 5 agent layer — see docs/roadmap.md). `range`
-    /// filters by `startedAt`.
+    /// Finished sessions with a non-empty note, newest first by `startedAt`, each with its stored day (`dayKey`,
+    /// unchanged) and its TOTAL working-set volume via the EXISTING `sessionVolume` (incl. the bodyweight-nil →
+    /// reps-only fallback; never computed against 0). A plain pairing — no sentiment, no keyword tagging, no computer
+    /// judgment (LLM note analysis is the agent layer's). `range` filters by `startedAt`.
     func notedSessionsWithVolume(range: DateInterval? = nil) throws -> [NotedSession] {
         let sessions = try context.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
@@ -759,7 +757,7 @@ struct WorkoutRepository {
             guard !note.isEmpty else { continue }   // nil or empty/whitespace → excluded
             let vol = try sessionVolume(sessionID: session.id)
             out.append(NotedSession(
-                id: session.id, date: session.startedAt, note: note,
+                id: session.id, date: session.startedAt, dayKey: session.dayKey, note: note,
                 volumeKg: vol.volumeKg, usedRepsOnlyFallback: vol.usedRepsOnlyFallback,
                 excludedNonKgSetCount: vol.excludedNonKgSetCount
             ))
@@ -1352,7 +1350,8 @@ struct SessionMetricPoint: Identifiable {
 /// whole session's volume is 0 under fallback.
 struct NotedSession: Identifiable {
     let id: UUID       // sessionID
-    let date: Date     // session.startedAt
+    let date: Date     // session.startedAt — the list's order
+    let dayKey: String // session.dayKey, the stored day — the row's date line
     let note: String
     let volumeKg: Double
     let usedRepsOnlyFallback: Bool

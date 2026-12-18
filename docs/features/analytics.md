@@ -338,8 +338,11 @@ Tab label "Stats", icon `chart.bar.xaxis` — distinct from Progress's `chart.li
 - **RIR trend** (`sessionAverageRIRSeries`): finished sessions (status alone — no finish time needed), working sets
   with a non-nil RIR (AN20–AN24), caption "Lower = closer to failure".
 - **Note ↔ performance** (`notedSessionsWithVolume`): finished sessions (status alone — no finish time needed) with a
-  non-empty trimmed note, newest first, each with its `SessionFormatting.dateLabel` date, its volume, the full note,
-  and the excluded-volume note when stack or band sets were left out (AN25–AN28). The volume shows "—" when the session used the reps-only fallback and its
+  non-empty trimmed note, ordered by `startedAt`, newest first, each with its date, its volume, the full note,
+  and the excluded-volume note when stack or band sets were left out (AN25–AN28). Each row's date is the workout's
+  stored day through `SessionFormatting.dateLabel(for:)` (`AnalyticsView.noteDateText(for:)` — the stored `dayKey`, or
+  for an unreadable one the moment's day in the phone's zone; `docs/features/history.md` "The date line"): each
+  `NotedSession` carries the stored `dayKey`, unchanged, beside `date` (`startedAt`, which orders the list). The volume shows "—" when the session used the reps-only fallback and its
   volume is 0, or when its volume is 0 and some set was stack or band (`SetFormatting.sessionVolumeText`, shared with
   the session surfaces — `docs/features/load-model.md` "The excluded-volume note").
 Rest, duration and RIR are never unit-converted; density and note-row volume convert the weight part only. The
@@ -361,6 +364,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **RIR trend: non-nil only, `rir == 0` included, warm-ups excluded, no-RIR session = no point** (AN20–AN22). →
   `RIRTrendTests`.
 - **Note ↔ performance: noted and finished only, newest first** (AN26, AN28). → `NotePerformanceTests`.
+- **Note ↔ performance: each row's date is the workout's stored day; the order stays by `startedAt`** (AN28). →
+  `WorkoutDayDateLineTests` (`testAnalyticsNoteRow_dateIsTheStoredDay`,
+  `testNotedSession_carriesTheStoredDay_orderStaysByTheMoment`).
 - **Charts, empty states, captions and the tab icon** (AN5, AN6, AN18, AN23, AN24, AN28). →
   `AnalyticsScreenshotTests`; ui-reviewer checks the Analytics screen against these locks.
 - **Append-only weigh-ins, no edit or backdate** (AN1). → NO GUARD (ui-reviewer checks it).

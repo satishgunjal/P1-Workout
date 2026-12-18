@@ -51,7 +51,16 @@ struct SessionRow: View {
     }
 
     private var dateString: String {
-        SessionFormatting.dateLabel(session.startedAt)
+        Self.dateText(for: session)
+    }
+
+    /// The row's date line — HI7's, made from the workout's day (`WorkoutDay`: its stored day, or for an unreadable
+    /// one the moment's day in the phone's zone) through `SessionFormatting.dateLabel(for:)`. The clock, time zone and
+    /// locale default to the device's; only a test passes others.
+    static func dateText(for session: WorkoutSession, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
+                         locale: Locale = .autoupdatingCurrent) -> String {
+        let day = WorkoutDay(session, timeZone: timeZone)
+        return SessionFormatting.dateLabel(for: day, now: now, timeZone: timeZone, locale: locale)
     }
 
     /// The title's exercise entries (HI7), drawn by `SessionTitleLine` — the queried sets through the same rule

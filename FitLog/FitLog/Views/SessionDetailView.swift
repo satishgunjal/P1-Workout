@@ -80,7 +80,7 @@ struct SessionDetailView: View {
             // confirmation dialogs has a view of its own to present from.
             .sessionDetailSetDeleteDialog(target: $setToDelete)
         }
-        .navigationTitle(Self.dateLine(for: session.startedAt))
+        .navigationTitle(Self.dateLine(for: session))
         .navigationBarTitleDisplayMode(.inline)
         // Trailing, so the Back button stays the bar's first (leading) button and stays available in edit mode.
         .toolbar {
@@ -160,7 +160,7 @@ struct SessionDetailView: View {
                 .font(.caption).fontWeight(.semibold)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            Text(Self.dateLine(for: session.startedAt))
+            Text(Self.dateLine(for: session))
                 .font(.title2).fontWeight(.bold)
             totalsStrip
             Text("Volume = load moved × reps, one convention across all exercises — bodyweight counted for pull-up & dip")
@@ -282,12 +282,15 @@ struct SessionDetailView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// The session's date on its title and header — HI7's date line, the same `SessionFormatting.dateLabel`
-    /// form as Today and the History list ("Tue · Aug 18"; with the year only outside the current year). The
-    /// clock, time zone and locale default to the device's; only a test passes others.
-    static func dateLine(for date: Date, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
+    /// The workout's date on its title and header — HI7's date line, made from the workout's day (`WorkoutDay`: its
+    /// stored day, or for an unreadable one the moment's day in the phone's zone) through
+    /// `SessionFormatting.dateLabel(for:)`, as on Today and the History list ("Tue · Aug 18"; with the year only when
+    /// the day's year is not the phone's year of now). The clock, time zone and locale default to the device's; only a
+    /// test passes others.
+    static func dateLine(for session: WorkoutSession, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
                          locale: Locale = .autoupdatingCurrent) -> String {
-        SessionFormatting.dateLabel(date, timeZone: timeZone, locale: locale, now: now)
+        let day = WorkoutDay(session, timeZone: timeZone)
+        return SessionFormatting.dateLabel(for: day, now: now, timeZone: timeZone, locale: locale)
     }
 }
 

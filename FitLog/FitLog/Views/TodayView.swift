@@ -437,7 +437,7 @@ struct TodayView: View {
     private func lastWorkoutCard(session: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(SessionFormatting.dateLabel(session.startedAt))
+                Text(Self.lastWorkoutDateText(for: session))
                     .font(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
@@ -598,6 +598,16 @@ struct TodayView: View {
             minutes: repo.durationMinutes(for: session),
             topNotation: topLoadedSet(sessionID: session.id).map { SetFormatting.notation(for: $0, displayUnit: displayUnit) },
             displayUnit: displayUnit)
+    }
+
+    /// The Last Workout card's date — HI7's date line, made from the workout's day (`WorkoutDay`: its stored day, or
+    /// for an unreadable one the moment's day in the phone's zone) through `SessionFormatting.dateLabel(for:)`, as on
+    /// SessionRow. The clock, time zone and locale default to the device's; only a test passes others.
+    static func lastWorkoutDateText(for session: WorkoutSession, now: Date = Date(),
+                                    timeZone: TimeZone = .autoupdatingCurrent,
+                                    locale: Locale = .autoupdatingCurrent) -> String {
+        let day = WorkoutDay(session, timeZone: timeZone)
+        return SessionFormatting.dateLabel(for: day, now: now, timeZone: timeZone, locale: locale)
     }
 
     /// The Last Workout card's stat line — count · volume · minutes · "Top: …" — the same volume source and

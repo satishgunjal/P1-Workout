@@ -8,7 +8,8 @@ import Foundation
 /// each exercise followed by the variation parts all its sets in that session
 /// share (amended 2026-11-02; the entries come from
 /// `VariationFormatting.sessionExerciseEntries`); the date line is
-/// weekday-prefixed ("Wed · Jul 22"). Not stored, not a routine name. Uses the
+/// weekday-prefixed ("Wed · Jul 22"), a workout's made from its day
+/// (`dateLabel(for:)`, `WorkoutDay`). Not stored, not a routine name. Uses the
 /// LOCKED separator ` · ` (U+00B7, single space).
 enum SessionFormatting {
 
@@ -40,11 +41,29 @@ enum SessionFormatting {
         var cal = calendar
         cal.timeZone = timeZone
         let sameYear = cal.component(.year, from: date) == cal.component(.year, from: now)
+        return dateLineText(date, withYear: !sameYear, calendar: cal, locale: locale)
+    }
+
+    /// HI7's date line of a WORKOUT, from its day (`WorkoutDay` — the stored day, or for an unreadable one the moment's
+    /// day in the phone's zone): "Fri · Nov 27", with the year only when the day's year is not the year of the phone's
+    /// day of now (`WorkoutDay.today(now:timeZone:)`) — "Fri · Oct 17, 2025". The day is formatted in
+    /// `WorkoutDay.fixedCalendar` (Gregorian, UTC), so no time zone moves it; `timeZone` decides only today's year.
+    /// The clock, zone and locale default to the device's; only a test passes others. Same text form as
+    /// `dateLabel(_:timeZone:locale:now:calendar:)` — both build it in `dateLineText`.
+    static func dateLabel(for day: WorkoutDay, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
+                          locale: Locale = .autoupdatingCurrent) -> String {
+        let withYear = day.year != WorkoutDay.today(now: now, timeZone: timeZone).year
+        return dateLineText(day.fixedDate, withYear: withYear, calendar: WorkoutDay.fixedCalendar, locale: locale)
+    }
+
+    /// The ONE place the date line's text is built, for both `dateLabel` forms: `date` in `calendar` (and its time
+    /// zone) with `locale`, as "EEE' · 'MMM d", or "EEE' · 'MMM d', 'y" when `withYear`.
+    private static func dateLineText(_ date: Date, withYear: Bool, calendar: Calendar, locale: Locale) -> String {
         let f = DateFormatter()
         f.locale = locale
-        f.timeZone = timeZone
-        f.calendar = cal
-        f.dateFormat = sameYear ? "EEE' · 'MMM d" : "EEE' · 'MMM d', 'y"
+        f.timeZone = calendar.timeZone
+        f.calendar = calendar
+        f.dateFormat = withYear ? "EEE' · 'MMM d', 'y" : "EEE' · 'MMM d"
         return f.string(from: date)
     }
 

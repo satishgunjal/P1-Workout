@@ -5,8 +5,8 @@ import XCTest
 /// - (ch): the Progress deep view's Added-load readout (pull-up / dip) reads in the LOCKED bodyweight notation —
 ///   "BW" at 0, "+N", "−N" with the real minus U+2212 — through `SetFormatting`, like every other screen; its
 ///   delta chip is signed with the real minus too. Other metrics read as a weight, as before.
-/// - (bw): the session detail's title and header use HI7's date line, `SessionFormatting.dateLabel` — with the year
-///   only outside the current year (HI7, amended 2026-10-18).
+/// - (bw): the session detail's title and header use HI7's date line, `SessionFormatting.dateLabel(for:)` of the
+///   workout's stored day — with the year only outside the phone's current year (HI7, amended 2026-10-18).
 @MainActor
 final class ProgressReadoutAndDetailDateTests: XCTestCase {
 
@@ -59,13 +59,24 @@ final class ProgressReadoutAndDetailDateTests: XCTestCase {
         return cal.date(from: c)!
     }
 
-    /// The detail's title and header: HI7's date line, as a FIXED string — never a system date style.
-    func testSessionDetailDate_isTheDateLine() {
-        let now = day(2026, 10, 18)
-        XCTAssertEqual(SessionDetailView.dateLine(for: day(2026, 10, 16), now: now, timeZone: utc, locale: us),
-                       "Fri · Oct 16", "this year: weekday · month day, no year")
-        XCTAssertEqual(SessionDetailView.dateLine(for: day(2025, 10, 17), now: now, timeZone: utc, locale: us),
-                       "Fri · Oct 17, 2025", "another year: the year is added")
+    /// The detail's title and header: HI7's date line, as a FIXED string — never a system date style — made from the
+    /// workout's STORED day: each workout's stored day differs from its moment's day on the phone (Asia/Kolkata).
+    func testSessionDetailDate_isTheDateLine() throws {
+        let iso = ISO8601DateFormatter()
+        let kolkata = try XCTUnwrap(TimeZone(identifier: "Asia/Kolkata"))
+        let enUS = Locale(identifier: "en_US")
+        let now = try XCTUnwrap(iso.date(from: "2026-12-18T12:00:00Z"))
+        func workout(_ dayKey: String, _ moment: String) throws -> WorkoutSession {
+            let start = try XCTUnwrap(iso.date(from: moment))
+            return WorkoutSession(startedAt: start, finishedAt: start.addingTimeInterval(3600), dayKey: dayKey,
+                                  status: "finished", lastInteractionAt: start)
+        }
+        let thisYear = try workout("2026-11-27", "2026-11-28T00:00:00Z")
+        let lastYear = try workout("2025-10-17", "2025-10-18T00:00:00Z")
+        XCTAssertEqual(SessionDetailView.dateLine(for: thisYear, now: now, timeZone: kolkata, locale: enUS),
+                       "Fri · Nov 27", "this year: weekday · month day of the stored day, no year")
+        XCTAssertEqual(SessionDetailView.dateLine(for: lastYear, now: now, timeZone: kolkata, locale: enUS),
+                       "Fri · Oct 17, 2025", "another year: the stored day with the year added")
     }
 
     /// HI7 (amended 2026-10-18): the year appears ONLY when the date is not in the current year.

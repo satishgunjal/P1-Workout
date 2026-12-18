@@ -296,7 +296,7 @@ struct AnalyticsView: View {
                 ForEach(notedSessions) { s in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(SessionFormatting.dateLabel(s.date))
+                            Text(Self.noteDateText(for: s))
                                 .fontWeight(.medium)
                             Spacer()
                             Text(Self.noteVolumeText(s, unit: displayUnit))
@@ -321,6 +321,16 @@ struct AnalyticsView: View {
         } header: {
             Text("Session notes · \(range.eyebrow)")
         }
+    }
+
+    /// The date of a noted-session row — HI7's date line, made from the workout's day (`WorkoutDay`: its stored day
+    /// `dayKey`, or for an unreadable one the moment's day in the phone's zone) through
+    /// `SessionFormatting.dateLabel(for:)`. The list's order stays by `date` (`startedAt`). The clock, time zone and
+    /// locale default to the device's; only a test passes others.
+    static func noteDateText(for noted: NotedSession, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
+                             locale: Locale = .autoupdatingCurrent) -> String {
+        let day = WorkoutDay(dayKey: noted.dayKey, startedAt: noted.date, timeZone: timeZone)
+        return SessionFormatting.dateLabel(for: day, now: now, timeZone: timeZone, locale: locale)
     }
 
     /// Volume for a noted-session row — the shared session-volume figure (consistent with History/Home):

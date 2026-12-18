@@ -99,12 +99,30 @@ header has no line limit — it wraps — so it keeps its single `exerciseTitle`
 Files: `Utilities/VariationFormatting.swift`, `Utilities/SessionFormatting.swift`, `Views/SessionTitleLine.swift`,
 `Repository/WorkoutRepository.swift` (`exerciseNames`).
 
+### The date line (HI7)
+A workout's date line is made from the WORKOUT'S DAY: its stored day, `WorkoutSession.dayKey` ("yyyy-MM-dd", written
+once at the start and never changed, HI9), read as plain numbers and never shifted by the phone's time zone — so after
+a flight the row still says "Fri · Nov 27" where the calendar marks Friday 27 November. A stored day is readable only
+when it is exactly "yyyy-MM-dd" in ASCII digits and names a real Gregorian date; for an unreadable one ("", "2026-11",
+"2026-02-30" — never read as a day in March) the line falls back to the day of `startedAt` in the phone's time zone of
+now. The pure day logic has one home, `Utilities/WorkoutDay.swift` (`WorkoutDay`); a day is placed in a fixed
+Gregorian calendar in UTC, so its weekday is the date's own whatever the phone's zone. `SessionFormatting.dateLabel(for:)`
+formats it in the same form as `SessionFormatting.dateLabel` (one shared format code): "Fri · Nov 27", with the year
+only when the day's year is not the year of the phone's day of now — "Fri · Oct 17, 2025". The look of the line is
+unchanged, and nothing stored is written or repaired. Each place takes its text from one static function of its own
+view, which builds the `WorkoutDay` and calls `dateLabel(for:)`: the History and Earlier rows
+(`SessionRow.dateText(for:)`), Today's "Last Workout" card (`TodayView.lastWorkoutDateText(for:)`), and the session
+detail's title and header (`SessionDetailView.dateLine(for:)`); Analytics' notes rows do the same
+(`docs/features/analytics.md`).
+Files: `Utilities/WorkoutDay.swift`, `Utilities/SessionFormatting.swift`, `Views/SessionRow.swift`,
+`Views/TodayView.swift`, `Views/SessionDetailView.swift`.
+
 ### Session detail
 Opened from a History row or from Today's "Last Workout" card — one shared view, `SessionDetailView`. The header
 shows the exercise line through `SessionFormatting.exerciseTitle` (HI7, in its existing uppercase caption style —
-"PULL-UP, BENCH PRESS · DUMBBELL"), the date as HI7's date line —
-`SessionFormatting.dateLabel`, "Tue · Aug 18" (with the year only outside the current year), on both the screen's
-title and the header — and a totals strip —
+"PULL-UP, BENCH PRESS · DUMBBELL"), the date as HI7's date line — "Tue · Aug 18" (with the year only outside the
+current year), on both the screen's title and the header (`SessionDetailView.dateLine(for:)`, see "The date line"
+below) — and a totals strip —
 volume · set count · "N exercises" (the logger's strip has no exercise count, LG10) — with the excluded-volume
 note when it applies. Below it, one `VariationCard` per variation in first-appearance order (HI1): the variation,
 its volume and e1RM, its sets as plain 1-based positions (LG4), and its note with listen-only playback (owned by
@@ -380,6 +398,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **One title formatter on every surface** (HI7). → NO GUARD that each site calls it (ui-reviewer checks the sites,
   the cap-at-2 and the date forms); `SessionFormatting.dateLabel` is exercised by Coach's card tests
   (`AgentConfirmCardDetailTests`, `AgentDiscardSessionTests`).
+- **A workout's date line is its stored day** (HI7) — the stored `dayKey`, or for an unreadable one the moment's day
+  in the phone's zone, through `SessionFormatting.dateLabel(for:)` and `Utilities/WorkoutDay.swift`, with the year
+  only when the day's year is not the phone's year of now. → `WorkoutDayTests` (east, west and near midnight; the
+  year against the phone's today; the fallback for an unreadable stored day; reading the stored day exactly);
+  `WorkoutDayDateLineTests` (`SessionRow.dateText`, `TodayView.lastWorkoutDateText` and Analytics' notes row each give
+  the stored day's line); `ProgressReadoutAndDetailDateTests.testSessionDetailDate_isTheDateLine`
+  (`SessionDetailView.dateLine(for:)`). That each screen CALLS its function → NO GUARD (ui-reviewer checks the sites).
 - **Each exercise entry is its name plus the parts ALL its sets share, from the key, in catalog order** (HI7, amended
   2026-11-02). → `SessionExerciseEntriesTests`: four typical sessions exactly
   (`testOperatorsSessions_exactTitles`), a shared part kept and a differing one dropped
