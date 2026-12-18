@@ -59,7 +59,11 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    dateEyebrow
+                    // Today's title, drawn in the page (TodayTitle); the bar shows none of its own.
+                    VStack(alignment: .leading, spacing: 4) {
+                        TodayTitle()
+                        dateEyebrow
+                    }
 
                     if let active = activeSessions.first {
                         if repo.isSessionStale(active) {
@@ -85,7 +89,11 @@ struct TodayView: View {
             }
             // Pull to refresh: a refresh the user starts — it writes the day's record (F3).
             .refreshable { await refreshReadiness(.pullToRefresh) }
-            .navigationTitle("FitLog")
+            // The title stays for iOS's own use (the back button's menu on a pushed screen); the bar shows none of it,
+            // at rest or scrolled — the page draws Today's title (TodayTitle).
+            .navigationTitle(AppName.full)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {

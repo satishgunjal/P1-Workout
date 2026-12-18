@@ -385,8 +385,10 @@ extension XCTestCase {
     /// (`settingsScreenTop`) and wholly inside the window, each with a 1-point allowance?
     ///
     /// Why a bar of another screen is not counted: Settings is a sheet presented over Today (TodayView), and Today's
-    /// navigation bar ("FitLog", a large title, taller than the sheet's inline bar) can be in the tree behind the
-    /// sheet — hand-traced from the code, not measured. It is not the bar the Settings list scrolls under. The earlier
+    /// navigation bar can be in the tree behind the sheet — hand-traced from the code, not measured. It is not the bar
+    /// the Settings list scrolls under. Today's bar is now inline and shows no title (`.toolbar(removing: .title)`); the
+    /// app draws Today's title in the page (`TodayTitle`). At the gate of 2026-11-19 Today's bar was "FitLog", a large
+    /// title, taller than the sheet's inline bar. The earlier
     /// version measured against the lowest bar of the whole tree, and at the gate of 2026-11-19 the main screen's walk and the Developer Tools walk each failed on their FIRST element —
     /// "'settingsHeaderGeneral' never came on screen after 12 steps" and "'developerHeaderAPIKey' never came on
     /// screen after 12 steps" — while in the same gate `SettingsScreenshotTests` found both headers and their
