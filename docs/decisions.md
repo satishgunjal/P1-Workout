@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — A workout stands on its stored day, on every screen and in Coach](#2026-12-18--a-workout-stands-on-its-stored-day-on-every-screen-and-in-coach)
 - [2026-12-18 — priority-one-workout-name, slice 4: the full name in Coach, and the rule on the app's two names](#2026-12-18--priority-one-workout-name-slice-4-the-full-name-in-coach-and-the-rule-on-the-apps-two-names)
 - [2026-12-18 — priority-one-workout-name, slice 3: the full name in the app's other texts](#2026-12-18--priority-one-workout-name-slice-3-the-full-name-in-the-apps-other-texts)
 - [2026-12-18 — priority-one-workout-name, slice 2: Today's title drawn in the page, the short name when the full one does not fit](#2026-12-18--priority-one-workout-name-slice-2-todays-title-drawn-in-the-page-the-short-name-when-the-full-one-does-not-fit)
@@ -439,7 +440,32 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 422 entries -->
+<!-- index: 423 entries -->
+
+---
+
+## 2026-12-18 — A workout stands on its stored day, on every screen and in Coach
+WHY: a workout holds its day twice, the stored day (`dayKey`, written once at the start in the phone's zone of then) and the moment (`startedAt`); the calendar read the first and the list, the weeks, the training load and Coach worked the day out again from the second in the phone's zone of now, so after a time-zone change most workouts read one day late in the list while the calendar was right; the data was right and nothing is repaired. This is the feature "workout-stored-day" (6 slices). This entry records the feature's decisions and its slice 1, built in c1ee7e8.
+DECISION (the operator's, 2026-12-18):
+- (1) The stored day everywhere a day is shown or counted.
+- (2) The look of the date line is unchanged (HI7 does not name the day's source and stays as it reads).
+- (3) "Today", "This Week" and "Last Week" hold the stored day against the phone's day of now by one plain rule, with no special case for a workout stored a day ahead of the phone.
+- (4) An unreadable stored day falls back to the moment's day.
+- (5) The three per-workout charts stay at the moment (AN14, AN20 unchanged), the rolling windows stay on the moment, and the order of every list stays by the moment.
+- (6) Coach's tools return the stored day, with no change of the prompt or a description and no live golden run.
+- (7) No time zone is stored, so no model, `BackupService` or backup-file change.
+- (8) THIS ENTRY REPLACES one sentence of the entry "2026-09-16 — Fixed: agent session cards now show the app date format (not raw ISO)": "Keyed on session.startedAt (the app-canonical display source, byte-identical to SessionRow / TodayView) rather than the raw dayKey string — in production they are the same calendar day, and using startedAt guarantees identical copy to the rest of the app." — they are not the same calendar day after travel; the cards now take the app's date line from the stored day, as every other place does. That entry stays as it reads; this log is append-only.
+BUILT SO FAR — SLICE 1 (c1ee7e8): a workout's date line — the History and Earlier rows (`SessionRow.dateText(for:)`), Today's Last Workout card (`TodayView.lastWorkoutDateText(for:)`), the session detail's title and header (`SessionDetailView.dateLine(for:)`) and Analytics' list of notes (`AnalyticsView.noteDateText(for:)`) — is now made from its stored day (`dayKey`) through the new `Utilities/WorkoutDay.swift` and `SessionFormatting.dateLabel(for:)`, with the moment's day in the phone's zone as the fallback for an unreadable stored day; `NotedSession` carries the stored day and the list stays ordered by `startedAt`. The look of the line does not change and nothing stored is written. New unit tests `WorkoutDayTests` and `WorkoutDayDateLineTests`; `ProgressReadoutAndDetailDateTests.testSessionDetailDate_isTheDateLine` now reads a workout whose stored day differs from its moment's day. `docs/features/history.md` ("The date line (HI7)" and its guards) and `docs/features/analytics.md` ("Note ↔ performance" and its guard) updated. `WorkoutRepository.swift`'s ceiling 1408 → 1407. No picture retaken. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their four follow-ups are (f759)–(f762) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f759) the Coach cards (finish, delete and discard summaries, the past-workout cards, the copy source) and the logger's "Last time · …" heading still take the day from `startedAt` in the phone's zone of now, so after a time-zone change the same workout can read one day on a Coach card and another in History; nothing is written (score 6); (f760) `dateLabel(for:)` formats in a fixed Gregorian calendar, so on a phone set to another calendar the line's year form changes and differs from the Coach cards and the Last-time recap (score 2); (f761) History's "This Week" / "Last Week" grouping and the order of Analytics' notes stay by `startedAt` while each row shows the stored day, so after a zone change near a week boundary a row can sit under a heading its own date does not belong to — the order the docs and tests chose (score 2); (f762) a `WorkoutDayTests` message names New York while the case runs on Asia/Kolkata (score 1).
+ALSO RECORDED:
+- (1) Slice 1 of 6 of the feature "workout-stored-day" is done; slices 2 to 6 follow.
+- (2) New roadmap follow-up (f758): no test proves that each screen calls the stored-day date line (`docs/features/history.md` "One title formatter on every surface": NO GUARD); unscored, for the operator. Follow-ups (f759)–(f762), from this slice's reviews.
+- (3) DECISION (8)'s Coach cards are not changed by slice 1: they still take their date from `startedAt` (roadmap (f759)).
+- (4) No phone check this slice; the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
+ALTERNATIVES REJECTED:
+- (1) Storing a time zone with each workout: a schema and backup change for a time no screen shows.
+- (2) Rewriting `startedAt` or `dayKey` of old workouts: HI9; the data is right.
+- (3) Moving the chart points.
 
 ---
 
