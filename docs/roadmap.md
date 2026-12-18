@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f764)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f765)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f765)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f766)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -792,6 +792,9 @@ label is (ij).
 - (qp) While uploading with no percentage, the row draws a determinate progress bar at value 0. An empty bar can read as "nothing uploaded" instead of "uploading" (`FitLog/FitLog/Views/SettingsICloudBackUpRow.swift`; review round 1, R1-F6, scored 3). Owner: `docs/features/settings-export.md`.
 - (qr) The signed-out "no status line" check of P9 has not been seen to fail. The plant p9-status-signed-out (`ICloudBackupRow.state(for:)` returning `.notBackedUp` for `.unavailable`) and its substitute stayed green in `SettingsBackupScreenUITests.testBackupScreen_threeGroupsInOrder_theirRows_theFootnotes_andTheSignedOutICloudRows`. `ICloudBackupRowModel.refresh()` sets `.unavailable` for an unavailable reading (`.iCloudOff` if signed out meanwhile) before it calls `state(for:)`, and `state(for:)` also gives `.unavailable` for it, so the two hold the same rule, and a break at either one alone may leave the row correct. The test does assert that there is no status line; what is missing is a plant at a site that test can catch, such as the view or the model's own guard. The unit test `testNotAvailable_showsNothing_evenWithARememberedFailure` covers the model's guard, but no plant was run against it (`FitLog/FitLog/Utilities/ICloudBackupRow.swift`, `FitLog/FitLog/Utilities/ICloudBackupRowModel.swift`; the plant record, slice 2; the Lead's score, how often 1 × how bad 3 = 3). State names brought in line 2026-11-28 (539a340, settings-backup-row-always-value, slice 1): the state `.hidden` no longer exists — `ICloudBackupRow.state(for:)` and `ICloudBackupRowModel.refresh()` both now give `.unavailable` for an unusable reading. What this follow-up asks for is unchanged. Owner: `docs/features/settings-export.md`.
 
+**Found 2026-12-18, workout-stored-day, slice 3 (History's week groups, Today's workouts this week and workingSetsThisWeek read the stored day against the phone's week) — the reviews**
+- (f765) FitLog/FitLog/Views/HistoryView.swift — If one workout's stored day falls after this week (for example, it was logged on Sunday in a zone further east, and the phone is now somewhere it is still Saturday), that workout gets the title "December 2026". Because it is the newest by startedAt, that month group comes first. groupedSessions then puts every older workout from the same month into this first group. So workouts from earlier in December show at the top, above "This Week" and "Last Week". The doc's "The weeks" section says the list stays ordered by startedAt, newest first; in this case it is not. Nothing is written, so no data is lost; only the order of the list is wrong. Follow-up, score 1 × 3 = 3. (score 3)
+
 **Found 2026-12-18, workout-stored-day, slice 2 (the logger's "Last time" heading and spoken label read the stored day) — the reviews**
 - (f763) FitLog/FitLog/Views/ActiveWorkoutView.swift — The variation sheet's own last-time line ("3 Days Ago · Nov 1", recapDateLabel(contextDate)) still dates the same session by its FINISH in the phone's zone of now, while the "Last time · …" block on the same screen now uses the session's stored day. Before this slice, both used the session's start and finish in the phone's zone of now, so they disagreed only for a session crossing midnight (roadmap (lb), scored 2). Now they also disagree after any time-zone change that moves the finish to another calendar day than the stored day, e.g. block "Last time · Thu · Jul 16" vs sheet "… · Jul 17". Nothing is written. It also leaves decision (1) ("the stored day everywhere a day is shown") unmet on this screen. That may be planned for a later slice of the feature; the feature file is not in the repo, so this review can't tell. (score 6)
 - (f764) docs/roadmap.md — Two open follow-ups no longer match the code after this slice. (f759) still says the logger's 'Last time · …' heading takes its day from startedAt (LastTimeRecap.dayLabel); this slice moves it to the stored day. (f760) says the fixed-Gregorian date line differs from the Last-time recap; the recap now uses the same fixed Gregorian calendar (both the heading and the spoken day), so on a phone set to another calendar it now matches the date line instead. The roadmap is updated at commit time, so this is a note for the record round: narrow (f759) and (f760). (score 1)
@@ -1275,7 +1278,9 @@ the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate a
 - (ky) No screenshot shows "Last time · Today", a band exercise, an edit in progress or a large-text wrap (unscored).
   Owner: `docs/features/logger.md`.
 - (kz) Sessions are ordered by local day before start time, so after travel across time zones the wrong session can
-  count as last time; identical start times fall to fetch order (scored 3). Owner: `docs/features/logger.md`.
+  count as last time; identical start times fall to fetch order (scored 3). Since 2026-12-18 every shown day is the
+  stored day while every list is still ordered by the moment, so after a flight west two workouts closer in time than
+  the zone gap can stand out of day order by one place. Owner: `docs/features/logger.md`.
 - (la) Each exercise switch now looks history up twice (`selectExercise` and the `.task` re-seed; scored 3). Owner:
   `docs/features/logger.md`.
 - (lb) The block's heading (the session's start) and the variation sheet's recap (its finish) can show different days
