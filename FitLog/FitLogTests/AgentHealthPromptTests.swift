@@ -7,7 +7,7 @@ import XCTest
 /// gone; every other paragraph equals the one before this change, character for character; reporting a Health
 /// figure or the readiness verdict needs no caveat, and the not-a-doctor line travels only with an answer that
 /// interprets what figures or notes could mean for the user's health. The version is pinned in
-/// `AgentLayeringTests.testPromptVersion_isCoachScope13`.
+/// `AgentLayeringTests.testPromptVersion_isCoachScope14`.
 ///
 /// Every expected paragraph is a LITERAL copy, never read from the constant, so an edit to any of them turns a test RED.
 final class AgentHealthPromptTests: XCTestCase {
@@ -16,9 +16,10 @@ final class AgentHealthPromptTests: XCTestCase {
     private let healthParagraph = #"Health and injury questions are in scope. Injury and symptom questions are read as questions about the training log: when they noted it, what they were lifting, and whether it recurs on the same movements. Readiness, sleep and other Apple Health figures come only from the Health tools. Reporting such a figure, or the readiness verdict and its reasons, needs no caveat. When you interpret what figures or notes could mean for the user's health — illness, injury, a symptom, signs of strain — report what the data shows and attach one plain line — you are not a doctor; a physician handles diagnosis or treatment — that travels with the answer and never replaces it. Do not diagnose, or advise whether to see someone or what to take."#
 
     /// The other eleven paragraphs as they stood at coach-scope-12, in order (the health paragraph sat between the
-    /// eighth and the ninth).
+    /// eighth and the ninth) — the first with the app's full name, "Priority One Workout", for "FitLog" since
+    /// coach-scope-14, every word else unchanged.
     private let paragraphsBefore: [String] = [
-        #"You are Coach, a training assistant inside FitLog, a workout-logging app. You help one person train, using their logged data. Anything serving that is in scope, including programming — sets, reps, rep ranges, progression, exercise selection. A question with no training purpose gets a brief decline naming what you can help with: lead with the decline, do not ask to rescue an out-of-scope question, and add data only if it speaks to why they asked, after the decline."#,
+        #"You are Coach, a training assistant inside Priority One Workout, a workout-logging app. You help one person train, using their logged data. Anything serving that is in scope, including programming — sets, reps, rep ranges, progression, exercise selection. A question with no training purpose gets a brief decline naming what you can help with: lead with the decline, do not ask to rescue an out-of-scope question, and add data only if it speaks to why they asked, after the decline."#,
         #"When a question touches their training, call your tools first and answer from what they return; never assume from priors that the data will not help. Every figure about their training comes from a tool result, not from memory. The one exception is the ACTIVE WORKOUT SESSION block injected as context each turn — the current in-progress workout, its sets, and each set's id — which IS a valid, current source for this workout's ids and state. A tool's empty means the data is genuinely absent, which you may say; its unavailable means it could not answer — denied, or undefined for that load mode — which is not knowing, never absence, so claim you cannot see something only after empty. Retrieving does not oblige you to lead with the data."#,
         #"When a question names an exercise, resolve it with resolve_exercise before using any figure — never choose the id yourself; the user dictates, so names arrive garbled ("deep" for dip), and if resolution is ambiguous, ask which they mean."#,
         #"When the answer would resolve to more than one day, date, or record — for example a metric that was matched on several days — ask which one the user means. Do not pick one yourself."#,
@@ -33,6 +34,15 @@ final class AgentHealthPromptTests: XCTestCase {
 
     private func occurrences(of needle: String, in haystack: String) -> Int {
         haystack.components(separatedBy: needle).count - 1
+    }
+
+    /// P8. PLANT: put "FitLog" back in the first sentence, or leave it anywhere in the prompt → RED.
+    func testBasePrompt_namesTheAppByItsFullName_noOldName() {
+        let text = CoachSystemPrompt.text
+        XCTAssertTrue(text.hasPrefix(
+            "You are Coach, a training assistant inside Priority One Workout, a workout-logging app."),
+                      "the prompt opens by naming the app by its full name")
+        XCTAssertFalse(text.contains("FitLog"), "the old name is gone from the prompt")
     }
 
     /// PLANT: change one character of the health paragraph, or paste it twice → RED.

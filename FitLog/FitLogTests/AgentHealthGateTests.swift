@@ -42,11 +42,11 @@ final class AgentHealthGateTests: XCTestCase {
         func refresh() async { refreshes += 1 }
     }
 
-    private let gateSentence = "Coach can't read your Health data yet. FitLog is asking for your permission now."
-    private let notConnected = "Apple Health isn't connected in FitLog. Connect it from the Readiness card on Today."
+    private let gateSentence = "Coach can't read your Health data yet. Priority One Workout is asking for your permission now."
+    private let notConnected = "Apple Health isn't connected in Priority One Workout. Connect it from the Readiness card on Today."
     private let unavailable = "Apple Health isn't available on this device."
     private let gateResult =
-        #"{"message":"Coach can't read your Health data yet. FitLog is asking for your permission now.","status":"unavailable"}"#
+        #"{"message":"Coach can't read your Health data yet. Priority One Workout is asking for your permission now.","status":"unavailable"}"#
     /// The source's and the records' figures — none may appear in a gated result.
     private let figures = ["46.5", "58.25", "7.75", "79.8", "11.75", "41.25", "61.5", "HRV", "hrv"]
 
@@ -212,6 +212,6 @@ final class AgentHealthGateTests: XCTestCase {
         let schema = try XCTUnwrap(executor.schemas.first)
         XCTAssertEqual(schema.parametersJSON, #"{"type":"object","properties":{},"additionalProperties":false}"#)
         XCTAssertEqual(schema.description,
-                       "Call this when answering needs the user's readiness, sleep, HRV, heart rate or any other Apple Health figure. You cannot read Health data yet: FitLog asks the user for permission on a card, and the Health tools appear only after they allow it. Call it once, with no arguments. Then answer whatever you can from the training log, tell the user in one short sentence what the result's message says, and never guess or estimate a Health figure.")
+                       "Call this when answering needs the user's readiness, sleep, HRV, heart rate or any other Apple Health figure. You cannot read Health data yet: Priority One Workout asks the user for permission on a card, and the Health tools appear only after they allow it. Call it once, with no arguments. Then answer whatever you can from the training log, tell the user in one short sentence what the result's message says, and never guess or estimate a Health figure.")
     }
 }

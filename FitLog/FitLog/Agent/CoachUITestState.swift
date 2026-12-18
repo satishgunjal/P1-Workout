@@ -358,10 +358,10 @@ struct CoachUITestState {
 
 extension CoachUITestState {
     /// ⚠️ FIXTURE ONLY (`-uitestCoachHealthAsk`, round 2): the answer after the scripted `request_health_access` call —
-    /// an answer from the training log that says, in one sentence, that Coach can't read Health data yet and FitLog
-    /// is asking for permission. No Health figure and no unit: it never comes from the agent.
+    /// an answer from the training log that says, in one sentence, that Coach can't read Health data yet and Priority One
+    /// Workout is asking for permission. No Health figure and no unit: it never comes from the agent.
     static let healthAskAnswerDoNotCopy =
-        "Coach can't read your Health data yet and FitLog is asking for your permission now, so from your training log alone: a normal session today looks fine."
+        "Coach can't read your Health data yet and \(AppName.full) is asking for your permission now, so from your training log alone: a normal session today looks fine."
 
     /// ⚠️ FIXTURE ONLY (`-uitestCoachHealthAsk`, round 3): the continuation's answer after Allow — short, and unlike
     /// round 2, so a test can find it. No Health figure and no unit.

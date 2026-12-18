@@ -553,7 +553,7 @@ signals), `Agent/ClaudeRequestBody.swift`.
 
 ### System prompt and memory injection
 
-- `CoachSystemPrompt.text` is one constant, version `coach-scope-13`, about 5,000 characters. It sets Coach's
+- `CoachSystemPrompt.text` is one constant, version `coach-scope-14`, about 5,000 characters. It sets Coach's
   scope as purpose; tools first, figures from tools only, with the active-session block as the one other valid
   source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); resolving
   names with `resolve_exercise` and asking when ambiguous; asking when an answer would match several days or
@@ -663,10 +663,11 @@ unknown name returns `error`.
   `get_readiness_history`. Never all three, and never a figure tool without the consent.
 - **The gate at the call.** `get_readiness` and `get_readiness_history` check the Health consent again when they
   run, whatever the schemas carried. Without it they read nothing — not the readiness source, not the store — and
-  return `unavailable` with "Coach can't read your Health data yet. FitLog is asking for your permission now."
+  return `unavailable` with "Coach can't read your Health data yet. Priority One Workout is asking for your
+  permission now."
 - `request_health_access` — no parameters. By the source's access state: `unavailable` → "Apple Health isn't
-  available on this device."; `notConnected` → "Apple Health isn't connected in FitLog. Connect it from the
-  Readiness card on Today."; `accessOff` → `HealthCopy.accessOffGuidance`; none of these records an ask. `loading` or
+  available on this device."; `notConnected` → "Apple Health isn't connected in Priority One Workout. Connect it
+  from the Readiness card on Today."; `accessOff` → `HealthCopy.accessOffGuidance`; none of these records an ask. `loading` or
   `connected` → records one ask on the seam if the turn has none yet (a second call records nothing more) and returns
   `unavailable` with the gate's sentence. Its description tells the model to call it once, answer what it can from
   the training log, pass the message on in one sentence and never guess a Health figure.
@@ -677,8 +678,8 @@ unknown name returns `error`.
   then still running (one already running queued ours, `RefreshGate`) its end is awaited, looking every 100 ms; only
   then is any figure read, so "last night" is never an earlier night's figure (HK14). A cancelled wait reads nothing.
   **Access**, read after that: `unavailable` → "Apple Health isn't available on this device."; `notConnected`, or
-  still `loading` after the refresh → "Apple Health isn't connected in FitLog. Connect it from the Readiness card on
-  Today."; `accessOff` → `HealthCopy.accessOffGuidance` — each `unavailable` with exactly `status` and `message`, no
+  still `loading` after the refresh → "Apple Health isn't connected in Priority One Workout. Connect it from the
+  Readiness card on Today."; `accessOff` → `HealthCopy.accessOffGuidance` — each `unavailable` with exactly `status` and `message`, no
   figure. `connected` → `data`, every string made by the screen's own function, with the seam's locale: `readAt`
   (`ReadinessFormat.readAt`); `headline` (the verdict's label, or the learning, waiting or not-enough-data line), from
   `ReadinessVerdictLogic.assess` over the source's signals, deviations, strain and trends as of `lastRefreshed`, with
@@ -698,7 +699,7 @@ unknown name returns `error`.
   the key (`ReadinessRecordCoding.dayKey`) of the start of today less `days − 1` days in the seam's calendar (the last
   `days` local days, today included); the key, never the stored instant `day`, decides, so a record written in
   another time zone keeps its own day. A failed fetch is logged and thrown. No record → `empty` with
-  "FitLog has no readiness record for those days." Otherwise `data`: `days` (the number used), `daysWithRecord`,
+  "Priority One Workout has no readiness record for those days." Otherwise `data`: `days` (the number used), `daysWithRecord`,
   `verdictCounts` (exactly "Ready to train", "Take it easier" and "Rest today", 0 included, counting the listed
   readable records whose outcome is a verdict), `detailedRecords` and `records`, newest first by day key — each `date`
   (its day key), `weekday` (the full English day name of that date, from the key alone — parsed and named in
@@ -968,8 +969,8 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   is NOT reset: it is checked, then counted one, as on the confirm path. The continuation is built after the
   re-read, with the Health consent granted, so its request offers `get_readiness`. As a continuation it marks no
   re-read, so an answer gets at most one follow-up. Its signal, `CoachModel.healthRecheckSignal`, exactly:
-  "CONTINUATION — there is no new user message. FitLog read Apple Health again and today's readiness differs from
-  what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and
+  "CONTINUATION — there is no new user message. Priority One Workout read Apple Health again and today's readiness
+  differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and
   whether it changes your answer. Do not repeat what stayed the same."
 - **The ledger.** On confirming `start_session` with a source, `buildCopyLedger` reads the source's sets
   (`WorkoutRepository.orderedSets(forSessionID:)`) into `CopyTarget`s: exercise, `variationKey` (tidied by the same
@@ -1243,7 +1244,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The health paragraph (A22, decision 37): exactly once, the old log-only paragraph gone, every other paragraph
   unchanged, no caveat for a reported figure, the not-a-doctor line only with an interpreting answer.** →
   `AgentHealthPromptTests` (strings only; whether Coach follows it is measured by the golden set).
-- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope13`. Bump it with any prompt change.
+- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope14`. Bump it with any prompt change.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).

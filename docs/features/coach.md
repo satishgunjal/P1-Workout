@@ -358,7 +358,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   | outOfCredit | Coach can't answer right now — the AI service account is out of credit. |
   | rateLimited | Coach is busy right now. Try again in a moment. |
   | serverProblem | The AI service is having problems. Try again in a few minutes. |
-  | offline | You're offline. Coach needs an internet connection — the rest of FitLog works without one. |
+  | offline | You're offline. Coach needs an internet connection — the rest of Priority One Workout works without one. |
   | timeout | Coach took too long to answer. Try again. |
   | keyProblem | Coach isn't set up — the AI key is missing or not working. |
   | conversationTooLong | This conversation is too long for Coach. Clear it in Settings to carry on. |

@@ -27,7 +27,7 @@ final class AgentHealthHistoryTests: XCTestCase {
     }
 
     private let enUS = Locale(identifier: "en_US")
-    private let noRecord = "FitLog has no readiness record for those days."
+    private let noRecord = "Priority One Workout has no readiness record for those days."
     private let hrvLow = ReadinessFlag(signal: .hrv, reason: .hrvLow, value: 46, usual: 58)
     private let restingUp = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateUp, value: 61, usual: 56)
 

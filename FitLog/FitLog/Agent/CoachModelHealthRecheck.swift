@@ -43,7 +43,7 @@ extension CoachModel {
 
     /// The signal of the one continuation a changed re-read may start (decision 27) — a task-specific system note,
     /// never saved.
-    static let healthRecheckSignal = "CONTINUATION — there is no new user message. FitLog read Apple Health again and today's readiness differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and whether it changes your answer. Do not repeat what stayed the same."
+    static let healthRecheckSignal = "CONTINUATION — there is no new user message. \(AppName.full) read Apple Health again and today's readiness differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and whether it changes your answer. Do not repeat what stayed the same."
 
     // MARK: - The decision (decision 27)
 

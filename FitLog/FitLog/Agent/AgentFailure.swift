@@ -167,7 +167,7 @@ nonisolated enum AgentFailureCopy {
         case .serverProblem:
             return "The AI service is having problems. Try again in a few minutes."
         case .offline:
-            return "You're offline. Coach needs an internet connection — the rest of FitLog works without one."
+            return "You're offline. Coach needs an internet connection — the rest of \(AppName.full) works without one."
         case .timeout:
             return "Coach took too long to answer. Try again."
         case .keyProblem:

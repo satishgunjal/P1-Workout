@@ -1,7 +1,9 @@
 import Foundation
 
 /// The app's two names. "FitLog" stays the inside name — the repo, the project, type names, the bundle ID, log lines.
-enum AppName {
+/// `nonisolated`: two `String` constants, read from the nonisolated Coach texts (`CoachSystemPrompt`,
+/// `AgentHealthSchemas`) as well as from the views.
+nonisolated enum AppName {
     /// The app's full name.
     static let full = "Priority One Workout"
     /// The app's short name: under the icon (`INFOPLIST_KEY_CFBundleDisplayName`) and in the texts that send the user

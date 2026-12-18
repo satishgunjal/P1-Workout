@@ -147,7 +147,7 @@ final class FeedbackExportTests: XCTestCase {
     func testEmptyResult_isValidLegibleFile_notAnError() throws {
         let ctx = try makeContext()   // no turns at all
         let doc = FeedbackExporter(context: ctx).document()
-        XCTAssertTrue(doc.contains("# FitLog — Coach feedback export"), "still has a header")
+        XCTAssertTrue(doc.contains("# Priority One Workout — Coach feedback export"), "still has a header")
         XCTAssertTrue(doc.contains("Turns: 0 of 0"), "honest counts")
         XCTAssertTrue(doc.contains("No turns matched this filter."), "a legible empty note")
     }
@@ -170,6 +170,25 @@ final class FeedbackExportTests: XCTestCase {
         XCTAssertTrue(doc.contains("does not store the assembled prompt or the injected memory"),
                       "the prompt/memory gap is carried in the document, not hidden")
         XCTAssertTrue(doc.contains("0 tool calls"), "the zero-tool-call caveat is present")
+    }
+
+    // MARK: - The app's name (P9)
+
+    /// P9. PLANT: put back "# FitLog — Coach feedback export" or "1. FitLog does not store …" → RED.
+    func testDocument_startsWithTheFullNameHeading_holdsTheNote_andNoOldName() throws {
+        let ctx = try makeContext()
+        insert(ctx,
+               user: "How did my bench go this week?",
+               response: "Bench went up 2.5 kg on your top set.",
+               promptVersion: "coach-scope-14",
+               toolCallsJSON: #"[{"name":"get_training_summary","arguments":"{}"}]"#)
+        let doc = FeedbackExporter(context: ctx).document()
+        XCTAssertTrue(doc.hasPrefix("# Priority One Workout — Coach feedback export\n"),
+                      "the document opens on the full-name heading")
+        XCTAssertTrue(doc.contains(
+            "Priority One Workout does not store the assembled prompt or the injected memory on a turn"),
+                      "the provenance note names the app by its full name, the phrase on one line")
+        XCTAssertFalse(doc.contains("FitLog"), "no old name anywhere when the exported turns hold none")
     }
 
     // MARK: - Date + prompt-version filters
@@ -216,7 +235,7 @@ final class FeedbackExportTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertEqual(url.pathExtension, "md")
         let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("# FitLog — Coach feedback export"))
+        XCTAssertTrue(text.contains("# Priority One Workout — Coach feedback export"))
         XCTAssertTrue(text.contains("hello"))
     }
 }

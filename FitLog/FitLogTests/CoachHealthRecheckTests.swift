@@ -112,7 +112,7 @@ final class CoachHealthRecheckTests: XCTestCase {
     /// The two approved lines and decision 27's signal, character for character — literals, never the constants.
     private let checkingLine = "Checking Apple Health again…"
     private let nothingChanged731 = "Checked again at 7:31\u{202F}AM — nothing changed"
-    private let recheckSignal = "CONTINUATION — there is no new user message. FitLog read Apple Health again and today's readiness differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and whether it changes your answer. Do not repeat what stayed the same."
+    private let recheckSignal = "CONTINUATION — there is no new user message. Priority One Workout read Apple Health again and today's readiness differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and whether it changes your answer. Do not repeat what stayed the same."
 
     override func setUpWithError() throws {
         try super.setUpWithError()

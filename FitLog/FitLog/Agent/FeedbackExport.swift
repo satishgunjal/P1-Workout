@@ -140,9 +140,9 @@ enum FeedbackExport {
     static let provenanceNote = """
     > **Provenance — read before interpreting these turns.**
     >
-    > 1. FitLog does not store the assembled prompt or the injected memory on a turn, so a turn below
-    >    cannot show WHICH memory shaped its answer. (Golden runs fingerprint memory per run from Build
-    >    11; ordinary turns carry none.) Do not assume an answer's provenance is complete.
+    > 1. \(AppName.full) does not store the assembled prompt or the injected memory on a turn, so
+    >    a turn below cannot show WHICH memory shaped its answer. (Golden runs fingerprint memory per run
+    >    from Build 11; ordinary turns carry none.) Do not assume an answer's provenance is complete.
     > 2. A turn with **0 tool calls** answered WITHOUT querying the data — the signature of an ungrounded
     >    answer. The per-turn "Tool calls" line and the "zero-tool-call" total above make this countable.
     """
@@ -165,7 +165,7 @@ enum FeedbackExport {
         let ordered = turns.sorted { $0.createdAt > $1.createdAt }
         let zeroToolCalls = ordered.filter { toolCallCount($0.toolCallsJSON) == 0 }.count
 
-        var out = "# FitLog — Coach feedback export\n\n"
+        var out = "# \(AppName.full) — Coach feedback export\n\n"
         out += "Generated: \(iso.string(from: generatedAt))\n\n"
         out += "Filter: \(filter.rating.label) · \(filter.date.label) · "
         out += "prompt version \(filter.promptVersion ?? "all")\n\n"

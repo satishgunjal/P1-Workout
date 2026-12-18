@@ -57,7 +57,7 @@ final class AgentHealthReadingTests: XCTestCase {
 
     private let enUS = Locale(identifier: "en_US")
     private let figureReads: Set<String> = ["signals", "deviations", "strain", "trends"]
-    private let notConnected = "Apple Health isn't connected in FitLog. Connect it from the Readiness card on Today."
+    private let notConnected = "Apple Health isn't connected in Priority One Workout. Connect it from the Readiness card on Today."
 
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
