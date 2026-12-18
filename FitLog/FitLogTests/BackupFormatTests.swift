@@ -227,6 +227,7 @@ final class BackupFormatTests: XCTestCase {
         let c = try counts(dst)
         XCTAssertEqual(c.3, 1, "bodyweight not duplicated"); XCTAssertEqual(c.4, 1, "routine not duplicated")
         XCTAssertEqual(c.5, 1, "routineExercise not duplicated")
+        XCTAssertEqual(c.0, 1, "workout not duplicated"); XCTAssertEqual(c.1, 1, "set not duplicated")
     }
 
     // MARK: - Restore-replace (Build B2)

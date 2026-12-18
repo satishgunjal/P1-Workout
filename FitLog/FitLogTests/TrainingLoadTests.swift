@@ -176,7 +176,7 @@ final class TrainingLoadTests: XCTestCase {
 }
 
 /// `WorkoutRepository.loadSetRows(since:calendar:)` — the ONE gatherer for training load applies the locked volume,
-/// stack/band and RIR rules, and keys each row by the SESSION's start day in the injected calendar.
+/// stack/band and RIR rules, and keys each row by the workout's stored day in the injected calendar (an unreadable one: the start's).
 @MainActor
 final class LoadSetRowsTests: XCTestCase {
 

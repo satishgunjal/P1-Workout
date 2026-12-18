@@ -14,7 +14,7 @@ import Foundation
 struct LoadSetRow: Equatable {
     /// The set's session — sessions are counted by it, since a day may hold several.
     let sessionID: UUID
-    /// The start of the day the SESSION started on, in the gatherer's calendar (never the set's own time).
+    /// The first moment of the workout's stored day in the gatherer's calendar; the start's day if unreadable (never a set's time).
     let day: Date
     let isWorking: Bool
     /// The set's moved load in kg (`WorkoutRepository.movedLoadKg`): nil for stack/band, and for a kg-bearing set

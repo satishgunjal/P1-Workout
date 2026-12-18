@@ -1042,6 +1042,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   skipped and the text kept; import never duplicates** → `BackupFormatTests` (`testRoundTrip_…`, `testAudioOff_…`,
   `testAudioOn_…`, `testBackCompat_3_0_json_imports`, `testFilenameSafety_…`, `testSkipExisting_…`);
   `BackupCustomExerciseTests`; `BackupLoadModeTests`; the round-trips in `BackupCouplingGuardTests`.
+- **A backup brought in with the phone in another time zone keeps each workout's stored day (`dayKey`, the exact text)
+  and each moment (`startedAt`, `finishedAt`)** — through Add from a Backup File's import and through restore, both of
+  which insert through `insertPayload`, which carries them across unchanged and never works the day out again; it
+  includes a workout that started before midnight and finished after it → `BackupStoredDayTimeZoneTests`
+  (`testRestoreInAnotherTimeZone_keepsEachStoredDayAndMoment_eastAndWest`: New York → Kolkata and Kolkata → Los
+  Angeles, the process's default time zone set by the test and put back).
 - **No restore while a workout is in progress — at every entry point, before its confirmation, picker or download,
   and again at the start of `restoreReplace`; a refused restore changes nothing; a check that can't tell refuses** →
   `BackupRestoreAllOrNothingTests` (`testRestore_workoutInProgress_isRefused_andNothingChanges`,
