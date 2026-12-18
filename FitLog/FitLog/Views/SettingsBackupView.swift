@@ -264,7 +264,7 @@ struct SettingsBackupView: View {
                 outcome.iCloudBackupErrorText = "You're not signed into iCloud. Sign in from the iOS Settings app, then try again."
                 outcome.showICloudBackupError = true
             case .unavailable?:
-                outcome.iCloudBackupErrorText = "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the iOS Settings app."
+                outcome.iCloudBackupErrorText = SettingsDirectionsCopy.iCloudUnavailable
                 outcome.showICloudBackupError = true
             case nil:
                 break
@@ -300,7 +300,7 @@ struct SettingsBackupView: View {
                 outcome.restoreErrorText = "Couldn't download the iCloud backup — try again when connected."
                 outcome.showRestoreError = true
             } catch ICloudBackup.CloudError.unavailable {
-                outcome.restoreErrorText = "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the iOS Settings app."
+                outcome.restoreErrorText = SettingsDirectionsCopy.iCloudUnavailable
                 outcome.showRestoreError = true
             } catch {
                 // RestoreError from restoreReplace (non-4.0 / corrupt / seatbelt / apply rolled back) or

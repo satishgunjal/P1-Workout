@@ -242,7 +242,7 @@ struct ActiveWorkoutView: View {
             .alert("Microphone access needed", isPresented: $showMicDeniedAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Turn on Microphone for FitLog in Settings to record a voice note.")
+                Text(SettingsDirectionsCopy.microphoneOff)
             }
             .task(id: currentVariationKey) {
                 await refreshDefaults()

@@ -17,7 +17,7 @@ enum HealthCopy {
     /// Shown when Health access appears off. Names the real toggle path so the user can
     /// fix it. Used verbatim by BOTH the Today readiness card and the Settings card.
     static let accessOffGuidance =
-        "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
+        "Health access is off. Turn it on in Settings > Privacy & Security > Health > \(AppName.short)."
     /// The Today card's line while heart rate has never been asked (F3, `HealthKitManager.needsHeartRatePermission`);
     /// the card's tap then opens the primer.
     static let allowHeartRate = "Allow heart rate for your morning reading"

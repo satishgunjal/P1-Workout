@@ -176,7 +176,7 @@ final class AgentHealthReadingTests: XCTestCase {
         let clock = at(14, 9, 30)
         let cases: [(ReadinessAccessState, String)] = [
             (.notConnected, notConnected),
-            (.accessOff, "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."),
+            (.accessOff, "Health access is off. Turn it on in Settings > Privacy & Security > Health > P1 Workout."),
             (.unavailable, "Apple Health isn't available on this device.")
         ]
         for (state, sentence) in cases {
@@ -186,7 +186,7 @@ final class AgentHealthReadingTests: XCTestCase {
             XCTAssertFalse(source.log.contains { figureReads.contains($0) }, "\(state): no figure read: \(source.log)")
         }
         XCTAssertEqual(HealthCopy.accessOffGuidance,
-                       "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog.")
+                       "Health access is off. Turn it on in Settings > Privacy & Security > Health > P1 Workout.")
     }
 
     /// P7: still loading after the awaited refresh → the not-connected sentence.

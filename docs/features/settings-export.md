@@ -873,7 +873,7 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     and reads the copy once; no alert. Not signed in or unavailable → nothing remembered, one refresh (which makes no
     reading when `isSignedIn` is false), and the
     "iCloud Backup Failed" alert with its unchanged message ("You're not signed into iCloud. Sign in from the iOS
-    Settings app, then try again." / "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the
+    Settings app, then try again." / "iCloud isn't available right now. Check that iCloud Drive is on for P1 Workout in the
     iOS Settings app."). Any other failure → the raw error logged (`[FitLog] ⚠️ iCloud backup failed: …`), "Couldn't
     back up — please try again." in the row, remembered; never a toast. A reading (`refresh()`): nothing while a backup
     is built or written (R1); a reading in flight when a backup started is dropped (R2); while the tick shows the row

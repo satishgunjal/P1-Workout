@@ -451,7 +451,7 @@ line — accepted as the honest, non-misleading default.
   tappable states show a chevron. It is an entry point over the same authorization and state — no query logic of its
   own, and no per-signal toggles.
 - **The access-off guidance**, the single string `HealthCopy.accessOffGuidance`, used verbatim on the card and in
-  Settings' footnote: "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
+  Settings' footnote: "Health access is off. Turn it on in Settings > Privacy & Security > Health > P1 Workout."
 
 Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `Views/HealthPrimerView.swift`,
 `Views/SettingsView.swift` (`appleHealthRow`), `Utilities/SettingsRowValues.swift`,
@@ -533,8 +533,8 @@ The `com.apple.developer.healthkit` entitlement is in both `FitLog/FitLog.entitl
 `FitLog/FitLogDebug.entitlements` (Debug). For the simulator it embeds through Xcode's `*-Simulated.xcent`
 (`__TEXT __entitlements`); the `codesign` blob is empty under the ad-hoc "Sign to Run Locally" identity — expected,
 not a misconfiguration. The read usage string is the build setting `INFOPLIST_KEY_NSHealthShareUsageDescription` (HK4),
-the same in Debug and Release, shown on the system Health sheet after the primer's Continue: "FitLog reads your sleep,
-heart rate, and recovery data to show how recovered you are before training. It's only read — FitLog keeps a short
+the same in Debug and Release, shown on the system Health sheet after the primer's Continue: "P1 Workout reads your sleep,
+heart rate, and recovery data to show how recovered you are before training. It's only read — P1 Workout keeps a short
 daily readiness summary on your iPhone, not your full Health data." (its second sentence operator-approved
 2026-11-01, matching the primer and HK3). Change it with the primer and HK3, in both configurations.
 Files: `Utilities/HealthKitManager.swift`, `Utilities/Readiness.swift`, `FitLog/FitLog.entitlements`,
