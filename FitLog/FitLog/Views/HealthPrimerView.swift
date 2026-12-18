@@ -29,7 +29,7 @@ struct HealthPrimerView: View {
                     .fontWeight(.bold)
                     .multilineTextAlignment(.center)
 
-                Text("FitLog reads your sleep, HRV, and heart rate to show how recovered you are before training. FitLog only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data.")
+                Text("\(AppName.full) reads your sleep, HRV, and heart rate to show how recovered you are before training. It only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

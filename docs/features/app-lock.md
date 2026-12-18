@@ -57,11 +57,12 @@ its new wording with the original quoted beneath it.
 
 ### What the user sees
 Off by default. The **App Lock** switch on the Settings main screen (Health and Privacy; its footnote line "App Lock
-requires Face ID or your passcode to open FitLog.") turns it on or off; either change asks for Face ID or the
-passcode first (AK8, AK9), and with no device passcode a "Passcode Required" alert explains why it can't be turned
-on. When on, a cold launch, or a return after at least 60 seconds away, shows the lock screen ("Unlock with Face ID
-or your passcode." and an Unlock button), which prompts at once (AK6). Whenever the app leaves the foreground — even
-for a moment, even within the grace window — the app switcher shows an opaque cover, not the app (AK10). Turning the
+requires Face ID or your passcode to open Priority One Workout.") turns it on or off; either change asks for Face ID
+or the passcode first (AK8, AK9), and with no device passcode a "Passcode Required" alert explains why it can't be
+turned on. When on, a cold launch, or a return after at least 60 seconds away, shows the lock screen ("Unlock with
+Face ID or your passcode." and an Unlock button), which prompts at once (AK6). Whenever the app leaves the
+foreground — even for a moment, even within the grace window — the app switcher shows an opaque cover, not the app
+(AK10). Turning the
 lock on doesn't lock the current session; it applies at the next cold launch or return past the grace window.
 
 ### State
@@ -77,9 +78,9 @@ Files: `Utilities/AppLock.swift`, `ContentView.swift`.
 
 ### Unlock and the toggle
 `LockScreenView` calls `AppLock.unlock()` on appear and on Unlock: `LABiometricAuth.authenticate` with
-`.deviceOwnerAuthentication` and the reason "Unlock FitLog". Success clears `isLocked`; `LockWindowManager` hides
-the window and the still-mounted app is exactly where it was. The Settings toggle never writes `lockEnabled`
-directly: its setter calls `AppLock.setEnabled(_:)`, which returns `.noChange`, `.refusedNoPasscode` (when
+`.deviceOwnerAuthentication` and the reason "Unlock Priority One Workout". Success clears `isLocked`;
+`LockWindowManager` hides the window and the still-mounted app is exactly where it was. The Settings toggle never
+writes `lockEnabled` directly: its setter calls `AppLock.setEnabled(_:)`, which returns `.noChange`, `.refusedNoPasscode` (when
 `canEvaluate()` is false), `.authFailed`, `.enabled` or `.disabled`, and writes the flag only on success (reasons
 "Enable App Lock" / "Disable App Lock"). The `@AppStorage` toggle reflects the committed flag, so a refusal snaps it
 back.
@@ -132,7 +133,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- The authentication reason strings ("Unlock FitLog", "Enable App Lock", "Disable App Lock") are English-only. →
+- The authentication reason strings ("Unlock Priority One Workout", "Enable App Lock", "Disable App Lock") are
+  English-only. →
   roadmap: (cn)
 
 ## History

@@ -255,12 +255,12 @@ order:
 - **Workouts** — Routines · Custom Exercises · Body Weight.
 - **Coach** — Coach.
 - **Health and Privacy** — Apple Health · App Lock. Footnote: two lines — the Health line for the current state (below),
-  then "App Lock requires Face ID or your passcode to open FitLog."
+  then "App Lock requires Face ID or your passcode to open Priority One Workout."
 - **Data** — Backup and Restore.
 - **Developer** (debug builds only) — Developer Tools.
 
-Under the last group, centred and grey, the version line "FitLog {version} ({build})" — the bundle's short version
-(`CFBundleShortVersionString`) and build number (`CFBundleVersion`); nothing to tap. The rows:
+Under the last group, centred and grey, the version line "Priority One Workout {version} ({build})" — the bundle's
+short version (`CFBundleShortVersionString`) and build number (`CFBundleVersion`); nothing to tap. The rows:
 - **Units:** "lbs" or "kg" on the right; a tap opens the standard inline menu (a `.menu` `Picker`) to pick the other.
   It writes `displayUnit` (default lbs) — display only; storage stays kg (CLAUDE.md architecture #4).
 - **Appearance:** "System", "Light" or "Dark"; the same inline menu; it writes `appearance` (default System).
@@ -384,9 +384,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     **Export a Backup File** (`backupExportRow`) · the **Include voice recordings** switch (`backupIncludeAudioToggle`,
     the `backupIncludeAudio` setting, default off — it governs every backup FitLog writes). Footnote: "iCloud keeps your
     latest backup. Export saves a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a
-    backup larger." — and, while Automatic Backup is on, one space and "FitLog backs up when you open it, once your last
-    backup is older than this — never during a workout." (`SettingsRowValues.backUpFootnote`; still one text). The
-    Frequency row is a `.menu` `Picker`, the same kind of row as Units and Appearance, writing `autoBackupFrequencyDays`:
+    backup larger." — and, while Automatic Backup is on, one space and "Priority One Workout backs up when you open it,
+    once your last backup is older than this — never during a workout." (`SettingsRowValues.backUpFootnote`; still one
+    text). The Frequency row is a `.menu` `Picker`, the same kind of row as Units and Appearance, writing `autoBackupFrequencyDays`:
     "Daily", "Every 7 days", "Every 14 days", "Every 30 days" (`AutoBackupSettings.options`; default "Every 30 days"),
     its value on the right. It is hidden while the switch is off; the choice is kept when the switch is turned off and on
     again and across relaunches. The switch and the frequency are device preferences (below), read by the automatic
@@ -411,7 +411,7 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - **Restore:** **Restore from iCloud** (`backupICloudRestoreRow`; "Downloading backup…" at its right edge in the
     secondary colour while it downloads, no spinner) · **Restore from a File** (`backupRestoreFromFileRow`) · **Undo
     Last Restore** (`backupUndoRow`; below, "Last pre-restore backup line"). Footnote: "A restore replaces all current
-    data. FitLog saves a copy of your current data first, so you can undo it."
+    data. Priority One Workout saves a copy of your current data first, so you can undo it."
   - **Add Workouts:** **Add from a Backup File** (`backupAddFromFileRow`) — the add/merge import: it sets the importer
     to import mode and opens it, with no alert. Footnote: "Adds what's in a backup file but not on this iPhone —
     workouts, routines, weigh-ins and more. Nothing is deleted. Your units, appearance and bar weight are taken from the
@@ -1279,7 +1279,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The main screen lists its groups and rows in order — General (Units, Appearance, Bar Weight), Workouts (Routines,
   Custom Exercises, Body Weight), Coach (Coach), Health and Privacy (Apple Health, App Lock), Data (Backup and
   Restore), Developer (Developer Tools) — with the General and App Lock footnote lines, none of the old cards' headers
-  or labels, and the version line "FitLog {version} ({build})"** →
+  or labels, and the version line "Priority One Workout {version} ({build})"** →
   `SettingsMainScreenUITests.testMainScreen_groupsAndRowsInOrder_noOldCards_andTheVersionLine`.
 - **The row values — a count reads "None", "1", "3"; no weigh-in reads "None" and 80 kg in lbs "176.5 lbs"; the Coach
   spend reads "Paused" at a $0 limit (checked first), "Limit reached" at or over the limit, else "$0.19 of $10"; each
@@ -1397,9 +1397,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (the order and the words); `SettingsBackupScreenUITests.testFrequencyMenu_offersItsFourOptions_andTheChoiceIsKeptThroughOffAndOnAndARelaunch`
   (each option a hittable button, once; each choice read back; kept through off and on and a relaunch with
   `-uitestKeepStore`). The options' order on screen → NO GUARD (the unit test pins the order of the list).
-- **The Back Up footnote follows the switch: with Automatic Backup on it ends with " FitLog backs up when you open it,
-  once your last backup is older than this — never during a workout."; off, it has no such sentence; signed out, the
-  sign-in sentence comes first** → `SettingsRowValuesTests.testBackUpFootnote_endsWithTheAutomaticBackupSentence_onlyWhileTheSwitchIsOn`
+- **The Back Up footnote follows the switch: with Automatic Backup on it ends with " Priority One Workout backs up when
+  you open it, once your last backup is older than this — never during a workout."; off, it has no such sentence;
+  signed out, the sign-in sentence comes first** → `SettingsRowValuesTests.testBackUpFootnote_endsWithTheAutomaticBackupSentence_onlyWhileTheSwitchIsOn`
   (the four combinations, each whole string); on screen, on and off →
   `SettingsBackupScreenUITests.testAutomaticBackup_offByDefaultWithNoFrequencyRow_turnedOnShowsFrequencyEvery30DaysAndTheFootnoteSentence`;
   signed out with the switch on →

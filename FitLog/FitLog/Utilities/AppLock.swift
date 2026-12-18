@@ -140,7 +140,7 @@ final class AppLock {
     func unlock() async {
         isAuthenticating = true
         defer { isAuthenticating = false }
-        if await auth.authenticate(reason: "Unlock FitLog") {
+        if await auth.authenticate(reason: AppLockCopy.unlockReason) {
             isLocked = false
         }
     }

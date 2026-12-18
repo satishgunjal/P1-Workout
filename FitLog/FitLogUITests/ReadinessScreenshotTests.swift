@@ -27,11 +27,11 @@ final class ReadinessScreenshotTests: XCTestCase {
 
         let info = app.buttons["readinessInfoButton-sleep"]
         XCTAssertTrue(info.waitForExistence(timeout: UITestWait.element), "the Sleep ⓘ on the detail screen")
-        XCTAssertEqual(info.label, "How FitLog counts sleep", "the ⓘ's accessibility label")
+        XCTAssertEqual(info.label, "How Priority One Workout counts sleep", "the ⓘ's accessibility label")
         shot("readiness-02-detail-sleep-info-icon-dark", app)
 
         info.tap()
-        XCTAssertTrue(app.staticTexts["How FitLog counts sleep"].waitForExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.staticTexts["How Priority One Workout counts sleep"].waitForExistence(timeout: UITestWait.nav),
                       "the explanation opened with its approved title")
         XCTAssertTrue(app.buttons["Done"].exists, "the explanation can be dismissed")
         sleep(1)   // let the sheet settle at its detent
@@ -182,8 +182,9 @@ final class ReadinessScreenshotTests: XCTestCase {
         card.tap()
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: UITestWait.nav), "the primer")
         // The EXACT text, matched by label: XCUITest refuses a subscript lookup by a string this long.
-        let sentence = "FitLog reads your sleep, HRV, and heart rate to show how recovered you are before training. "
-            + "FitLog only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data."
+        let sentence = "Priority One Workout reads your sleep, HRV, and heart rate to show how recovered you are before "
+            + "training. It only reads this. It keeps a short daily readiness summary on your iPhone — not your full "
+            + "Health data."
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", sentence)).firstMatch
                         .waitForExistence(timeout: UITestWait.element),
                       "the primer's sentence on the daily summary, exactly")

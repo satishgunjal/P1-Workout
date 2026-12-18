@@ -21,8 +21,8 @@ final class SettingsBackupScreenUITests: XCTestCase {
     private let signedOutBackUpFootnote = "Sign into iCloud to back up or restore. iCloud keeps your latest backup. "
         + "Export saves a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a backup "
         + "larger."
-    private let restoreFootnote = "A restore replaces all current data. FitLog saves a copy of your current data first, "
-        + "so you can undo it."
+    private let restoreFootnote = "A restore replaces all current data. Priority One Workout saves a copy of your "
+        + "current data first, so you can undo it."
     private let addWorkoutsFootnote = "Adds what's in a backup file but not on this iPhone — workouts, routines, "
         + "weigh-ins and more. Nothing is deleted. Your units, appearance and bar weight are taken from the file."
 
@@ -461,8 +461,8 @@ final class SettingsBackupScreenUITests: XCTestCase {
     private let signInSentence = "Sign into iCloud to back up or restore. "
     private let baseBackUpFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
         + "use it if iCloud is full or off. Voice recordings make a backup larger."
-    private let automaticSentence = "FitLog backs up when you open it, once your last backup is older than this — "
-        + "never during a workout."
+    private let automaticSentence = "Priority One Workout backs up when you open it, once your last backup is older "
+        + "than this — never during a workout."
 
     /// The Automatic Backup switch reads `expected`: brings it on screen first; fails the test when it can't be found.
     @MainActor private func assertAutomaticSwitch(reads expected: Bool, in app: XCUIApplication,

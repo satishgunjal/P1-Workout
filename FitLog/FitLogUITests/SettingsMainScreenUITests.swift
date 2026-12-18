@@ -38,7 +38,7 @@ final class SettingsMainScreenUITests: XCTestCase {
     private let appearances = ["System", "Light", "Dark"]
     private let healthValues = ["Connected", "Not Connected", "Off", "Unavailable", "Reading\u{2026}"]
     private let generalFootnote = "Bar Weight is shown in the logger's reminder to log the total, including the bar."
-    private let appLockFootnote = "App Lock requires Face ID or your passcode to open FitLog."
+    private let appLockFootnote = "App Lock requires Face ID or your passcode to open Priority One Workout."
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -101,8 +101,8 @@ final class SettingsMainScreenUITests: XCTestCase {
             case "settingsDeveloperToolsRow":
                 XCTAssertTrue(text.contains("Developer Tools"), "the Developer Tools row — got '\(text)'")
             case "settingsVersionLine":
-                XCTAssertNotNil(element.label.range(of: #"^FitLog \S+ \(\S+\)$"#, options: .regularExpression),
-                                "the version line 'FitLog {version} ({build})' — got '\(element.label)'")
+                XCTAssertNotNil(element.label.range(of: #"^Priority One Workout \S+ \(\S+\)$"#, options: .regularExpression),
+                                "the version line 'Priority One Workout {version} ({build})' — got '\(element.label)'")
             default:
                 break
             }

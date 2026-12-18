@@ -436,9 +436,9 @@ line — accepted as the honest, non-misleading default.
   their section (the line, each signal off with its figures, and the reminder beneath); the "Readiness" section (the
   triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
   exercise time, blood oxygen, steps).
-- **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health — "FitLog reads your sleep, HRV,
-  and heart rate to show how recovered you are before training. FitLog only reads this. It keeps a short daily
-  readiness summary on your iPhone — not your full Health data." (the second and third sentences
+- **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health — "Priority One Workout reads
+  your sleep, HRV, and heart rate to show how recovered you are before training. It only reads this. It keeps a short
+  daily readiness summary on your iPhone — not your full Health data." (the second and third sentences
   operator-approved 2026-11-01) — **Continue** (→ the system
   Health sheet), **Not Now** and **Cancel** (both just dismiss). With Health unavailable, Continue shows "Health
   Unavailable" — "This device can't provide Apple Health data." — and dismisses (HK9).
@@ -546,9 +546,9 @@ zone — clipped to the day and to now, merged into a union so overlapping readi
 `sleepDayBounds`, `asleepSeconds`, `sleepDayAsleepHours`, `lastNightAsleepHours`). No asleep time → nil, never 0.
 "Usual" uses the same figure: `sleepHistory` gives one point per sleep day across the 60-day window, dated at the day
 the user woke, skipping days with no sleep; today's sleep day, up to now, is part of its own history. Apple's Health
-app processes sleep in a way Apple does not publish, so its displayed total can differ from FitLog's by a minute or
-two (FitLog's figure is the exact asleep time in the samples
-Health shares). The merged intervals are one function, `asleepUnion` (`sleepDayAsleepUnion` for a sleep day, up to
+app processes sleep in a way Apple does not publish, so its displayed total can differ from Priority One Workout's by a
+minute or two (FitLog's figure is the exact asleep time in
+the samples Health shares). The merged intervals are one function, `asleepUnion` (`sleepDayAsleepUnion` for a sleep day, up to
 now); `asleepSeconds` is its length, and the night values reuse it.
 
 ### Night values (HRV, respiratory rate, blood oxygen)
@@ -785,13 +785,13 @@ usual means you've recovered well. Up to 9% below usual is normal. 10–19% belo
 averaging 10% or more below, suggests taking it easier." (4) "Sleep counts only when you slept 90 minutes or more under
 your usual." (5) "Ready to train: nothing past those limits. Take it easier: one thing past them. Rest today: resting
 heart rate 10 or more up, or 5 or more up together with HRV 20% or more below." (6) "Trends: when your resting heart
-rate has been rising over the last 5 nights and averages 3 bpm or more above usual, FitLog tells you. It's worth
-watching, but it doesn't change the colour." (7) the signs-of-strain paragraph, operator-approved 2026-10-29,
-unchanged: "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay
-off your usual for several nights, FitLog says so — and the card is at least Take it easier." (8) "FitLog needs 14
-days of data to learn your normal. Everything is worked out on your iPhone." (9) "These are signs, not a diagnosis. If
-you feel unwell, rest. Chest pain, fainting, or a resting heart rate above 100 at rest — see a doctor." Change the rule
-and the text together.
+rate has been rising over the last 5 nights and averages 3 bpm or more above usual, Priority One Workout tells you.
+It's worth watching, but it doesn't change the colour." (7) the signs-of-strain paragraph, operator-approved
+2026-10-29, unchanged: "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist
+temperature stay off your usual for several nights, Priority One Workout says so — and the card is at least Take it
+easier." (8) "Priority One Workout needs 14 days of data to learn your normal. Everything is worked out on your
+iPhone." (9) "These are signs, not a diagnosis. If you feel unwell, rest. Chest pain, fainting, or a resting heart rate
+above 100 at rest — see a doctor." Change the rule and the text together.
 Files: `Utilities/ReadinessVerdict.swift`, `Utilities/ReadinessRubric.swift`, `Utilities/HealthKitManager.swift`,
 `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`,
 `Views/TodayView.swift`.
@@ -904,11 +904,12 @@ Files: `Models/ReadinessDay.swift`, `Utilities/ReadinessRecord.swift`, `Utilitie
 `Views/TodayView.swift`.
 
 ### The Sleep ⓘ
-The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How FitLog counts sleep", a 44 × 44 pt
-target; the row itself has no action). Today's card has none — the whole card is one tap target. It opens
-`ReadinessExplanationSheet` with `SleepCountingExplanation`'s text, a `.medium` sheet with a Done button, titled "How FitLog counts sleep", whose three
-paragraphs explain HK11 in the operator-approved words (`docs/decisions.md` 2026-10-10, "The sleep explanation: an ⓘ
-on the Readiness detail screen"). Change the rule and the text together.
+The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How Priority One Workout counts sleep", a
+44 × 44 pt target; the row itself has no action). Today's card has none — the whole card is one tap target. It opens
+`ReadinessExplanationSheet` with `SleepCountingExplanation`'s text, a `.medium` sheet with a Done button, titled "How
+Priority One Workout counts sleep", whose three paragraphs explain HK11 in the operator-approved words
+(`docs/decisions.md` 2026-10-10, "The sleep explanation: an ⓘ on the Readiness detail screen"). Change the rule and
+the text together.
 Files: `Views/ReadinessDetailView.swift`, `Views/ReadinessPresentation.swift`.
 
 ### The readiness fixture
@@ -1145,9 +1146,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testDetailVerdict_andHowReadinessWorks` find the label, a reason with its figures, the suggestion, the training
   context, the ⓘ's label and the sheet's title). That the card and the detail screen run the SAME assessment, and that
   the icons, colours and contrast hold → NO GUARD beyond the screenshots; keep both on `ReadinessVerdictLogic.assess`.
-- **The Sleep ⓘ opens "How FitLog counts sleep" from the detail screen** → `ReadinessScreenshotTests.
-  testDetailSleepInfoIcon_andExplanation` (the label, the title and Done). The three paragraphs matching the approved
-  text, and matching HK11 → NO GUARD; change the rule and the text together.
+- **The Sleep ⓘ opens "How Priority One Workout counts sleep" from the detail screen** → `ReadinessScreenshotTests.
+  testDetailSleepInfoIcon_andExplanation` (the label, the title and Done). The title and the three paragraphs matching
+  the approved text → `AppNameTextsTests.testSleepExplanation_titleAndParagraphs_areTheApprovedTexts`; matching HK11 →
+  NO GUARD; change the rule and the text together.
 - **Read-only (`toShare: []`), no raw reading stored, no update usage key** (HK3, HK4). → NO GUARD; keep `toShare`
   empty and add no `@Model`, field or UserDefaults key for a raw reading.
 - **The daily record holds only what the card showed, as stable codes and internal-unit figures, and redraws

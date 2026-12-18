@@ -855,9 +855,9 @@ final class ReadinessVerdictTests: XCTestCase {
             "HRV is the small variation in time between heartbeats; higher than your usual means you've recovered well. Up to 9% below usual is normal. 10–19% below is noted. 20% or more below, or a week averaging 10% or more below, suggests taking it easier.",
             "Sleep counts only when you slept 90 minutes or more under your usual.",
             "Ready to train: nothing past those limits. Take it easier: one thing past them. Rest today: resting heart rate 10 or more up, or 5 or more up together with HRV 20% or more below.",
-            "Trends: when your resting heart rate has been rising over the last 5 nights and averages 3 bpm or more above usual, FitLog tells you. It's worth watching, but it doesn't change the colour.",
-            "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, FitLog says so — and the card is at least Take it easier.",
-            "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
+            "Trends: when your resting heart rate has been rising over the last 5 nights and averages 3 bpm or more above usual, Priority One Workout tells you. It's worth watching, but it doesn't change the colour.",
+            "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, Priority One Workout says so — and the card is at least Take it easier.",
+            "Priority One Workout needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
             "These are signs, not a diagnosis. If you feel unwell, rest. Chest pain, fainting, or a resting heart rate above 100 at rest — see a doctor."
         ])
     }

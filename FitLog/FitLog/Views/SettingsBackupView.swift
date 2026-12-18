@@ -206,7 +206,7 @@ struct SettingsBackupView: View {
         } header: {
             Text("Restore").accessibilityIdentifier("backupHeaderRestore")
         } footer: {
-            Text("A restore replaces all current data. FitLog saves a copy of your current data first, so you can undo it.")
+            Text("A restore replaces all current data. \(AppName.full) saves a copy of your current data first, so you can undo it.")
         }
     }
 

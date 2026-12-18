@@ -160,8 +160,8 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertTrue(exactText("Sign into iCloud to back up or restore. iCloud keeps your latest backup. Export saves "
             + "a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a backup larger.").exists,
             "the signed-out Back Up footnote, exactly")
-        XCTAssertTrue(exactText("A restore replaces all current data. FitLog saves a copy of your current data first, so "
-            + "you can undo it.").exists, "the Restore footnote, exactly")
+        XCTAssertTrue(exactText("A restore replaces all current data. Priority One Workout saves a copy of your current "
+            + "data first, so you can undo it.").exists, "the Restore footnote, exactly")
         let undoText = settingsRowText("backupUndoRow", in: app)
         XCTAssertTrue(undoText.contains("Undo Last Restore"), "the Undo row — got '\(undoText)'")
         XCTAssertFalse(undoText.contains("None yet"), "a safety copy is seeded: not 'None yet' — got '\(undoText)'")
@@ -660,8 +660,8 @@ final class SettingsScreenshotTests: XCTestCase {
     private let frequencyOptions = ["Daily", "Every 7 days", "Every 14 days", "Every 30 days"]
     private let signInSentence = "Sign into iCloud to back up or restore. "
     /// The sentence the Back Up footnote ends with while Automatic Backup is on (after one space).
-    private let automaticSentence = "FitLog backs up when you open it, once your last backup is older than this — "
-        + "never during a workout."
+    private let automaticSentence = "Priority One Workout backs up when you open it, once your last backup is older "
+        + "than this — never during a workout."
 
     /// Turns the Automatic Backup switch on and checks that it reads on and the Frequency row reads "Every 30 days".
     @MainActor private func turnAutomaticBackupOn(file: StaticString = #filePath, line: UInt = #line) {

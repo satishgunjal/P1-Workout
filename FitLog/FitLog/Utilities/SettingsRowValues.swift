@@ -140,7 +140,7 @@ enum SettingsRowValues {
 
     /// The Back Up footnote's sentence while Automatic Backup is on.
     private static let backUpAutomaticSentence =
-        "FitLog backs up when you open it, once your last backup is older than this — never during a workout."
+        "\(AppName.full) backs up when you open it, once your last backup is older than this — never during a workout."
 
     /// The Backup and Restore screen's Back Up footnote, one text: with iCloud not available, "Sign into iCloud to back
     /// up or restore. " first; then the base footnote; and, with Automatic Backup on, a space and the automatic
@@ -162,11 +162,11 @@ enum SettingsRowValues {
         }
     }
 
-    /// The version line under the last group: "FitLog {version} ({build})", from the bundle's short version and build
-    /// number. A missing field reads as an empty string.
+    /// The version line under the last group: "Priority One Workout {version} ({build})", from the bundle's short
+    /// version and build number. A missing field reads as an empty string.
     static func versionLine(info: [String: Any]) -> String {
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         let build = info["CFBundleVersion"] as? String ?? ""
-        return "FitLog \(version) (\(build))"
+        return "\(AppName.full) \(version) (\(build))"
     }
 }

@@ -74,7 +74,7 @@ final class SettingsRowValuesTests: XCTestCase {
 
     func testVersionLine_isBuiltFromTheBundlesTwoFields() {
         let info: [String: Any] = ["CFBundleShortVersionString": "1.4", "CFBundleVersion": "27"]
-        XCTAssertEqual(SettingsRowValues.versionLine(info: info), "FitLog 1.4 (27)")
+        XCTAssertEqual(SettingsRowValues.versionLine(info: info), "Priority One Workout 1.4 (27)")
     }
 
     // MARK: - The main screen's Backup and Restore row
@@ -217,7 +217,7 @@ final class SettingsRowValuesTests: XCTestCase {
         let base = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
             + "use it if iCloud is full or off. Voice recordings make a backup larger."
         let signIn = "Sign into iCloud to back up or restore. "
-        let automatic = " FitLog backs up when you open it, once your last backup is older than this — "
+        let automatic = " Priority One Workout backs up when you open it, once your last backup is older than this — "
             + "never during a workout."
 
         XCTAssertEqual(SettingsRowValues.backUpFootnote(iCloudAvailable: true, automaticBackup: false), base)

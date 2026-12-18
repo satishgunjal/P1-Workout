@@ -69,7 +69,7 @@ struct SettingsView: View {
             .alert("Passcode Required", isPresented: $showNoPasscodeWarning) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Set a device passcode in iOS Settings to use App Lock. FitLog uses Face ID with your passcode as the fallback, so a passcode is required.")
+                Text(AppLockCopy.passcodeRequiredMessage)
             }
             .task { await refreshHealth() }
             .onChange(of: showHealthPrimer) { _, presented in
@@ -201,7 +201,7 @@ struct SettingsView: View {
                 if let line = SettingsRowValues.healthFootnote(health.accessState) {
                     Text(line)
                 }
-                Text("App Lock requires Face ID or your passcode to open FitLog.")
+                Text("App Lock requires Face ID or your passcode to open \(AppName.full).")
             }
         }
     }
