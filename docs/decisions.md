@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — workout-stored-day, slice 4: training-load rows are keyed by the workout's stored day](#2026-12-18--workout-stored-day-slice-4-training-load-rows-are-keyed-by-the-workouts-stored-day)
 - [2026-12-18 — A workout stands on its stored day, on every screen and in Coach](#2026-12-18--a-workout-stands-on-its-stored-day-on-every-screen-and-in-coach)
 - [2026-12-18 — priority-one-workout-name, slice 4: the full name in Coach, and the rule on the app's two names](#2026-12-18--priority-one-workout-name-slice-4-the-full-name-in-coach-and-the-rule-on-the-apps-two-names)
 - [2026-12-18 — priority-one-workout-name, slice 3: the full name in the app's other texts](#2026-12-18--priority-one-workout-name-slice-3-the-full-name-in-the-apps-other-texts)
@@ -440,7 +441,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 423 entries -->
+<!-- index: 424 entries -->
+
+---
+
+## 2026-12-18 — workout-stored-day, slice 4: training-load rows are keyed by the workout's stored day
+WHY: slice 4 of 6 of the feature "workout-stored-day" (its decisions and slice 1 are the 2026-12-18 entry "A workout stands on its stored day, on every screen and in Coach", directly below; that entry is not changed — this log is append-only, so slice 4's choices are recorded here). The readiness card's training context and Coach's readiness tool now count a workout on the day the user did it, like the rest of the app, wherever the phone is now. Built in 42b3c66.
+DECISION (as built):
+- (1) Training-load rows take the workout's stored day (feature decision 10); the rolling window's `since` filter stays on the start moment (feature decision 5; the 2026-12-18 entry's DECISION (5), "the rolling windows stay on the moment"). WHY: the readiness card's training context and Coach's readiness tool count a workout on the day the user did it, like the rest of the app, wherever the phone is now.
+- (2) A row's day is the first moment of the stored day in the injected calendar, placed through a Gregorian calendar carrying the injected calendar's zone, since the stored day's numbers are Gregorian; a stored day that cannot be read falls back to `calendar.startOfDay(for: startedAt)` (the feature's DECISION (4)).
+- (3) Gate finding q1, accepted by Satish: the gate ran with review finding R4-1:R1 open. `docs/metrics.md` "Training load" lines 26 and 28 were not brought in line in this slice: the engine's lock check refused that edit, and the approved feature file has no section-4 block for those lines. The LOCKED sentence at line 23 ("Days are keyed by the session's start.") was not edited.
+BUILT — SLICE 4 (42b3c66): `WorkoutRepository.loadSetRows(since:calendar:)` keys each `LoadSetRow` by `WorkoutDay.startOfDay(of:in:)`, new in `Utilities/WorkoutDay.swift`: for a readable stored day (`dayKey`), 00:00 of that year, month and day in the injected calendar's zone; for an unreadable one, `calendar.startOfDay(for: session.startedAt)`. The fetch's `since` filter is unchanged, on `startedAt`. New unit test P11, `LoadSetRowsTests.testLoadSetRows_dayIsTheStoredDay_eastWestAndUnreadable` (a zone east and one west of UTC, an empty and an impossible stored day, and `since` on the moment). Nothing stored is written. No schema change, no picture, no new text.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f767)–(f769) in `docs/roadmap.md`; in short: (f767) after a flight west, a workout whose stored day is ahead of the phone's day of now is left out of training load until the phone's date catches up, so the training context understates the week; it follows the feature's DECISION (3); nothing is written or lost (score 4); (f768) at the 35-day edge the fetch's `since` (the moment) and the row's window (the stored day) can disagree, so after a zone change the chronic average can be one workout short (score 2); (f769) no test covers the non-Gregorian branch, since both test calendars are Gregorian (score 2).
+ALSO RECORDED:
+- (1) Slice 4 of 6 of the feature "workout-stored-day" is done; slices 5 and 6 follow.
+- (2) New roadmap follow-up (f766), from R4-1:R1 as accepted at q1: `docs/metrics.md` "Training load" lines 26 and 28, the `LoadSetRow.day` doc comment (`Utilities/TrainingLoad.swift`) and the `LoadSetRowsTests` class comment still say the row's day is the session start's day; to correct outside this run; unscored, for the operator.
+- (3) No phone check this slice; the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
