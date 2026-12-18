@@ -70,7 +70,7 @@ struct ActiveWorkoutView: View {
     @State private var inputRIR: Int? = nil           // edit-only; nil = "not recorded" (≠ 0)
     @State private var contextSets: [WorkoutSet] = []
     @State private var contextDate: Date? = nil       // date of the last-time session (variation recap)
-    @State private var contextStartedAt: Date? = nil  // its START — the "Last time" block's heading
+    @State private var contextDay: (dayKey: String, startedAt: Date)? = nil  // stored day + START — "Last time" heading
     @State private var contextNote: String? = nil     // its per-exercise text note, if any
     @State private var editingSet: WorkoutSet? = nil
 
@@ -451,7 +451,7 @@ struct ActiveWorkoutView: View {
     /// `previousWorkoutSets`), marked against today's working sets of it — live from the session's set query, so the
     /// highlight moves on every log, edit and delete. nil → this variation's first time.
     private var lastTimeRecap: LastTimeRecap.Recap? {
-        LastTimeRecap.recap(lastSets: contextSets, startedAt: contextStartedAt,
+        LastTimeRecap.recap(lastSets: contextSets, lastDay: contextDay,
                             done: workingSetsThisVariation.count,
                             displayUnit: displayUnit)
     }
@@ -1328,7 +1328,7 @@ struct ActiveWorkoutView: View {
     private func loadContextRecap() {
         guard let first = contextSets.first else {
             contextDate = nil
-            contextStartedAt = nil
+            contextDay = nil
             contextNote = nil
             return
         }
@@ -1338,7 +1338,7 @@ struct ActiveWorkoutView: View {
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == psid })
         ).first
         contextDate = session?.finishedAt ?? session?.startedAt
-        contextStartedAt = session?.startedAt
+        contextDay = session.map { ($0.dayKey, $0.startedAt) }
         let note = try? modelContext.fetch(
             FetchDescriptor<ExerciseNote>(predicate: #Predicate { $0.sessionID == psid && $0.exerciseID == eid })
         ).first

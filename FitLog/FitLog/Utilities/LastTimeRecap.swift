@@ -54,19 +54,25 @@ enum LastTimeRecap {
     }
 
     /// The block for last time's sets, or nil when there are none — the view then shows `firstTimeLine`. `lastSets`
-    /// are filtered to working sets and kept in logged order (`orderIndex`). `startedAt` is that session's START; nil
-    /// (its session couldn't be read) leaves the heading as "Last time".
-    static func recap(lastSets: [WorkoutSet], startedAt: Date?, done: Int, displayUnit: String,
-                      now: Date = Date(), calendar: Calendar = .autoupdatingCurrent,
+    /// are filtered to working sets and kept in logged order (`orderIndex`). `lastDay` is that session's STORED DAY
+    /// (`dayKey`) and its START, one for one; the heading's day is the workout's day (`WorkoutDay` — the stored day,
+    /// or for an unreadable one the start's day in the phone's zone, `calendar.timeZone`) read against the phone's day
+    /// of now. nil (its session couldn't be read) leaves the heading as "Last time".
+    static func recap(lastSets: [WorkoutSet], lastDay: (dayKey: String, startedAt: Date)?, done: Int,
+                      displayUnit: String, now: Date = Date(), calendar: Calendar = .autoupdatingCurrent,
                       locale: Locale = .autoupdatingCurrent) -> Recap? {
         let working = lastSets.filter { $0.setKind == "working" }.sorted { $0.orderIndex < $1.orderIndex }
         guard !working.isEmpty else { return nil }
         let marks = marks(count: working.count, done: done)
         let items = zip(working, marks).map { Item(text: SetFormatting.notation(for: $0, displayUnit: displayUnit), mark: $1) }
 
-        let heading = startedAt.map { "Last time · \(dayLabel($0, now: now, calendar: calendar, locale: locale))" }
-            ?? "Last time"
-        let spokenDay = startedAt.map { ", \(spokenDayLabel($0, now: now, calendar: calendar, locale: locale))" } ?? ""
+        let zone = calendar.timeZone
+        let day = lastDay.map { WorkoutDay(dayKey: $0.dayKey, startedAt: $0.startedAt, timeZone: zone) }
+        let today = WorkoutDay.today(now: now, timeZone: zone)
+        let heading = day.map {
+            "Last time · \(dayLabel($0, today: today, now: now, timeZone: zone, locale: locale))"
+        } ?? "Last time"
+        let spokenDay = day.map { ", \(spokenDayLabel($0, today: today, locale: locale))" } ?? ""
         let spokenSets = working.map { spoken($0, displayUnit: displayUnit) }.joined(separator: ", ")
         let count = "\(working.count) \(working.count == 1 ? "set" : "sets")"
         let next = done < working.count ? " Next: set \(done + 1)." : ""
@@ -74,24 +80,26 @@ enum LastTimeRecap {
                      accessibilityLabel: "Last time\(spokenDay). \(count): \(spokenSets).\(next)")
     }
 
-    /// "Today" for a session started on `now`'s day, else the app's date line — "Tue · Oct 28" (with the year outside
-    /// the current year, as every date line: `SessionFormatting.dateLabel`).
-    static func dayLabel(_ startedAt: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
-        if calendar.isDate(startedAt, inSameDayAs: now) { return "Today" }
-        return SessionFormatting.dateLabel(startedAt, timeZone: calendar.timeZone, locale: locale, now: now,
-                                           calendar: calendar)
+    /// "Today" when the workout's day `day` (its stored day) equals `today`, the phone's day of now; else the app's
+    /// date line of that day — "Tue · Oct 28", with the year only when the day's year is not the year of the phone's
+    /// day of now (`SessionFormatting.dateLabel(for:)`, from `now` in `timeZone`).
+    static func dayLabel(_ day: WorkoutDay, today: WorkoutDay, now: Date, timeZone: TimeZone,
+                         locale: Locale) -> String {
+        if day == today { return "Today" }
+        return SessionFormatting.dateLabel(for: day, now: now, timeZone: timeZone, locale: locale)
     }
 
-    /// The day in words for VoiceOver — "today", "Tuesday, October 28" (", 2025" outside the current year).
-    static func spokenDayLabel(_ startedAt: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
-        if calendar.isDate(startedAt, inSameDayAs: now) { return "today" }
+    /// The day in words for VoiceOver — "today" when the workout's day `day` equals `today`, the phone's day of now;
+    /// else "Tuesday, October 28", with ", 2025" only when the day's year is not today's year. Formatted from the
+    /// day's `fixedDate` in `WorkoutDay.fixedCalendar`, so no time zone moves it.
+    static func spokenDayLabel(_ day: WorkoutDay, today: WorkoutDay, locale: Locale) -> String {
+        if day == today { return "today" }
         let f = DateFormatter()
         f.locale = locale
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        let sameYear = calendar.component(.year, from: startedAt) == calendar.component(.year, from: now)
-        f.dateFormat = sameYear ? "EEEE, MMMM d" : "EEEE, MMMM d, y"
-        return f.string(from: startedAt)
+        f.calendar = WorkoutDay.fixedCalendar
+        f.timeZone = WorkoutDay.fixedCalendar.timeZone
+        f.dateFormat = day.year == today.year ? "EEEE, MMMM d" : "EEEE, MMMM d, y"
+        return f.string(from: day.fixedDate)
     }
 
     /// One set in words — "175 pounds for 7", "bodyweight plus 25 pounds for 6", "stack 7 for 10", "Green for 12".

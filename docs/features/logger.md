@@ -182,12 +182,16 @@ Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/L
 
 ### The "Last time" block
 In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock.arrow.circlepath`) and:
-- **With history** — a heading "Last time · <weekday> · <month day>" from the last finished session's START
-  (`SessionFormatting.dateLabel`, middle dots, the year only outside the current year — "Last time · Tue · Oct 28"),
-  or "Last time · Today" for an earlier session today; beneath it, every WORKING set of that session of this exact
-  `variationKey`, in logged order, each through `SetFormatting.notation` with bare numbers ("175 × 7", "+25 × 6",
-  "Stack 7 × 10", "Green × 12"), joined by " · ", with no set numbers. At most four to a line, wrapping earlier when
-  the items are wide or the text is large (`LastTimeWrapLayout`), never truncated — no line limit, no scaling.
+- **With history** — a heading "Last time · <weekday> · <month day>" from the last finished session's STORED DAY
+  (`dayKey`, through `WorkoutDay` and `SessionFormatting.dateLabel(for:)`; an unreadable stored day falls back to the
+  start's day in the phone's zone): middle dots, the year only when the day's year is not the year of the phone's day
+  of now — "Last time · Tue · Oct 28", "Last time · Fri · Oct 17, 2025" — or "Last time · Today" when that day equals
+  the phone's day of now. The start never decides the day, so after a flight the heading still names the day the
+  workout stands on. With the session unreadable, the heading is "Last time". Beneath it, every WORKING set of that
+  session of this exact `variationKey`, in logged order, each through `SetFormatting.notation` with bare numbers
+  ("175 × 7", "+25 × 6", "Stack 7 × 10", "Green × 12"), joined by " · ", with no set numbers. At most four to a line,
+  wrapping earlier when the items are wide or the text is large (`LastTimeWrapLayout`), never truncated — no line
+  limit, no scaling.
 - **The highlight** — N is today's WORKING sets of the current variation (`workingSetsThisVariation`, live from the
   session's set query). Last time's (N+1)th set is highlighted with a tinted capsule AND semibold; the sets before it
   are dimmed (`.secondary`); after it, normal. Warm-ups never count, so it stays on the next working set while Warmup
@@ -197,11 +201,14 @@ In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock
 - **First time** — with no earlier session of this variation, one line: "First time with this variation".
 - **VoiceOver** — the block is one element whose label is built from words: "Last time, Tuesday, October 28. 4 sets:
   175 pounds for 7, 175 pounds for 6, 155 pounds for 6, 155 pounds for 5. Next: set 2." — the unit as a word; with
-  none left, no "Next". The first-time line reads as written.
+  none left, no "Next". The first-time line reads as written. The spoken day is the heading's day: "today" when the
+  stored day equals the phone's day of now, otherwise the stored day in words, with ", 2025" only when its year is not
+  the year of the phone's day of now (formatted in `WorkoutDay.fixedCalendar`, never from the start).
 
-The content comes from `contextSets` / `contextStartedAt` (loaded with the variation sheet's recap in
-`refreshDefaults` → `loadContextRecap`); the pure part is `LastTimeRecap` (the marks, the heading, the label, the line
-breaks). The variation sheet's own "LAST TIME · …" recap stays, its header joining the variation's parts with " · ".
+The content comes from `contextSets` / `contextDay` (the session's stored day and start, one for one; loaded with the
+variation sheet's recap in `refreshDefaults` → `loadContextRecap`); the pure part is `LastTimeRecap` (the marks, the
+heading, the label, the line breaks). The variation sheet's own "LAST TIME · …" recap stays, its header joining the
+variation's parts with " · ".
 Files: `Views/ActiveWorkoutView.swift` (`lastTimeBlock`, `lastTimeItem`), `Utilities/LastTimeRecap.swift`,
 `Repository/WorkoutRepository.swift` (`previousWorkoutSets`, `isOlderSession`).
 
@@ -299,10 +306,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   being edited, and of a set with no edit open → NO GUARD (the same `deleteSet` path as the edit card's Delete).
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
-  the heading's middle dots and "Today" in an injected calendar and locale, the VoiceOver label and the line breaks →
-  `LastTimeRecapTests`; the block on screen (the day, the sets, the next set, after a log, a wrap and a stack
-  exercise) → UI `LoggerScreenshotTests/testLastTimeBlock`. That the view feeds the block from
-  `previousWorkoutSets` and the live set query → NO UNIT GUARD (the view is not unit-testable; the UI test covers it).
+  the heading's middle dots in an injected calendar, clock and locale, the VoiceOver label and the line breaks →
+  `LastTimeRecapTests`; the heading's and the label's day and "Today" are the stored day against the phone's day of
+  now — flown east, flown west, today, another year and an unreadable stored day →
+  `LastTimeRecapTests.testHeading_dotsNeverAComma_andToday`, `testAccessibilityLabel_inWords`; the block on screen
+  (the day, the sets, the next set, after a log, a wrap and a stack exercise) → UI
+  `LoggerScreenshotTests/testLastTimeBlock`. That the view feeds the block from `previousWorkoutSets` and the live set
+  query → NO UNIT GUARD (the view is not unit-testable; the UI test covers it).
 - **"Last time" is the later of two same-day sessions** (the recap and the smart default) →
   `LastTimeRecapTests.testSameDay_laterSessionWins`, `testIsOlderSession_dayThenStart`;
   `InputSeedSetTests.testSameDay_laterSessionWins` for the seed.

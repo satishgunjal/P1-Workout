@@ -43,9 +43,26 @@ final class LastTimeRecapTests: XCTestCase {
         }
     }
 
-    private func recap(_ lastSets: [WorkoutSet], done: Int, startedAt: Date? = nil) -> LastTimeRecap.Recap? {
-        LastTimeRecap.recap(lastSets: lastSets, startedAt: startedAt ?? date(2026, 10, 27), done: done,
-                            displayUnit: "lbs", now: now, calendar: utc, locale: enUS)
+    /// An exact UTC instant, to the minute: `instant(2026, 7, 17, 3, 50)` is 2026-07-17T03:50:00Z.
+    private func instant(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+        utc.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    /// The phone's calendar in the named zone (Gregorian).
+    private func zoned(_ identifier: String) -> Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: identifier)!
+        return c
+    }
+
+    /// The last-time session's stored day and start default to Tue Oct 27 stored, Mon Oct 26 20:00 UTC as the
+    /// moment — so the default stored day differs from the moment's day, and a day read from the moment shows.
+    private func recap(_ lastSets: [WorkoutSet], done: Int, lastDay: (dayKey: String, startedAt: Date)? = nil,
+                       now: Date? = nil, calendar: Calendar? = nil) -> LastTimeRecap.Recap? {
+        LastTimeRecap.recap(lastSets: lastSets,
+                            lastDay: lastDay ?? (dayKey: "2026-10-27", startedAt: date(2026, 10, 26, 20)),
+                            done: done, displayUnit: "lbs", now: now ?? self.now, calendar: calendar ?? utc,
+                            locale: enUS)
     }
 
     // MARK: - The highlight
@@ -128,30 +145,75 @@ final class LastTimeRecapTests: XCTestCase {
             .map { SetFormatting.notation(for: $0, displayUnit: "lbs") })
     }
 
-    /// The heading: "Last time · <weekday> · <month day>", joined by middle dots — never a comma — from the session's
-    /// START, in the injected calendar and locale; "Last time · Today" for an earlier session today; the year only
-    /// outside the current year, as every date line.
+    /// The heading: "Last time · <weekday> · <month day>", joined by middle dots — never a comma — from the last-time
+    /// session's STORED DAY read against the phone's day of now (injected calendar, clock and locale), never from its
+    /// start; "Last time · Today" when the stored day is the phone's day of now; the year only when the day's year is
+    /// not the year of the phone's day of now. Every case's stored day differs from the day of its moment.
     func testHeading_dotsNeverAComma_andToday() throws {
-        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0)).heading, "Last time · Tue · Oct 27")
-        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0, startedAt: date(2026, 11, 4, 6))).heading,
-                       "Last time · Today")
-        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0, startedAt: date(2025, 10, 17))).heading,
-                       "Last time · Fri · Oct 17, 2025")
+        // Stored Tue Oct 27, the moment Mon Oct 26 20:00 UTC.
         let heading = try XCTUnwrap(recap(lastBench, done: 0)).heading
+        XCTAssertEqual(heading, "Last time · Tue · Oct 27")
         XCTAssertFalse(heading.contains(","), "dots, never a comma, inside the current year")
-        // The day is decided in the injected calendar: 23:30 UTC on Nov 3 is still "Tue · Nov 3" in UTC.
-        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0, startedAt: date(2026, 11, 3, 23))).heading,
-                       "Last time · Tue · Nov 3")
+        // Flew east: stored Jul 16; the moment is 09:20 on Jul 17 in Kolkata, and so is now — the moment says "Today".
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2026-07-16", instant(2026, 7, 17, 3, 50)),
+                                           now: instant(2026, 7, 17, 6, 30),
+                                           calendar: zoned("Asia/Kolkata"))).heading,
+                       "Last time · Thu · Jul 16")
+        // Flew west: stored Jul 17; the moment is 5:30 PM on Jul 16 in Los Angeles, now 8 PM — the moment says "Today".
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2026-07-17", instant(2026, 7, 17, 0, 30)),
+                                           now: instant(2026, 7, 17, 3, 0),
+                                           calendar: zoned("America/Los_Angeles"))).heading,
+                       "Last time · Fri · Jul 17")
+        // Today: stored Nov 4, the phone's day of now; the moment is the day before.
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2026-11-04", date(2026, 11, 3, 9)))).heading,
+                       "Last time · Today")
+        // Another year: stored Oct 17, 2025; the moment in 2026, the clock in 2026.
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2025-10-17", date(2026, 1, 2)))).heading,
+                       "Last time · Fri · Oct 17, 2025")
+        // An unreadable stored day falls back to the moment's day in the phone's zone: Jul 17 in Kolkata, today.
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("", instant(2026, 7, 17, 3, 50)),
+                                           now: instant(2026, 7, 17, 6, 30),
+                                           calendar: zoned("Asia/Kolkata"))).heading,
+                       "Last time · Today")
+        // No session read: the heading names no day.
+        let noDay = try XCTUnwrap(LastTimeRecap.recap(lastSets: lastBench, lastDay: nil, done: 0, displayUnit: "lbs",
+                                                      now: now, calendar: utc, locale: enUS))
+        XCTAssertEqual(noDay.heading, "Last time")
     }
 
-    /// VoiceOver reads one label, in words: the day, the count, each set with its unit as a word, and the next set.
+    /// VoiceOver reads one label, in words: the day — the stored day against the phone's day of now, never the
+    /// start's — the count, each set with its unit as a word, and the next set.
     func testAccessibilityLabel_inWords() throws {
         XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 1)).accessibilityLabel,
                        "Last time, Tuesday, October 27. 4 sets: 175 pounds for 7, 175 pounds for 6, 155 pounds for 6, "
                        + "155 pounds for 5. Next: set 2.")
-        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0, startedAt: date(2026, 11, 4, 6))).accessibilityLabel,
+        // Flew east: stored Jul 16, the moment and now both Jul 17 in Kolkata.
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2026-07-16", instant(2026, 7, 17, 3, 50)),
+                                           now: instant(2026, 7, 17, 6, 30),
+                                           calendar: zoned("Asia/Kolkata"))).accessibilityLabel,
+                       "Last time, Thursday, July 16. 4 sets: 175 pounds for 7, 175 pounds for 6, 155 pounds for 6, "
+                       + "155 pounds for 5. Next: set 1.")
+        // Flew west: stored Jul 17, the moment and now both Jul 16 in Los Angeles.
+        let west = try XCTUnwrap(recap(lastBench, done: 0,
+                                       lastDay: ("2026-07-17", instant(2026, 7, 17, 0, 30)),
+                                       now: instant(2026, 7, 17, 3, 0),
+                                       calendar: zoned("America/Los_Angeles"))).accessibilityLabel
+        XCTAssertTrue(west.hasPrefix("Last time, Friday, July 17."), "got '\(west)'")
+        // Today: stored Nov 4, the phone's day of now; the moment is the day before.
+        XCTAssertEqual(try XCTUnwrap(recap(lastBench, done: 0,
+                                           lastDay: ("2026-11-04", date(2026, 11, 3, 9)))).accessibilityLabel,
                        "Last time, today. 4 sets: 175 pounds for 7, 175 pounds for 6, 155 pounds for 6, "
                        + "155 pounds for 5. Next: set 1.")
+        // Another year: stored Oct 17, 2025, the moment and the clock in 2026.
+        let year = try XCTUnwrap(recap(lastBench, done: 0,
+                                       lastDay: ("2025-10-17", date(2026, 1, 2)))).accessibilityLabel
+        XCTAssertTrue(year.hasPrefix("Last time, Friday, October 17, 2025."), "got '\(year)'")
         let modes = [set(pullUp, "pull_up", kg: 0, reps: 10, order: 1, mode: .bodyweight),
                      set(pullUp, "pull_up", kg: lb(25), reps: 6, order: 2, mode: .added),
                      set(pullUp, "pull_up", kg: lb(-20), reps: 8, order: 3, mode: .assisted),
@@ -161,8 +223,8 @@ final class LastTimeRecapTests: XCTestCase {
                        "Last time, Tuesday, October 27. 5 sets: bodyweight for 10, bodyweight plus 25 pounds for 6, "
                        + "bodyweight minus 20 pounds for 8, stack 7 for 10, Green for 12.")
         let kg = try XCTUnwrap(LastTimeRecap.recap(lastSets: [set(bench, kg: 80, reps: 5, order: 1, mode: .external)],
-                                                   startedAt: date(2026, 10, 27), done: 0, displayUnit: "kg",
-                                                   now: now, calendar: utc, locale: enUS))
+                                                   lastDay: ("2026-10-27", date(2026, 10, 26, 20)), done: 0,
+                                                   displayUnit: "kg", now: now, calendar: utc, locale: enUS))
         XCTAssertEqual(kg.accessibilityLabel, "Last time, Tuesday, October 27. 1 set: 80 kilograms for 5. Next: set 1.")
     }
 
