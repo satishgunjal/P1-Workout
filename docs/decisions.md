@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — Two backup guards after workout-stored-day: the stored day across time zones, and no doubled workout or set](#2026-12-18--two-backup-guards-after-workout-stored-day-the-stored-day-across-time-zones-and-no-doubled-workout-or-set)
 - [2026-12-18 — workout-stored-day, slice 4: training-load rows are keyed by the workout's stored day](#2026-12-18--workout-stored-day-slice-4-training-load-rows-are-keyed-by-the-workouts-stored-day)
 - [2026-12-18 — A workout stands on its stored day, on every screen and in Coach](#2026-12-18--a-workout-stands-on-its-stored-day-on-every-screen-and-in-coach)
 - [2026-12-18 — priority-one-workout-name, slice 4: the full name in Coach, and the rule on the app's two names](#2026-12-18--priority-one-workout-name-slice-4-the-full-name-in-coach-and-the-rule-on-the-apps-two-names)
@@ -441,7 +442,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 424 entries -->
+<!-- index: 425 entries -->
+
+---
+
+## 2026-12-18 — Two backup guards after workout-stored-day: the stored day across time zones, and no doubled workout or set
+WHAT: commit 502fefb, tests and one doc bullet; no app code, and `Repository/BackupService.swift` unchanged. New `BackupStoredDayTimeZoneTests` (`testRestoreInAnotherTimeZone_keepsEachStoredDayAndMoment_eastAndWest`): a backup exported with the process in one time zone and brought in with it in another, through `importContainer` and through `restoreReplace`, keeps each workout's `dayKey` text, `startedAt` and `finishedAt` — New York to Kolkata, with a workout started at 11:50 PM and finished after midnight, stored on its start day; Kolkata to Los Angeles; the test first asserts that the import zone's day of each start differs from the stored day, so it cannot pass for nothing, and it puts the process's time zone back in a teardown block registered before the change. `BackupFormatTests.testSkipExisting_newModels_noDuplicates` now also asserts exactly 1 workout and 1 set after a second import; its three earlier assertions are unchanged. `docs/features/settings-export.md`, "Rules for changing it": one new invariant line naming the new test. With them, in the same commit, the two comments of roadmap (f766): the `LoadSetRow.day` doc comment (`Utilities/TrainingLoad.swift`) and the `LoadSetRowsTests` class comment now say the row is keyed by the workout's stored day, the start's day only for an unreadable one.
+WHY: found in the operator's phone test of 2026-12-18: no backup test used another time zone or a workout near midnight, and the skip-existing test counted no workouts and no sets. They were slice 7 of the feature "workout-stored-day" and were taken out before its approval (operator, 2026-12-18): their plants are in the protected `BackupService.swift`, which the automatic builder's plant check refuses. Built by the manual loop. The two guards and the two comments went in ONE commit, not two: the guard's rule (c) blocks a commit once HEAD is not the gate's `headSha`, so one gate clears one commit (roadmap (f775)).
+REVIEW: the Reader's /code-review before the gate — nothing of 8 or more, nothing that can lose data; its three gaps are roadmap (f774).
+PROOF: /gate PASS (full), 2,130 unit tests and 193 UI tests, the tested tree 6cff6a588f8b; /plant — P17 RED (`insertPayload` working the stored day out again from the start: "the stored day's text is kept" failed 8 times), P18a RED (the workouts' skip-existing filter dropped: "workout not duplicated", 2 is not 1), P18b RED (the sets' skip-existing filter dropped: "set not duplicated", 2 is not 1), each restored byte-identical.
 
 ---
 
