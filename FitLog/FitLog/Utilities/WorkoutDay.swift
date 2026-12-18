@@ -10,7 +10,8 @@ import Foundation
 ///
 /// Day arithmetic never passes through a time zone: a day is placed in `fixedCalendar`, a Gregorian calendar fixed to
 /// UTC, so 2026-11-27 is a Friday whatever zone the phone is in. The phone's zone is used only by `today` and the
-/// fallback. Reads nothing from the store beyond a session's `dayKey` and `startedAt`; writes nothing.
+/// fallback; `startOfDay(of:in:)` uses the zone of the calendar it is given. Reads nothing from the store beyond a
+/// session's `dayKey` and `startedAt`; writes nothing.
 struct WorkoutDay: Equatable, Hashable {
     let year: Int
     let month: Int
@@ -62,6 +63,22 @@ extension WorkoutDay {
     /// The workout's day of `session`, from its `dayKey` and `startedAt` — as `init(dayKey:startedAt:timeZone:)`.
     init(_ session: WorkoutSession, timeZone: TimeZone = .autoupdatingCurrent) {
         self.init(dayKey: session.dayKey, startedAt: session.startedAt, timeZone: timeZone)
+    }
+
+    /// The first moment of `session`'s workout day in `calendar` — the day a training-load row is keyed by
+    /// (docs/metrics.md "Training load"). For a READABLE stored day (`stored(session.dayKey)`) it is 00:00 of that
+    /// year, month and day in `calendar`'s zone, never the phone's. The stored day's numbers are Gregorian, so they are
+    /// placed in a Gregorian calendar carrying `calendar.timeZone` — the same instant `calendar` itself gives when it
+    /// is Gregorian, and the right one when the phone's calendar is another (a Buddhist year 2026 is not 2026 CE).
+    /// Should that calendar fail to place it, `calendar.startOfDay(for: session.startedAt)` stands in. For an
+    /// UNREADABLE stored day it is `calendar.startOfDay(for: session.startedAt)` — the moment's day, what the app keyed
+    /// by before.
+    static func startOfDay(of session: WorkoutSession, in calendar: Calendar) -> Date {
+        let fallback = calendar.startOfDay(for: session.startedAt)
+        guard let day = stored(session.dayKey) else { return fallback }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) ?? fallback
     }
 
     /// The phone's day of now: the Gregorian day of `now` in `timeZone`. Both default to the device's; only a test

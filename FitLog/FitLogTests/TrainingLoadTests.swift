@@ -253,4 +253,79 @@ final class LoadSetRowsTests: XCTestCase {
         XCTAssertEqual(s.effort.nearFailureSets, 2)
         XCTAssertEqual(s.daysSinceLastSession, 2)
     }
+
+    /// P11: a row's day is the first moment of the workout's STORED day in the injected calendar — east of UTC and
+    /// west of it — and the moment's day in that calendar only when the stored day is unreadable; `since` stays on
+    /// the start moment.
+    func testLoadSetRows_dayIsTheStoredDay_eastWestAndUnreadable() throws {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+        let repo = WorkoutRepository(context: ctx)
+
+        let iso = ISO8601DateFormatter()
+        func instant(_ text: String) throws -> Date { try XCTUnwrap(iso.date(from: text), text) }
+        func insertFinished(dayKey: String, startedAt: Date) -> UUID {
+            let id = UUID()
+            ctx.insert(WorkoutSession(id: id, startedAt: startedAt, finishedAt: startedAt.addingTimeInterval(3600),
+                                      dayKey: dayKey, status: "finished", bodyweightKg: 80))
+            ctx.insert(WorkoutSet(sessionID: id, exerciseID: "bench_press",
+                                  variationKey: "bench_press|angle=flat|equipment=barbell",
+                                  attributes: ["angle": "Flat", "equipment": "Barbell"], externalLoadKg: 60,
+                                  reps: 8, rir: 2, orderIndex: 0, setKind: "working", loggedAt: startedAt))
+            return id
+        }
+
+        let startA = try instant("2026-11-28T00:00:00Z")
+        let startB = try instant("2026-07-17T00:30:00Z")
+        let startC = try instant("2026-08-10T20:00:00Z")
+        let startE = try instant("2026-09-01T20:00:00Z")
+        let startD = try instant("2026-06-30T23:00:00Z")
+        let a = insertFinished(dayKey: "2026-11-27", startedAt: startA)
+        let b = insertFinished(dayKey: "2026-07-17", startedAt: startB)
+        let c = insertFinished(dayKey: "", startedAt: startC)
+        let e = insertFinished(dayKey: "2026-02-30", startedAt: startE)
+        let d = insertFinished(dayKey: "2026-07-01", startedAt: startD)
+        try ctx.save()
+        let since = try instant("2026-07-01T00:00:00Z")
+
+        func calendar(_ zone: String) throws -> Calendar {
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = try XCTUnwrap(TimeZone(identifier: zone), zone)
+            return cal
+        }
+        let kolkata = try calendar("Asia/Kolkata")
+        let losAngeles = try calendar("America/Los_Angeles")
+
+        var dayOf: [String: [UUID: Date]] = [:]
+        for cal in [kolkata, losAngeles] {
+            let zone = cal.timeZone.identifier
+            let rows = try repo.loadSetRows(since: since, calendar: cal)
+            XCTAssertFalse(rows.contains { $0.sessionID == d },
+                           "since stays on the moment: D started before since, so no row (\(zone))")
+            for (id, name) in [(a, "A"), (b, "B"), (c, "C"), (e, "E")] {
+                XCTAssertEqual(rows.filter { $0.sessionID == id }.count, 1, "\(name) gives exactly one row (\(zone))")
+            }
+            dayOf[zone] = Dictionary(rows.map { ($0.sessionID, $0.day) }, uniquingKeysWith: { first, _ in first })
+
+            let rowC = try XCTUnwrap(dayOf[zone]?[c], "C's row (\(zone))")
+            XCTAssertEqual(rowC, cal.startOfDay(for: startC),
+                           "unreadable: an empty stored day keys the row by the start's day in the calendar (\(zone))")
+            let rowE = try XCTUnwrap(dayOf[zone]?[e], "E's row (\(zone))")
+            XCTAssertEqual(rowE, cal.startOfDay(for: startE),
+                           "unreadable: 2026-02-30 keys the row by the start's day in the calendar (\(zone))")
+            let secondMarch = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 2)))
+            XCTAssertNotEqual(rowE, secondMarch, "unreadable: 2026-02-30 is never read as a day in March (\(zone))")
+        }
+
+        let rowA = try XCTUnwrap(dayOf[kolkata.timeZone.identifier]?[a], "A's row in Kolkata")
+        let novemberTwentySeventh = try XCTUnwrap(kolkata.date(from: DateComponents(year: 2026, month: 11, day: 27)))
+        XCTAssertEqual(rowA, novemberTwentySeventh, "east: the row is keyed by the stored 27 November in Kolkata")
+        XCTAssertNotEqual(rowA, kolkata.startOfDay(for: startA), "east: not the start's day there, the 28th")
+
+        let rowB = try XCTUnwrap(dayOf[losAngeles.timeZone.identifier]?[b], "B's row in Los Angeles")
+        let julySeventeenth = try XCTUnwrap(losAngeles.date(from: DateComponents(year: 2026, month: 7, day: 17)))
+        XCTAssertEqual(rowB, julySeventeenth, "west: the row is keyed by the stored 17 July in Los Angeles")
+        XCTAssertNotEqual(rowB, losAngeles.startOfDay(for: startB), "west: not the start's day there, the 16th")
+    }
 }

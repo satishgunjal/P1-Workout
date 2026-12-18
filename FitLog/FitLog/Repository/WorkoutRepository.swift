@@ -523,10 +523,10 @@ struct WorkoutRepository {
     // MARK: - Training load rows (docs/metrics.md "Training load", LOCKED 2026-10-25)
 
     /// Every set — warm-ups included, flagged — of every FINISHED session that started at or after `since`, as
-    /// `LoadSetRow`s for `TrainingLoadLogic`. Each row is keyed by the SESSION's start day in `calendar`, never the
-    /// set's own time; its kg is `movedLoadKg` (the locked volume rules: the dumbbell ×2, bodyweight + added, nil for
-    /// stack/band and for an unweightable set) and its kg-bearing flag is `resolvedLoadMode.isKgBearing`. A missing
-    /// RIR stays nil. No e1RM.
+    /// `LoadSetRow`s for `TrainingLoadLogic`, keyed by the workout's day: its stored day, as the first moment of that
+    /// day in `calendar`, or for an unreadable one `calendar.startOfDay` of the start — never the set's own time.
+    /// Its kg is `movedLoadKg` (the locked volume rules: the dumbbell ×2, bodyweight + added, nil for stack/band and
+    /// an unweightable set), its kg-bearing flag `resolvedLoadMode.isKgBearing`. A missing RIR stays nil. No e1RM.
     func loadSetRows(since: Date, calendar: Calendar) throws -> [LoadSetRow] {
         let sessions = try context.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
@@ -537,7 +537,7 @@ struct WorkoutRepository {
             guard let session = byID[set.sessionID] else { return nil }
             return LoadSetRow(
                 sessionID: session.id,
-                day: calendar.startOfDay(for: session.startedAt),
+                day: WorkoutDay.startOfDay(of: session, in: calendar),
                 isWorking: set.setKind == "working",
                 movedKg: movedLoadKg(for: set, bodyweightKg: session.bodyweightKg),
                 reps: set.reps,
