@@ -154,8 +154,8 @@ final class AgentFinishSessionTests: XCTestCase {
 
     func testFinishSummary_showsFormattedDateAndSetCount() throws {
         let ctx = try freshStore()
-        // Explicit startedAt so the expected weekday-prefixed label is deterministic (the card renders the
-        // session DATE via SessionFormatting.dateLabel(startedAt), exactly like the Today/History cards).
+        // The stored day ("2026-09-04") differs from the day of startedAt (September 2025): the card names the
+        // workout's STORED DAY via SessionFormatting.dateLabel(for: WorkoutDay), exactly like the Today/History cards.
         let started = Date(timeIntervalSince1970: 1_757_600_000)
         let session = WorkoutSession(startedAt: started, dayKey: "2026-09-04")
         ctx.insert(session)
@@ -166,8 +166,11 @@ final class AgentFinishSessionTests: XCTestCase {
         try ctx.save()
 
         let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: ctx)
-        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(started)),
-                      "shows the app-formatted date (e.g. Mon · Sep 14): \(summary)")
+        let line = SessionFormatting.dateLabel(for: WorkoutDay(session))
+        XCTAssertEqual(summary, "Finish workout for " + line + " · 2 sets logged",
+                       "names the workout's stored-day line: \(summary)")
+        XCTAssertFalse(summary.contains(SessionFormatting.dateLabel(started)),
+                       "does NOT name the day of startedAt: \(summary)")
         XCTAssertFalse(summary.contains("2026-09-04"), "does NOT show the raw ISO dayKey: \(summary)")
         XCTAssertTrue(summary.contains("2 sets"), "counts ALL sets (working + warmup): \(summary)")
 

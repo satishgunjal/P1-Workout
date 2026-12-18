@@ -475,12 +475,12 @@ struct ConfirmedAgentWrite {
     /// No-write card text: the target session is not active (already finished).
     static let alreadyFinishedMessage = "That workout is already finished."
 
-    /// The finish confirm-card summary — names the target: the session date (the app's weekday-prefixed label,
-    /// byte-identical to the Today/History session cards — NOT the raw ISO dayKey) + the ALL-sets count (matching
-    /// `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
+    /// The finish confirm-card summary — names the target: the workout's stored-day line (`SessionFormatting.dateLabel(for:)`
+    /// of `WorkoutDay`, byte-identical to the Today/History session cards — NOT the raw ISO dayKey) + the ALL-sets count
+    /// (matching `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
     static func summaryForFinish(session: WorkoutSession, in context: ModelContext, note: String? = nil) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
-        let base = "Finish workout for \(SessionFormatting.dateLabel(session.startedAt)) · \(count) set\(count == 1 ? "" : "s") logged"
+        let base = "Finish workout for \(SessionFormatting.dateLabel(for: WorkoutDay(session))) · \(count) set\(count == 1 ? "" : "s") logged"
         // When a session note is supplied, the card shows it VERBATIM (LOCKED "agent RESULT strings are displayed
         // copy" + the write_exercise_note verbatim-text rule), so the user reads exactly what will be saved.
         let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -525,18 +525,18 @@ struct ConfirmedAgentWrite {
 
     // MARK: - Session lifecycle: discard (Family 2 — hard delete of the ACTIVE session)
 
-    /// The DESTRUCTIVE discard confirm-card summary — names the target (the app's weekday-prefixed session date,
+    /// The DESTRUCTIVE discard confirm-card summary — names the target (the workout's stored-day line, `WorkoutDay`,
     /// NOT the raw ISO dayKey) + the ALL-sets count that will be permanently deleted, and states the
     /// irreversibility (matching the UI discard's gravity). The count is computed exactly as `summaryForFinish`
     /// does. The card TITLE ("Discard this workout?") is added by the view.
     static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
-        return "\(SessionFormatting.dateLabel(session.startedAt)) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
+        return "\(SessionFormatting.dateLabel(for: WorkoutDay(session))) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
     }
 
     /// The COPY start-card summary (follow-up d): states this is a copy of the SOURCE session and what it
     /// contains — the source's own sets grouped by (variation, set-type) with counts, in first-appearance
-    /// order — plus the source's date and text note. Read from the store at PROPOSE time via the SAME
+    /// order — plus the source's stored-day line and text note. Read from the store at PROPOSE time via the SAME
     /// `orderedSets(forSessionID:)` fetch `CoachModel.buildCopyLedger` uses on confirm; because a finished
     /// session is immutable, the two reads agree by construction, so the card and the ledger cannot diverge
     /// and there is NO regeneration on confirm. A missing source or a source with no sets still identifies
@@ -547,7 +547,7 @@ struct ConfirmedAgentWrite {
                   predicate: #Predicate { $0.id == uuid })))?.first else {
             return "Copy of an earlier workout"
         }
-        let dateLabel = SessionFormatting.dateLabel(session.startedAt)
+        let dateLabel = SessionFormatting.dateLabel(for: WorkoutDay(session))
         let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: uuid)) ?? []
         guard !sets.isEmpty else {
             return appendCopyNote("Copy of \(dateLabel) — no sets to copy", session.note)

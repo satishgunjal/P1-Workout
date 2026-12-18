@@ -13,10 +13,10 @@ import Foundation
 /// See docs/features/coach.md "Confirmation cards".
 enum AgentPastWorkoutWords {
 
-    /// The workout's date label, e.g. "Mon · Nov 23" — `SessionFormatting.dateLabel` of its `startedAt`, so
-    /// every caller uses the same label History shows.
-    static func dateLabel(for startedAt: Date) -> String {
-        SessionFormatting.dateLabel(startedAt)
+    /// The workout's date label, e.g. "Mon · Nov 23" — its stored-day line, `SessionFormatting.dateLabel(for:)` of
+    /// `WorkoutDay(session)`, so every caller uses the same label History shows.
+    static func dateLabel(for session: WorkoutSession) -> String {
+        SessionFormatting.dateLabel(for: WorkoutDay(session))
     }
 
     /// The card's summary for a finished workout: "{date} — {summary}", e.g.

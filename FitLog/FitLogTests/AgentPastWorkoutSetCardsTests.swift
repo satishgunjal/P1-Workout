@@ -7,7 +7,7 @@ import SwiftData
 /// (`WriteProposal.finishedWorkoutDate`), and its Confirm writes through the same executor methods as today, so the
 /// workout never moves in time (docs/features/history.md HI9). The only set of a variation is never deleted through
 /// Coach: no card at propose, and a rejected card at Confirm when the other set went meanwhile. The date label is
-/// always the app's own (`SessionFormatting.dateLabel`) of the fixture's fixed `startedAt` — never a literal.
+/// always the app's own stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`) — never a literal.
 @MainActor
 final class AgentPastWorkoutSetCardsTests: XCTestCase {
 
@@ -155,7 +155,7 @@ final class AgentPastWorkoutSetCardsTests: XCTestCase {
         let ctx = try makeContext()
         let f = try fixture(ctx)
         let times = Times(f.session)
-        let date = SessionFormatting.dateLabel(f.session.startedAt)
+        let date = SessionFormatting.dateLabel(for: WorkoutDay(f.session))
 
         for call in calls(f.b) {
             let out = try await propose(ctx, call.name, call.json)

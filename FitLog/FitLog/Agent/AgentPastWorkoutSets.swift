@@ -24,13 +24,13 @@ enum AgentPastWorkoutSets {
     }
 
     /// The set tools' PROPOSE-time target: the set and, when its workout is not active (it has finished), that
-    /// workout's date label (`AgentPastWorkoutWords.dateLabel(for:)` of its `startedAt`); nil for the active workout.
+    /// workout's date label (`AgentPastWorkoutWords.dateLabel(for:)` — its stored-day line); nil for the active workout.
     /// nil when the set or its workout no longer exists.
     static func proposeTarget(_ target: SetTargetArgs,
                               in context: ModelContext) -> (set: WorkoutSet, finishedDate: String?)? {
         guard let found = setAndWorkout(target, in: context) else { return nil }
         guard found.session.status != "active" else { return (found.set, nil) }
-        return (found.set, AgentPastWorkoutWords.dateLabel(for: found.session.startedAt))
+        return (found.set, AgentPastWorkoutWords.dateLabel(for: found.session))
     }
 
     /// The card's summary: the tool's own summary, with "{date} — " before it for a finished workout's card.

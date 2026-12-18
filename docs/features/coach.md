@@ -383,8 +383,10 @@ line below is displayed copy, owned here; the summaries and refusal lines are bu
 `WriteToolExecutor` for a fresh start), the name-rule lines in `RoutineNameRule` / `CustomExerciseNameRule`, the
 variation lines in `VariationKeyValidator`, and the custom-exercise checks in `CustomExerciseCreateValidator`.
 `<label>` is the exercise and its variation (`VariationFormatting.entryLabel`, e.g. "Pull-up · Wide · Overhand");
-`<date>` is the app's date label (`SessionFormatting.dateLabel`, e.g. "Mon · Sep 14"); `<set>` is the app's set
-notation with its unit token.
+`<date>` of a workout's card (copy-start, finish, discard, a finished workout's card) is the app's date line of the
+workout's STORED DAY (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. "Mon · Sep 14" — the stored
+`dayKey`, never the day of `startedAt`); in "Start workout for today (<date>)" it is the phone's day of now; `<set>`
+is the app's set notation with its unit token.
 
 **Titles** (`confirmTitle`): "Log this set?" · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
 "Start a workout?" · "Finish this workout?" · "Discard this workout?" · "Save this note?" · "Clear this note?" ·
@@ -708,6 +710,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   whose workout was deleted, gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
 - **A finished workout's set card names its date, before and after the tap; the only set of a variation is never
   deleted through Coach.** → `AgentPastWorkoutSetCardsTests`; `AgentPastWorkoutWordsTests` (the words).
+- **The finish, discard and copy cards, a finished workout's card and the copy status note name the workout's stored
+  day, never the day of its `startedAt`.** → `AgentFinishSessionTests.testFinishSummary_showsFormattedDateAndSetCount`,
+  `AgentDiscardSessionTests.testDiscard_summary_namesCountAndIrreversibility`,
+  `AgentConfirmCardDetailTests.testCopyStart_namesDateGroupsWarmupWorkingAndNote`;
+  `AgentFinishedWorkoutGuardTests.testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted`,
+  `testLogSet_propose_finishedWorkout_variationInWorkout_datedCard`;
+  `AgentCardStoredDayTests.testCopyStatusNote_namesTheSourcesStoredDay`.
 - **A set is added to a finished workout only for a variation already in it, with a dated card; a refused add and a
   waiting add whose variation lost every set give the add line; a dated card is never a copy card, and none is
   offered on a copy continuation turn.** → `AgentPastWorkoutAddSetTests`; `AgentPastWorkoutAddDuringCopyTests`;

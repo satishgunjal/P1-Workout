@@ -13,14 +13,14 @@ import SwiftData
 enum AgentPastWorkoutAdds {
 
     /// The date label of the workout `sessionID` names when it exists and has FINISHED
-    /// (`AgentPastWorkoutWords.dateLabel(for:)` of its `startedAt`); nil when it does not exist or is active.
+    /// (`AgentPastWorkoutWords.dateLabel(for:)` — its stored-day line); nil when it does not exist or is active.
     static func finishedDate(sessionID: String, in context: ModelContext) -> String? {
         guard let uuid = UUID(uuidString: sessionID),
               let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
                 predicate: #Predicate { $0.id == uuid })))?.first,
               session.status != "active"
         else { return nil }
-        return AgentPastWorkoutWords.dateLabel(for: session.startedAt)
+        return AgentPastWorkoutWords.dateLabel(for: session)
     }
 
     /// The add refusal for `variationKey` (canonical) among a workout's sets `sessionSets` (any order): the line naming

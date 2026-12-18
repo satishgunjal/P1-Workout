@@ -7,7 +7,7 @@ import SwiftData
 /// already in that workout, matched by `variationKey` — and its Confirm stores the set History's Add Set would build
 /// (`FinishedWorkoutEdit.addedSet`): its variation's identity, attributes and `loggedAt`, numbered after the workout's
 /// highest set, so the workout never moves in time (docs/features/history.md HI9). The date label is always the app's
-/// own (`SessionFormatting.dateLabel`) of the fixture's fixed `startedAt` — never a literal.
+/// own stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`) — never a literal.
 @MainActor
 final class AgentPastWorkoutAddSetTests: XCTestCase {
 
@@ -124,7 +124,7 @@ final class AgentPastWorkoutAddSetTests: XCTestCase {
     private func todaysSummary(_ s: WorkoutSession) -> String {
         ConfirmedAgentWrite.summary(for: addArgs(s), displayUnit: "kg")
     }
-    private func dateLabel(_ s: WorkoutSession) -> String { SessionFormatting.dateLabel(s.startedAt) }
+    private func dateLabel(_ s: WorkoutSession) -> String { SessionFormatting.dateLabel(for: WorkoutDay(s)) }
 
     private func propose(_ ctx: ModelContext, _ json: String) async throws
         -> (result: [String: Any], cards: [WriteProposal]) {

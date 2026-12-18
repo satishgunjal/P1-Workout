@@ -149,7 +149,7 @@ final class AgentPastWorkoutAddDuringCopyTests: XCTestCase {
     func testTypedTurn_addToFinishedWorkout_equalToTheCopysNextSet_untied_copyStaysWhereItIs() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let source = try seedSource(ctx)
-        let date = SessionFormatting.dateLabel(source.startedAt)
+        let date = SessionFormatting.dateLabel(for: WorkoutDay(source))
         let (m, active) = try await startCopy(ctx, provider, source: source.id)
         let pointer = m.copyPointer
         let nextTarget = m.copyLedger[m.copyPointer]

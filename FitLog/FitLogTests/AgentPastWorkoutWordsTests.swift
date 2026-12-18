@@ -32,14 +32,17 @@ final class AgentPastWorkoutWordsTests: XCTestCase {
                        "Mon · Nov 23 — Log Bench Press · Flat · Barbell: 135 lbs × 8")
     }
 
-    /// The date label is the app's own (`SessionFormatting.dateLabel`) of a fixed date built here — never a
-    /// literal tied to the year the test runs — and the dated summary begins with it plus " — ".
+    /// The date label is the app's own stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`) of a
+    /// workout built here, stored on another day than its `startedAt` — never a literal tied to the year the test
+    /// runs, never the day of `startedAt` — and the dated summary begins with it plus " — ".
     func testDateLabel_isSessionFormattingDateLabel_andLeadsTheDatedSummary() throws {
         var components = DateComponents()
         components.year = 2024; components.month = 11; components.day = 25; components.hour = 12
         let startedAt = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: components))
-        let label = AgentPastWorkoutWords.dateLabel(for: startedAt)
-        XCTAssertEqual(label, SessionFormatting.dateLabel(startedAt))
+        let session = WorkoutSession(startedAt: startedAt, dayKey: "2024-11-23")
+        let label = AgentPastWorkoutWords.dateLabel(for: session)
+        XCTAssertEqual(label, SessionFormatting.dateLabel(for: WorkoutDay(session)))
+        XCTAssertNotEqual(label, SessionFormatting.dateLabel(startedAt), "never the day of startedAt")
         XCTAssertFalse(label.isEmpty)
         let summary = AgentPastWorkoutWords.datedSummary(dateLabel: label, summary: editSummary)
         XCTAssertTrue(summary.hasPrefix(label + " — "), "the date leads, then the em dash — got \(summary)")

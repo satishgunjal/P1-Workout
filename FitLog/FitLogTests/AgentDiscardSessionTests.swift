@@ -111,13 +111,22 @@ final class AgentDiscardSessionTests: XCTestCase {
     func testDiscard_summary_namesCountAndIrreversibility() throws {
         let ctx = try freshStore()
         let s = try populatedActiveSession(in: ctx)   // 2 sets
+        // The stored day differs from the day of startedAt (September 2025): the card names the STORED DAY.
+        s.dayKey = "2026-09-04"
+        s.startedAt = Date(timeIntervalSince1970: 1_757_600_000)
+        try ctx.save()
+        let line = SessionFormatting.dateLabel(for: WorkoutDay(s))
 
         let summary = ConfirmedAgentWrite.summaryForDiscard(session: s, in: ctx)
 
+        XCTAssertEqual(summary, line + " — 2 sets will be permanently deleted. This cannot be undone.",
+                       "summary names the workout's stored-day line, the count and irreversibility: \(summary)")
+        XCTAssertFalse(summary.contains(SessionFormatting.dateLabel(s.startedAt)),
+                       "does NOT name the day of startedAt: \(summary)")
         XCTAssertTrue(summary.contains("2 sets"), "summary names the set count being deleted: \(summary)")
         XCTAssertTrue(summary.contains("cannot be undone"), "summary states irreversibility: \(summary)")
-        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(s.startedAt)),
-                      "summary names the target day in the app format (e.g. Mon · Sep 14): \(summary)")
+        XCTAssertTrue(summary.contains(line),
+                      "summary names the target day in the app format (e.g. Fri · Sep 4): \(summary)")
         XCTAssertFalse(summary.contains(s.dayKey), "does NOT show the raw ISO dayKey: \(summary)")
     }
 

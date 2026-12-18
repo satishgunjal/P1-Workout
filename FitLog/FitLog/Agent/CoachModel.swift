@@ -319,7 +319,7 @@ final class CoachModel {
     /// the finish step so Coach states the true counts; every other target was logged by confirming its tied card (the only
     /// other way the pointer moves). Reset when a ledger is built or cleared.
     private(set) var copySkippedCount = 0
-    /// The SOURCE workout's date label (`SessionFormatting.dateLabel`, e.g. "Tue · Sep 29") for the copy status note
+    /// The SOURCE workout's stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`) for the copy status note
     /// (Slice 3, D1). Set when the ledger is built; cleared with it.
     private(set) var copySourceDateLabel: String?
 
@@ -334,7 +334,7 @@ final class CoachModel {
         copyDroppedLastTurn = 0
         let source = (try? context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.id == uuid })))?.first
-        copySourceDateLabel = source.map { SessionFormatting.dateLabel($0.startedAt) }
+        copySourceDateLabel = source.map { SessionFormatting.dateLabel(for: WorkoutDay($0)) }
         let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: uuid)) ?? []
         copyLedger = sets.map { set in
             let def = ExerciseCatalog.exercise(id: set.exerciseID)

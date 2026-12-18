@@ -79,12 +79,18 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
     // MARK: - log_set — PROPOSE
 
     /// A FINISHED workout's id (the read tools hand these out), for a variation already in it (decision 12): ONE
-    /// pending card whose summary names the workout's date, and nothing stored at propose.
-    /// PLANT P1: drop the date from log_set's summary on a finished workout → RED.
+    /// pending card whose summary names the workout's STORED DAY (never the day of its `startedAt`), and nothing
+    /// stored at propose.
+    /// PLANT P1: drop the date from log_set's summary on a finished workout, or date it from `startedAt` → RED.
     func testLogSet_propose_finishedWorkout_variationInWorkout_datedCard() async throws {
         let ctx = try makeContext()
-        let finished = try session(ctx, status: "finished")
+        // Built inline: stored "2026-10-04", started on another day (September 2025).
+        let started = Date(timeIntervalSince1970: 1_757_600_000)
+        let finished = WorkoutSession(startedAt: started, dayKey: "2026-10-04", status: "finished")
+        ctx.insert(finished); try ctx.save()
         try insertSet(ctx, finished)
+        let line = SessionFormatting.dateLabel(for: WorkoutDay(finished))
+        let startedLine = SessionFormatting.dateLabel(started)
         let sink = WriteProposalSink()
 
         let r = try result(try await executor(ctx, sink).execute(name: "log_set", argumentsJSON: logSetJSON(finished)))
@@ -92,8 +98,11 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
         XCTAssertEqual(r["status"] as? String, "awaiting_confirmation")
         XCTAssertEqual(sink.proposals.count, 1, "one card is offered for the finished workout")
         let card = try XCTUnwrap(sink.proposals.first)
-        XCTAssertTrue(card.summary.hasPrefix(SessionFormatting.dateLabel(finished.startedAt) + " — "),
-                      "the card names the workout's date — got \(card.summary)")
+        XCTAssertTrue(card.summary.hasPrefix(line + " — "),
+                      "the card names the workout's stored day — got \(card.summary)")
+        XCTAssertEqual(card.finishedWorkoutDate, line, "the card carries the stored-day line")
+        XCTAssertFalse(card.summary.contains(startedLine), "never the day of startedAt — got \(card.summary)")
+        XCTAssertFalse((card.finishedWorkoutDate ?? "").contains(startedLine), "never the day of startedAt")
         XCTAssertEqual(card.state, .pending)
         XCTAssertEqual(try setCount(ctx, finished), 1, "nothing is stored at propose")
     }
@@ -166,14 +175,21 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
     // MARK: - The set tools — PROPOSE
 
     /// Each set tool on the ONLY set of a FINISHED workout (decision 12): change_set_rir and edit_set each record ONE
-    /// pending card whose summary names the workout's date; delete_set records NO card and returns `unavailable` with
-    /// the only-set line — Coach never deletes an exercise or a whole finished workout. Nothing is stored at propose.
-    /// PLANT P4: drop the date from the set tools' summary, or the only-set check from delete_set → RED.
+    /// pending card whose summary names the workout's STORED DAY (never the day of its `startedAt`); delete_set records
+    /// NO card and returns `unavailable` with the only-set line — Coach never deletes an exercise or a whole finished
+    /// workout. Nothing is stored at propose.
+    /// PLANT P4: drop the date from the set tools' summary, date it from `startedAt`, or drop the only-set check from
+    /// delete_set → RED.
     func testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted() async throws {
         let ctx = try makeContext()
-        let finished = try session(ctx, status: "finished")
+        // Built inline: stored "2026-10-04", started on another day (September 2025).
+        let started = Date(timeIntervalSince1970: 1_757_600_000)
+        let finished = WorkoutSession(startedAt: started, dayKey: "2026-10-04", status: "finished")
+        ctx.insert(finished); try ctx.save()
         let set = try insertSet(ctx, finished, rir: 2)
-        let datePrefix = SessionFormatting.dateLabel(finished.startedAt) + " — "
+        let line = SessionFormatting.dateLabel(for: WorkoutDay(finished))
+        let startedLine = SessionFormatting.dateLabel(started)
+        let datePrefix = line + " — "
         let onlySetLine = "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was changed. "
             + "You can delete the exercise in History."
 
@@ -189,6 +205,10 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
                 XCTAssertEqual(sink.proposals.count, 1, "\(call.name) offers one card")
                 let card = try XCTUnwrap(sink.proposals.first)
                 XCTAssertTrue(card.summary.hasPrefix(datePrefix), "\(call.name) names the date — got \(card.summary)")
+                XCTAssertEqual(card.finishedWorkoutDate, line, "\(call.name) carries the stored-day line")
+                XCTAssertFalse(card.summary.contains(startedLine), "\(call.name) never names the day of startedAt")
+                XCTAssertFalse((card.finishedWorkoutDate ?? "").contains(startedLine),
+                               "\(call.name) never carries the day of startedAt")
                 XCTAssertEqual(card.state, .pending, call.name)
             }
         }

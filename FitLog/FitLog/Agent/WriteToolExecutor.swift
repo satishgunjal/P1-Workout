@@ -66,8 +66,8 @@ struct WriteProposal: Equatable, Identifiable {
     }
     var copyTie: CopyTie? = nil
 
-    /// The date label of the FINISHED workout a set card was offered for — `SessionFormatting.dateLabel` of that
-    /// session's `startedAt`, e.g. "Mon · Nov 23" — fixed at propose and never recomputed. `nil` for every other
+    /// The stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. "Mon · Nov 23") of the FINISHED
+    /// workout a set card was offered for — fixed at propose and never recomputed. `nil` for every other
     /// card. A card with it may write only into a finished workout; a card without it never changes one. Set by
     /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`), and by log_set
     /// for a set added to one (`AgentPastWorkoutAdds`); such a log_set card is never tied to or corrected by a copy.

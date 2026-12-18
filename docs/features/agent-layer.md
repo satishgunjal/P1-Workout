@@ -767,8 +767,8 @@ both written in `ActiveWorkoutView`.
 
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
-A `WriteProposal` also has `finishedWorkoutDate: String?` — the date label of the FINISHED workout a set card is
-offered for, fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
+A `WriteProposal` also has `finishedWorkoutDate: String?` — the stored-day line of the FINISHED workout a set card is
+offered for (`AgentPastWorkoutWords.dateLabel(for:)`), fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
 set of a finished workout, and `log_set` for a set added to one (below). The pure words of such a card (its dated summary, the
 dated line after the tap, two refusal lines) are in `AgentPastWorkoutWords`, and their wording is owned by coach.md
 "Confirmation cards".
@@ -806,8 +806,9 @@ Every other refusal records a `.rejected` card the user sees (and returns its me
 **A set of a finished workout: a card that names its date.** `change_set_rir`, `edit_set` and `delete_set`
 re-read the set by its id at propose (`AgentPastWorkoutSets.proposeTarget`). When its workout is ACTIVE the card is
 exactly today's, with no date. When its workout has FINISHED the card's summary is "{date} — " + the summary the
-same tool builds today (`AgentPastWorkoutWords.datedSummary`, the date `SessionFormatting.dateLabel` of the
-session's `startedAt`), the proposal carries that date in `finishedWorkoutDate`, and the `awaiting_confirmation`
+same tool builds today (`AgentPastWorkoutWords.datedSummary`; the date is the workout's stored-day line,
+`AgentPastWorkoutWords.dateLabel(for:)` → `SessionFormatting.dateLabel(for:)` of `WorkoutDay` — the stored `dayKey`,
+never the day of `startedAt`), the proposal carries that date in `finishedWorkoutDate`, and the `awaiting_confirmation`
 result returns the dated summary; every other rule of each tool is unchanged, and nothing is stored at propose.
 At confirm, `CoachModel.confirmWrite` passes `finishedWorkout: proposal.finishedWorkoutDate != nil` to
 `confirmSetRIR` / `confirmSetEdit` / `confirmSetDelete` and on to `resolveSet`. A dated card writes only into a
@@ -1038,7 +1039,10 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   rebuild carries both the `correctionNote` (kept but not shown) and the tie. A `log_set` proposed at an un-copyable
   target is still rewritten to that target's values but left untied, so it is saved as an extra.
 - **The status note.** While a copy is active, each typed message carries `copyStatusNote()` after it: progress,
-  the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored.
+  the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored. It
+  names the source as "a copy of the {date} workout", where {date} is `copySourceDateLabel` — the source's stored-day
+  line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`), set when the ledger is built.
+  → `AgentCardStoredDayTests.testCopyStatusNote_namesTheSourcesStoredDay`.
 - **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
   copy shows when the next step is copyable; Skip this set when it is not.
 - File: `Agent/CoachModel.swift`; `Agent/CoachModelHealth.swift` (the Allow start);
@@ -1292,9 +1296,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testSetTools_confirm_afterWorkoutFinished_*`, plus the active-workout regression).
 - **`log_set` on a FINISHED workout, for a canonical `variationKey` a set of that workout has (also passed in another
   order or letter case), records ONE card whose summary is "{date} — " + today's log summary and which carries the
-  date; for a valid key no set of that workout has, NO card and `unavailable` with the add line (matched by
-  `variationKey`, never `exerciseID`); on the ACTIVE workout, today's card with no date; nothing stored at
-  propose.** → `AgentPastWorkoutAddSetTests.testPropose_*`;
+  date — the workout's stored-day line, never the day of its `startedAt`; for a valid key no set of that workout has,
+  NO card and `unavailable` with the add line (matched by `variationKey`, never `exerciseID`); on the ACTIVE workout,
+  today's card with no date; nothing stored at propose.** → `AgentPastWorkoutAddSetTests.testPropose_*`;
   `AgentFinishedWorkoutGuardTests.testLogSet_propose_finishedWorkout_variationInWorkout_datedCard`.
 - **A dated `log_set` card's confirm stores exactly one set built by `FinishedWorkoutEdit.addedSet` — the `loggedAt`
   and `attributes` of its own variation's last set, `orderIndex` = the workout's highest + 1, the load fields
@@ -1313,8 +1317,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentPastWorkoutAddSetTests.testLogSetDescription_namesThePastWorkoutLimits_andStillTheActiveSession` (strings
   only — the model's behaviour is proven on device).
 - **`change_set_rir`, `edit_set` and `delete_set` on a set of a FINISHED workout record ONE card whose summary is
-  "{date} — " + today's summary and which carries the date; on the ACTIVE workout, today's card with no date;
-  nothing stored at propose.** → `AgentPastWorkoutSetCardsTests.testPropose_*`;
+  "{date} — " + today's summary and which carries the date — the workout's stored-day line, never the day of its
+  `startedAt`; on the ACTIVE workout, today's card with no date; nothing stored at propose.** →
+  `AgentPastWorkoutSetCardsTests.testPropose_*`;
   `AgentFinishedWorkoutGuardTests.testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted`.
 - **A dated card's confirm writes through the same executor method: the new reps or RIR stored, or exactly that set
   deleted; the set's `loggedAt`, the session's `startedAt`, `finishedAt`, `dayKey`, `lastInteractionAt` and `status`,

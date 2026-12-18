@@ -98,13 +98,13 @@ final class AgentConfirmCardDetailTests: XCTestCase {
 
     // MARK: - (d) Copy start — states the copy + contents + note
 
-    /// A source with 3 dip warmup + 4 squat working sets and a note → the copy card names the source date,
-    /// the grouped counts, warmup vs working, and the note. PLANT: drop the note append, or the warmup split,
-    /// or revert to the fresh-start string → RED.
+    /// A source with 3 dip warmup + 4 squat working sets and a note → the copy card names the source's STORED DAY
+    /// (not the day of its startedAt), the grouped counts, warmup vs working, and the note. PLANT: drop the note
+    /// append, or the warmup split, or date the card from startedAt, or revert to the fresh-start string → RED.
     func testCopyStart_namesDateGroupsWarmupWorkingAndNote() async throws {
         let ctx = try makeContext()
-        let source = WorkoutSession(startedAt: Date(timeIntervalSince1970: 1_600_000_000),
-                                    dayKey: "2026-09-20", status: "finished", note: "duplicate workout")
+        let source = WorkoutSession(startedAt: Date(timeIntervalSince1970: 1_757_600_000),
+                                    dayKey: "2026-09-04", status: "finished", note: "duplicate workout")
         ctx.insert(source)
         func add(_ ex: String, _ vk: String, _ order: Int, _ kind: String, _ mode: String, _ load: Double?) {
             ctx.insert(WorkoutSet(sessionID: source.id, exerciseID: ex, variationKey: vk, externalLoadKg: load,
@@ -119,8 +119,14 @@ final class AgentConfirmCardDetailTests: XCTestCase {
         _ = try await exec.execute(name: "start_session", argumentsJSON: "{\"sourceSessionId\":\"\(source.id.uuidString)\"}")
         let summary = try XCTUnwrap(sink.proposals.first).summary
 
+        let line = SessionFormatting.dateLabel(for: WorkoutDay(source))
+        let dip = VariationFormatting.entryLabel(exerciseID: "dip", variationKey: "dip")
+        let squat = VariationFormatting.entryLabel(exerciseID: "squat", variationKey: "squat|bar_position=high_bar")
         XCTAssertTrue(summary.hasPrefix("Copy of "), "states it is a copy — got \(summary)")
-        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(source.startedAt)), "names the source date — got \(summary)")
+        XCTAssertTrue(summary.hasPrefix("Copy of " + line + " — "), "names the source's stored day — got \(summary)")
+        XCTAssertFalse(summary.contains(SessionFormatting.dateLabel(source.startedAt)),
+                       "does NOT name the day of startedAt — got \(summary)")
+        XCTAssertEqual(summary, "Copy of " + line + " — 3 × " + dip + " warmup, 4 × " + squat + ". Note: duplicate workout")
         XCTAssertTrue(summary.contains("3 × \(VariationFormatting.entryLabel(exerciseID: "dip", variationKey: "dip")) warmup"),
                       "3 dip warmup sets, warmup distinguished — got \(summary)")
         XCTAssertTrue(summary.contains("4 × \(VariationFormatting.entryLabel(exerciseID: "squat", variationKey: "squat|bar_position=high_bar"))"),
