@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-18 — /gate, /plant and /capture may be started on the Workshop's order](#2026-12-18--gate-plant-and-capture-may-be-started-on-the-workshops-order)
 - [2026-12-18 — Two backup guards after workout-stored-day: the stored day across time zones, and no doubled workout or set](#2026-12-18--two-backup-guards-after-workout-stored-day-the-stored-day-across-time-zones-and-no-doubled-workout-or-set)
 - [2026-12-18 — workout-stored-day, slice 4: training-load rows are keyed by the workout's stored day](#2026-12-18--workout-stored-day-slice-4-training-load-rows-are-keyed-by-the-workouts-stored-day)
 - [2026-12-18 — A workout stands on its stored day, on every screen and in Coach](#2026-12-18--a-workout-stands-on-its-stored-day-on-every-screen-and-in-coach)
@@ -442,7 +443,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 425 entries -->
+<!-- index: 426 entries -->
+
+---
+
+## 2026-12-18 — /gate, /plant and /capture may be started on the Workshop's order
+DECISION (operator, 2026-12-18): in the manual loop the Workshop session may START /gate, /plant and /capture in a FitLog session, by a message that orders the command by name. Until now only the operator could start them: he typed them. His words, in the Workshop session: "Yes, I want you to be able to run the gate commands also. So do that change, please."; and, asked whether it covers /gate, /plant and /capture: "Yes, all three". The three command files lose the line `disable-model-invocation: true` (their frontmatter only; not one word of a command's body changes, and gate.md's description now says "Started by the operator or on an order that names it; single-shot."). CLAUDE.md "Procedures live in `.claude/commands/`" now says: /gate, /plant and /capture are started by the operator, who types them, or by a session on an ORDER THAT NAMES THE COMMAND — the operator's own message, or a message of the Workshop session; a session NEVER starts one on its own judgement, and a build still stops before the gate; an order for /gate carries the command and nothing else ("Gate-subagent independence"). `.claude/commands/stage.md` step 4 and `.claude/agents/README.md` say the same.
+WHAT IT REPLACES: for these three commands, the operator's decision (b) of 2026-10-05 and CLAUDE.md's old bullet. Both originals, verbatim (from `git show HEAD:docs/decisions.md` and `git show HEAD:CLAUDE.md`, HEAD = 7da8b52):
+- docs/decisions.md, the entry "2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth":
+  > OPERATOR DECISIONS: (a) the gate ALWAYS runs in full, including UI smoke (2026-10-05) — the --full argument is removed, since the UI suite is what caught the routines isolation leak; (b) /gate stays operator-only, so stage.md now tells Claude to ASK the operator to run it.
+- CLAUDE.md, Session Working Pattern:
+  > - **Procedures live in `.claude/commands/`:** /gate, /plant, /capture, /stage, /context-check, /split-concerns and /brief. All except /stage are operator-only — Claude never starts them; the operator types them (shared facts such as the pinned simulator: `.claude/agents/README.md`).
+That entry stays as it reads; this log is append-only.
+WHY: in a feature build the automatic builder's engine already starts every gate itself; only the manual loop still needed the operator to type the three commands. He asked for it.
+WHAT STAYS: the gate, its two checkers, its marker and the commit guard are unchanged; the independence rule ("Gate-subagent independence"); every commit comes after his yes; /context-check, /split-concerns and /brief stay operator-only and keep `disable-model-invocation: true`.
+KNOWN: with the switch off, no code stops a session from starting one of the three on its own; the rule in CLAUDE.md does. The checkers (`tools: Bash, Read, Grep, Glob`) cannot start a command.
+PROOF SO FAR: the Workshop's probe of 2026-12-18 in a scratch folder (`claude` 2.1.322, two commands alike but for the switch): with the switch off a session started the command on a message's order, with a two-line list whole in `$ARGUMENTS`; with it on, it refused. The first real /gate on an order comes before this change's commit; its result is added by the commit prompt.
 
 ---
 

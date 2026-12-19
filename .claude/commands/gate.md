@@ -1,6 +1,5 @@
 ---
-description: FitLog verification gate — spawns the verify-fitlog and ui-reviewer subagents side by side, waits for both, and merges their verdicts into one pass/fail report. Manual-only, single-shot.
-disable-model-invocation: true
+description: FitLog verification gate — spawns the verify-fitlog and ui-reviewer subagents side by side, waits for both, and merges their verdicts into one pass/fail report. Started by the operator or on an order that names it; single-shot.
 user-invocable: true
 argument-hint: "[--all] [--ui-classes <file>]"
 ---

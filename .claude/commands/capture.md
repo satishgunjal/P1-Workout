@@ -1,6 +1,5 @@
 ---
 description: Tier-1 screenshot capture — run each named UI test alone on the pinned simulator, save only the named pictures, and hand them to ui-reviewer. Runs before the single gate; never gates or commits.
-disable-model-invocation: true
 user-invocable: true
 argument-hint: "<per capture: the UI test id · the screenshot path it produces; plus anything ui-reviewer should also review from the code>"
 ---

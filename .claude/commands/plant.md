@@ -1,6 +1,5 @@
 ---
 description: Plant-and-catch — plant each listed defect in the gated tree, prove its test or check goes RED for the intended reason, restore byte-identical. Inline, one plant at a time; never gates or commits.
-disable-model-invocation: true
 user-invocable: true
 argument-hint: "<plant list: per plant — id · the defect and where · the test(s) or check command that must go RED · the intended reason>"
 ---

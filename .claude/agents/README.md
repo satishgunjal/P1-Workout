@@ -43,8 +43,10 @@ verdicts. Use this instead of running the two agents by hand.
   checker's start–end, each `verify-fitlog` step's start–end (from the times it records in
   `$TMPDIR/fitlog-gate-times.txt`), the marker time and the total — so speed work has
   measured numbers. Timings change no verdict.
-- **Manual-only:** `disable-model-invocation: true` — it never auto-fires; you
-  type `/gate`. Every gate you type runs all of verify-fitlog's steps, the whole UI suite
+- **Who starts it:** the operator types `/gate`, or a session starts it on an order that names it,
+  the operator's message or the Workshop session's (CLAUDE.md, "Procedures live in
+  `.claude/commands/`"; operator, 2026-12-18); it never fires on a session's own judgement. Every
+  gate started so runs all of verify-fitlog's steps, the whole UI suite
   included (operator decision 2026-10-05). One exception, for the automatic builder only (operator,
   2026-12-15): `/gate --ui-classes <file>` on a branch `run/…` runs only the UI test classes the file
   names in step 5. The marker then records `"uiScope": "classes"` and no UI count (`uiTests` null), and
@@ -176,8 +178,9 @@ chat** and paste its output into the design session, which has no repo access.
 
 The design session's Claude Code procedures live in `.claude/commands/`, beside `/gate` and `/brief`, so a
 prompt invokes them instead of restating them. The operator starts a message with the command and puts the
-specifics after it (`$ARGUMENTS`). All of them are manual-only (`disable-model-invocation: true`) except
-`/stage`, which a build prompt references inline ("Follow /stage.").
+specifics after it (`$ARGUMENTS`). `/plant` and `/capture` are started by the operator or on an order that
+names the command and gives its list; `/context-check`, `/split-concerns` and `/brief` are manual-only
+(`disable-model-invocation: true`); `/stage` is referenced inline by a build prompt ("Follow /stage.").
 
 - **`/plant`** — plant-and-catch: plant each listed defect, prove its test goes RED for the intended reason,
   restore byte-identical. Runs inline, after a green gate.
@@ -281,6 +284,8 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
 - **How to pass a list** (confirmed 2026-10-05): the operator TYPES the command from the menu as the first word of
   the message, then pastes the list on the following lines. A slash that arrives inside pasted text is not
   recognised as a command. Multi-line `$ARGUMENTS` was confirmed in a fresh session: all lines arrived intact.
+  A session that starts the command on an order passes the order's list whole as the command's arguments
+  (probed by the Workshop on 2026-12-18 in a scratch folder: a two-line list arrived whole in `$ARGUMENTS`).
 - **Every CODE slice is reviewed before its gate (adopted 2026-10-16).** After the build and before `/gate`, the
   Reader runs `/code-review` on the uncommitted changes — and `/security-review` too for security work. Real
   findings are fixed in the build and reviewed again before the gate. A docs-only or instruction-only slice has no

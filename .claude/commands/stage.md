@@ -66,12 +66,12 @@ that change are the ones the commit prompt names — usually `docs/decisions.md`
 **adopted OR reverted**, newest-first) and `docs/roadmap.md` (if phase status moved) — under step 5's
 post-gate rule. WHY: an edit made after the gate is one the gate never saw.
 
-### 4. GATE — ask the operator to run `/gate`
+### 4. GATE — stop and ask for `/gate`
 
-At the end of the build work, STOP and ask the operator to run **`/gate`**. It is
-operator-only (`disable-model-invocation: true` in `.claude/commands/gate.md`), so Claude
-cannot start it. It spawns `verify-fitlog` and `ui-reviewer` side by side and, once both have
-returned, merges them into one verdict. Do not hand-run the checklists inline.
+At the end of the build work, STOP and ask for **`/gate`** — the operator types it, or the
+Workshop session orders it by name (CLAUDE.md, "Procedures live in `.claude/commands/`"); never
+start it on your own judgement at the end of a build. It spawns `verify-fitlog` and `ui-reviewer`
+side by side and, once both have returned, merges them into one verdict. Do not hand-run the checklists inline.
 
 Steps 5–6 happen AFTER the gate is green, when the operator's commit prompt arrives. A slice with NO gate
 (docs-only, or instruction files only) skips this step; its commit prompt goes straight to step 5's
