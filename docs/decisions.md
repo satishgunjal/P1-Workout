@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-26 — Coach's default is Claude Sonnet 5.6 at effort medium, in every build; OpenAI stays a choice in debug builds](#2026-12-26--coachs-default-is-claude-sonnet-56-at-effort-medium-in-every-build-openai-stays-a-choice-in-debug-builds)
 - [2026-12-18 — /gate, /plant and /capture may be started on the Workshop's order](#2026-12-18--gate-plant-and-capture-may-be-started-on-the-workshops-order)
 - [2026-12-18 — Two backup guards after workout-stored-day: the stored day across time zones, and no doubled workout or set](#2026-12-18--two-backup-guards-after-workout-stored-day-the-stored-day-across-time-zones-and-no-doubled-workout-or-set)
 - [2026-12-18 — workout-stored-day, slice 4: training-load rows are keyed by the workout's stored day](#2026-12-18--workout-stored-day-slice-4-training-load-rows-are-keyed-by-the-workouts-stored-day)
@@ -443,7 +444,39 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 426 entries -->
+<!-- index: 427 entries -->
+
+---
+
+## 2026-12-26 — Coach's default is Claude Sonnet 5.6 at effort medium, in every build; OpenAI stays a choice in debug builds
+WHY: this entry records the operator's decisions for the whole feature "coach-claude-default", built slice by slice; slice 1 (the model list and the prices) is the first, built in 0f7f255. `PRIORITIES.md` item 1. The operator's golden run on the Mac set Opus 5.6, Sonnet 5.6 and Haiku 5.5 against `gpt-5.6-terra`; his criteria, in order: accuracy, speed, cost. He chose `claude-sonnet-5-6` at effort `medium`.
+DECISION (the operator's, 2026-12-26):
+- (1) Coach's default is `claude-sonnet-5-6` at effort `medium`, in every build. The default PROVIDER changes at slice 7; slice 1 changes Anthropic's default model only.
+- (2) OpenAI stays a choice in debug builds only. WHY: Developer Tools already hides every provider choice from an end user, and the OpenAI path is his baseline for golden runs.
+- (3) The model menu holds the three models he tested: `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`, in that order.
+- (4) Effort is set per provider.
+- (5) The reply limit is 16,000 tokens. WHY: thinking and answer share it; Anthropic's own examples use 16,000; there is a report of empty answers at 8,192; an unused limit costs nothing.
+- (6) The stable start of the request is cached for one hour. WHY: his questions in the gym come more than five minutes apart; over a five-question workout the start costs about 5 cents instead of 12, and about 1.4 cents more on a one-question day.
+- (7) A cut-off reply ends degraded, with the existing line, and is not retried.
+- (8) The prompt's sentence, in its place after the "unavailable" sentence.
+- (9) Nothing on the phone is moved or deleted.
+- (10) The Runner's security review runs on every code slice of this feature; the manual review (roadmap (yh)) is kept, before any release work.
+- (11) The Mac golden run follows the app's defaults.
+BUILT SO FAR — SLICE 1 (0f7f255): Anthropic's model list is `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`, in that order, with `claude-sonnet-5-6` as Anthropic's default model; two new price rows, `claude-sonnet-5-6` 2.00 / 10.00 / 10.00 and `claude-opus-5-6` 4.00 / 20.00 / 20.00, in the app and in the agent-report tool; pictures settings-32 and settings-33 retaken; `docs/features/agent-layer.md`, `docs/features/settings-export.md`, `docs/testing-the-agent.md` and `docs/security.md` updated. The default provider is not changed yet (slice 7).
+RETENTION (slice 1, the review's findings R1-1:F1 and R1-2:F1, and the security review's S1-1:S1): `claude-opus-5-6` is an Anthropic Covered Model — Anthropic requires 30-day retention of its prompts and answers; before this feature none of the three Claude models FitLog offered was one. The operator approved on 2026-12-26, with the feature file, both the menu that holds `claude-opus-5-6` and docs/security.md's sentence that says so, and on the same day accepted the findings as they are, so the slice was gated with `claude-opus-5-6` in the menu. Only a DEBUG build can choose a model (Settings → Developer Tools), so only the operator's own data is sent to it, and only when he picks it; the default `claude-sonnet-5-6` and `claude-haiku-5-5` are not Covered Models. No consent or Settings text is added, since an end user of a Release build cannot choose a model. Open: roadmap (yi), to settle with Anthropic's terms before any release that sends other users' data.
+REVIEW: the reviews' other findings were below 8, so the code was left alone; their two follow-ups are (f777) and (f778) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f777) no phone check asks for one real question on each of the two new model ids, so if Anthropic rejects one, Coach fails in the DEBUG build and no gate can see it (score 6); (f778) a header comment line of `tools/agent-report/Sources/agent-report/main.swift` runs far past the file's line width (score 1).
+ALTERNATIVES REJECTED:
+- (1) Removing OpenAI now: about thirty test files and A11's wording to change, and no baseline for golden runs afterwards.
+- (2) An effort per model.
+- (3) A second cache point for the conversation inside a tool round: under 2 cents saved on the heaviest question, and a loss on a one-round question.
+- (4) Moving the active-session block and the date out of `system`: the system messages are built once per turn, so the 5.6 models' prefix check holds.
+- (5) A retry with a higher limit.
+- (6) A one-time clean-up of the OpenAI key and consent.
+- (7) Changing `AgentConfiguration()`'s no-argument values: many tests build on it and no production path reads them.
+ALSO RECORDED:
+- (1) Slice 1 of 7 of the feature "coach-claude-default" is done; slices 2 to 7 follow.
+- (2) Roadmap (yi) gains one sentence: `claude-opus-5-6` is a Covered Model with 30-day retention. New roadmap follow-ups (f777) and (f778), from this slice's reviews.
+- (3) No phone check this slice; the feature's phone checks are written at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
