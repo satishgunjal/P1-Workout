@@ -4,10 +4,10 @@ import Foundation
 /// version, endpoint, the Anthropic API version and the price table (`listPrices(forModelId:)`) live HERE —
 /// never scattered through code (A8) — so a model/effort/endpoint swap is a one-line change and every turn
 /// is stamped with a value read from one place
-/// (forward-compat: safe model swaps). Defaults are the Q4-resolved choice (decisions 2026-08-15): OpenAI's
-/// `gpt-5.6-terra` at reasoning effort `low`. The `extension AIProvider` below lists each provider's models, its
-/// default model and its endpoint; `standard(for:modelId:)` is the one place that pairs a provider with a model
-/// and an endpoint.
+/// (forward-compat: safe model swaps). The no-argument init's defaults are the Q4-resolved choice (decisions
+/// 2026-08-15): OpenAI's `gpt-5.6-terra` at reasoning effort `low`. The `extension AIProvider` below lists each
+/// provider's models, its default model, its endpoint and its reasoning effort; `standard(for:modelId:)` is the one
+/// place that pairs a provider with a model and an endpoint, and it takes the effort from the provider.
 struct AgentConfiguration {
     /// The AI provider the request is for. Default: OpenAI.
     var provider: AIProvider
@@ -88,11 +88,12 @@ struct AgentConfiguration {
 
     /// The configuration for `provider` with `modelId`: the one place that pairs a provider with its model and
     /// endpoint, so a request can never carry one provider's model with the other's endpoint. A nil model id, or
-    /// one not in `provider.modelIds` (the other provider's id included), becomes `provider.defaultModelId`. Effort
-    /// is `low` for every model; the endpoint is `provider.endpoint`; everything else is `AgentConfiguration()`'s.
+    /// one not in `provider.modelIds` (the other provider's id included), becomes `provider.defaultModelId`. The
+    /// effort is `provider.reasoningEffort` (`medium` for Anthropic, every Claude model; `low` for OpenAI); the
+    /// endpoint is `provider.endpoint`; everything else is `AgentConfiguration()`'s.
     static func standard(for provider: AIProvider, modelId: String?) -> AgentConfiguration {
         let model = modelId.flatMap { provider.modelIds.contains($0) ? $0 : nil } ?? provider.defaultModelId
-        return AgentConfiguration(provider: provider, modelId: model, reasoningEffort: "low",
+        return AgentConfiguration(provider: provider, modelId: model, reasoningEffort: provider.reasoningEffort,
                                   endpoint: provider.endpoint)
     }
 
@@ -123,7 +124,7 @@ struct AgentConfiguration {
     }
 }
 
-/// Each provider's models, default model and endpoint (A8: these literals live in this file only).
+/// Each provider's models, default model, endpoint and reasoning effort (A8: these literals live in this file only).
 extension AIProvider {
     /// The provider's model ids, in menu order.
     nonisolated var modelIds: [String] {
@@ -148,6 +149,15 @@ extension AIProvider {
             return URL(string: "https://api.openai.com/v1/responses")!
         case .anthropic:
             return URL(string: "https://api.anthropic.com/v1/messages")!
+        }
+    }
+
+    /// The reasoning effort sent on every request for this provider, the same for each of its models: `low` for
+    /// OpenAI, `medium` for Anthropic. Its only source (A8): `standard(for:modelId:)` reads it.
+    nonisolated var reasoningEffort: String {
+        switch self {
+        case .openAI: return "low"
+        case .anthropic: return "medium"
         }
     }
 }

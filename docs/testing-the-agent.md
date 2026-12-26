@@ -221,11 +221,13 @@ read (Q10).
   in the test: the `GOLDEN_CASE` filter, then the provider, then the key check.
 - **Run knobs (env):** `GOLDEN_MODEL` (default: the provider's default model — `gpt-5.6-terra` or
   `claude-sonnet-5-6`; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
-  can be tried), `GOLDEN_EFFORT` (default `low`) — passed via `AgentConfiguration` with the provider's own endpoint,
-  so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** — 11c-report computes
-  frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's `~/fitlog-golden-runs` host path,
-  OUTSIDE the repo); `GOLDEN_CASE` (see below). The free checks of the knob (`GoldenHarnessTests`'
-  `testGoldenProviderKnob_…` and `testHarnessProvider_…`) run in the gate with no key and no send.
+  can be tried), `GOLDEN_EFFORT` (default: the provider's own effort, `AIProvider.reasoningEffort` — `medium` for
+  Anthropic, `low` for OpenAI; a set value wins and is passed through as typed) — passed via `AgentConfiguration`
+  with the provider's own endpoint, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default
+  **1** — 11c-report computes frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's
+  `~/fitlog-golden-runs` host path, OUTSIDE the repo); `GOLDEN_CASE` (see below). The free checks of the knobs
+  (`GoldenHarnessTests`' `testGoldenProviderKnob_…`, `testGoldenEffortKnob_…` and `testHarnessProvider_…`) run in
+  the gate with no key and no send.
 - **`GOLDEN_CASE` — run ONE named case in isolation.** Set it to a case id (e.g. `ambiguity-ask-day`) and the
   harness runs ONLY that case; unset/empty runs the full set (the default, unchanged). Combine with
   `GOLDEN_RUNS=N` for a **per-case frequency read** — the clean way to measure an intermittent

@@ -254,7 +254,7 @@ final class AIProviderGoldenSetTests: XCTestCase {
         XCTAssertEqual(rec.results.map(\.modelId), ["claude-sonnet-5-6", "claude-sonnet-5-6"],
                        "each result carries the chosen model")
         XCTAssertFalse(rec.results.contains { $0.modelId == "gpt-5.6-terra" }, "never the default while Anthropic is chosen")
-        XCTAssertEqual(rec.results.map(\.reasoningEffort), ["low", "low"])
+        XCTAssertEqual(rec.results.map(\.reasoningEffort), ["medium", "medium"])
         let sends = counting.sendCount
         XCTAssertEqual(sends, 2, "one request per case")
         XCTAssertEqual(counting.modelIds, ["claude-sonnet-5-6", "claude-sonnet-5-6"], "the chosen model is sent")

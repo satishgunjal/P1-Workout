@@ -3,9 +3,10 @@ import XCTest
 
 /// P1 — the pure resolver of the stored provider choice, and the provider catalog in `AgentConfiguration`
 /// (feature "coach-claude-provider", slice 1; Claude's list per feature "coach-claude-default", slice 1:
-/// `claude-sonnet-5-6` (the default), `claude-opus-5-6`, `claude-haiku-5-5`). Every expected value is a LITERAL
-/// here, never read back from the app's own lists, so a changed list or a mispaired endpoint turns a test RED. No
-/// UserDefaults, no network.
+/// `claude-sonnet-5-6` (the default), `claude-opus-5-6`, `claude-haiku-5-5`). It also proves P4's effort per
+/// provider (feature "coach-claude-default", slice 2): `medium` for every Claude model, `low` for OpenAI. Every
+/// expected value is a LITERAL here, never read back from the app's own lists, so a changed list, a mispaired
+/// endpoint or a wrong effort turns a test RED. No UserDefaults, no network.
 @MainActor
 final class AIProviderResolverTests: XCTestCase {
 
@@ -38,7 +39,7 @@ final class AIProviderResolverTests: XCTestCase {
                               file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(c.provider, .anthropic, message, file: file, line: line)
         XCTAssertEqual(c.modelId, model, message, file: file, line: line)
-        XCTAssertEqual(c.reasoningEffort, "low", message, file: file, line: line)
+        XCTAssertEqual(c.reasoningEffort, "medium", message, file: file, line: line)
         XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint, message, file: file, line: line)
     }
 
@@ -107,12 +108,13 @@ final class AIProviderResolverTests: XCTestCase {
                         let c = resolve(word, openAI: openAISlot, anthropic: anthropicSlot, honour: honour)
                         let label = "word \(word ?? "nil"), OpenAI slot \(openAISlot ?? "nil"), "
                             + "Anthropic slot \(anthropicSlot ?? "nil"), honour \(honour)"
-                        XCTAssertEqual(c.reasoningEffort, "low", label)
                         switch c.provider {
                         case .openAI:
+                            XCTAssertEqual(c.reasoningEffort, "low", label)
                             XCTAssertEqual(c.endpoint.absoluteString, openAIEndpoint, label)
                             XCTAssertTrue(openAIModels.contains(c.modelId), label)
                         case .anthropic:
+                            XCTAssertEqual(c.reasoningEffort, "medium", label)
                             XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint, label)
                             XCTAssertTrue(claudeModels.contains(c.modelId), label)
                         }
@@ -179,6 +181,23 @@ final class AIProviderResolverTests: XCTestCase {
             XCTAssertEqual(c.modelId, "claude-sonnet-5-6", "stored Anthropic slot \(stored)")
             XCTAssertEqual(c.endpoint.absoluteString, "https://api.anthropic.com/v1/messages",
                            "stored Anthropic slot \(stored)")
+        }
+    }
+
+    /// P4 (feature "coach-claude-default", slice 2): the effort is per provider — `medium` for Anthropic with each of
+    /// its three listed models and with nil, `low` for OpenAI. Every expected value is a literal.
+    func testStandard_effortIsMediumForEveryClaudeModel_lowForOpenAI() {
+        XCTAssertEqual(AIProvider.anthropic.reasoningEffort, "medium")
+        XCTAssertEqual(AIProvider.openAI.reasoningEffort, "low")
+        let claude: [String?] = [nil, "claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
+        for m in claude {
+            XCTAssertEqual(AgentConfiguration.standard(for: .anthropic, modelId: m).reasoningEffort, "medium",
+                           "standard(for: .anthropic, modelId: \(m ?? "nil"))")
+        }
+        let openAI: [String?] = [nil, "gpt-5.6-terra"]
+        for m in openAI {
+            XCTAssertEqual(AgentConfiguration.standard(for: .openAI, modelId: m).reasoningEffort, "low",
+                           "standard(for: .openAI, modelId: \(m ?? "nil"))")
         }
     }
 }

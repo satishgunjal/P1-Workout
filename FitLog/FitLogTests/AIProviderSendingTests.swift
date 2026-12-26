@@ -6,7 +6,8 @@ import SwiftData
 /// choice passed in. `AIProviderSending` is the one factory the production wiring uses: OpenAI gives
 /// `OpenAIResponsesProvider` with a key reader for `openai-api-key`; Anthropic gives `ClaudeMessagesProvider` with the
 /// Claude endpoint and a key reader for `anthropic-api-key`. A loop built by `AgentLoop.live` with no configuration
-/// sends and stamps the chosen model at effort `low`; a choice changed before a second turn moves that turn only; and
+/// sends and stamps the chosen model at its provider's effort (`medium` for Anthropic, `low` for OpenAI — feature
+/// "coach-claude-default", slice 2, P4); a choice changed before a second turn moves that turn only; and
 /// with Anthropic chosen and no Anthropic key, a turn through the real Claude adapter fails as `.keyProblem` with no
 /// request made. A Claude model id sent through the OpenAI adapter, an adapter reading the other provider's key, or a
 /// turn stamped with the default while Anthropic is chosen turns these RED.
@@ -156,7 +157,7 @@ final class AIProviderSendingTests: XCTestCase {
 
     // MARK: - The live loop
 
-    func testLive_noConfiguration_anthropicHaikuChosen_sendsAndStampsHaiku_atLowEffort() async throws {
+    func testLive_noConfiguration_anthropicHaikuChosen_sendsAndStampsHaiku_atMediumEffort() async throws {
         let ctx = try makeContext()
         let recording = RecordingProvider()
         let loop = AgentLoop.live(context: ctx, provider: recording, consent: granted(),
@@ -166,10 +167,10 @@ final class AIProviderSendingTests: XCTestCase {
         guard case .ran(let turn) = outcome else { return XCTFail("the granted turn runs — got \(outcome)") }
 
         XCTAssertEqual(recording.modelIds, ["claude-haiku-5-5"], "the chosen model is sent")
-        XCTAssertEqual(recording.efforts, ["low"])
+        XCTAssertEqual(recording.efforts, ["medium"])
         XCTAssertEqual(turn.modelId, "claude-haiku-5-5", "the turn is stamped with the chosen model")
         XCTAssertNotEqual(turn.modelId, "gpt-5.6-terra", "never the default while Anthropic is chosen")
-        XCTAssertEqual(turn.reasoningEffort, "low")
+        XCTAssertEqual(turn.reasoningEffort, "medium")
     }
 
     func testChoiceChangedToOpenAI_secondTurnSendsAndStampsTerra_firstStampUnchanged() async throws {
@@ -182,7 +183,8 @@ final class AIProviderSendingTests: XCTestCase {
         let outcome1 = await loop1.perform(userText: question)
         guard case .ran(let turn1) = outcome1 else { return XCTFail("turn 1 runs — got \(outcome1)") }
         XCTAssertEqual(first.modelIds, ["claude-haiku-5-5"])
-        XCTAssertEqual(first.efforts, ["low"])
+        XCTAssertEqual(first.efforts, ["medium"])
+        XCTAssertEqual(turn1.reasoningEffort, "medium")
 
         store.setProvider(.openAI)
         let second = RecordingProvider()
@@ -194,11 +196,15 @@ final class AIProviderSendingTests: XCTestCase {
         XCTAssertEqual(second.modelIds, ["gpt-5.6-terra"], "the next question uses the new choice")
         XCTAssertEqual(second.efforts, ["low"])
         XCTAssertEqual(turn2.modelId, "gpt-5.6-terra")
+        XCTAssertEqual(turn2.reasoningEffort, "low")
         XCTAssertEqual(turn1.modelId, "claude-haiku-5-5", "a stored turn's stamp is untouched")
 
         let stored = try ctx.fetch(FetchDescriptor<AgentTurn>())
         XCTAssertEqual(stored.count, 2)
         XCTAssertEqual(stored.map(\.modelId).sorted(), ["claude-haiku-5-5", "gpt-5.6-terra"])
+        XCTAssertEqual(stored.first { $0.modelId == "claude-haiku-5-5" }?.reasoningEffort, "medium",
+                       "the first turn's effort stamp is unchanged")
+        XCTAssertEqual(stored.first { $0.modelId == "gpt-5.6-terra" }?.reasoningEffort, "low")
     }
 
     func testAnthropicChosen_noAnthropicKey_turnThroughTheClaudeAdapterFailsAsKeyProblem_noRequestMade() async throws {

@@ -341,7 +341,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   streaming with no declared window. Both adapters declare streaming and no window, so the budget clamp (below) is
   inert for them. Price per token is not a capability: it stays in `AgentConfiguration`.
 - **Configuration.** `AgentConfiguration` holds the provider (`AIProvider`: `openai` or `anthropic`), the model,
-  effort (`low`), `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
+  reasoning effort, `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
   and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read by no production path — neither
   the spend meter nor the golden-set run estimate reads it), and the price table `listPrices(forModelId:)` (see
   "Consent and spend"; the golden-set estimate is at the chosen model's row, "Evaluation"). `AgentConfiguration()` is
@@ -350,11 +350,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-6`
   (the default), `claude-opus-5-6`, `claude-haiku-5-5` — and its endpoint: OpenAI's Responses API
   (`https://api.openai.com/v1/responses`) or Anthropic's Messages API (`https://api.anthropic.com/v1/messages`).
-  The Anthropic API version is `AgentConfiguration.anthropicVersion`, `2026-10-21`. Effort is `low` for every
-  model. `AgentConfiguration.standard(for:modelId:)` is the one place that pairs a provider with its model and
-  endpoint: a nil or unlisted model id becomes the provider's default — so a stored or passed id that has left the
-  list (e.g. `claude-sonnet-5-5`, `claude-opus-5-5`) reads as `claude-sonnet-5-6`, and nothing rewrites the stored
-  value.
+  The Anthropic API version is `AgentConfiguration.anthropicVersion`, `2026-10-21`. The effort is per provider,
+  the same for each of its models, from one value in `AgentConfiguration.swift`, `AIProvider.reasoningEffort`:
+  `medium` for Anthropic (every Claude model), `low` for OpenAI. `AgentConfiguration.standard(for:modelId:)` is the
+  one place that pairs a provider with its model and endpoint, and it takes the provider's effort: a nil or unlisted
+  model id becomes the provider's default — so a stored or passed id that has left the list (e.g.
+  `claude-sonnet-5-5`, `claude-opus-5-5`) reads as `claude-sonnet-5-6`, and nothing rewrites the stored value.
+  `AgentConfiguration()` with no arguments stays OpenAI at `low`. The request and each `AgentTurn`'s stamp carry
+  the configuration's effort.
 - **The choice.** Which provider and model Coach is to use is a device preference in UserDefaults under three keys —
   `agentProvider` (the raw word), `agentModelOpenAI` and `agentModelAnthropic` (`UserDefaultsKeys`) — not schema
   and not in the backup. One model is remembered per provider, and each provider reads only its own slot. Reads
@@ -429,7 +432,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `CoachModel.beginRun` builds one per turn over its readiness source (`HealthKitManager.shared` unless injected)
   and keeps it beside the proposal sink, so settle reads whether the turn recorded an ask (coach.md "The Health data
   card"); the golden-set runner and the Mac harness pass none. The turn gate in `run(input:)` checks the `workout` scope only. With no configuration it takes
-  `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model, effort `low` and endpoint —
+  `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model and endpoint, with that
+  provider's effort (`medium` for Anthropic, `low` for OpenAI, from `AIProvider.reasoningEffort`) —
   and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:keyProvider:)`
   (the Keychain reader). The model
   and effort sent, and the turn's stamp, are that configuration's. An explicit configuration wins; `choice:` is

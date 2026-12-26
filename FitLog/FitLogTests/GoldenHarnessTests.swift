@@ -26,7 +26,8 @@ import SwiftData
 ///
 /// Env knobs (all optional): `GOLDEN_PROVIDER` (`openai`, the default, or `anthropic`; any other word fails the
 /// run before the key check), `GOLDEN_MODEL` (default: the provider's default model; passed through as typed,
-/// never replaced), `GOLDEN_EFFORT` (default low), `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report
+/// never replaced), `GOLDEN_EFFORT` (default: the provider's own effort — `medium` for Anthropic, `low` for OpenAI;
+/// a set value wins, passed through as typed), `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report
 /// computes frequency across repeats), `GOLDEN_OUT` (output dir, default ~/fitlog-golden-runs equivalent host path).
 ///
 /// Reuses the shipped seams (the 11c investigation): `GoldenCaseResult`/`GoldenRunRecord`/`GoldenRunStore`,
@@ -73,6 +74,13 @@ final class GoldenHarnessTests: XCTestCase {
         case .openAI: return "OPENAI_API_KEY"
         case .anthropic: return "ANTHROPIC_API_KEY"
         }
+    }
+
+    /// PURE: the effort named by `GOLDEN_EFFORT` (decision 13). nil (the variable unset) → the provider's own
+    /// effort, `provider.reasoningEffort`, read from the app's code (`medium` for Anthropic, `low` for OpenAI); a
+    /// set value wins and is passed through as typed.
+    static func goldenEffort(from word: String?, provider: AIProvider) -> String {
+        word ?? provider.reasoningEffort
     }
 
     /// Setup chains for the 3 follow-up cases (side table — golden-set.json stays id/question/knownGood/source).
@@ -122,7 +130,7 @@ final class GoldenHarnessTests: XCTestCase {
         // (never `AgentConfiguration.standard`, which would replace an id it doesn't list), with the provider's own
         // endpoint.
         let modelId = env["GOLDEN_MODEL"] ?? provider.defaultModelId
-        let effort = env["GOLDEN_EFFORT"] ?? "low"
+        let effort = Self.goldenEffort(from: env["GOLDEN_EFFORT"], provider: provider)
         let runs = max(1, Int(env["GOLDEN_RUNS"] ?? "1") ?? 1)
         let agentConfig = AgentConfiguration(provider: provider, modelId: modelId, reasoningEffort: effort,
                                              endpoint: provider.endpoint)
@@ -287,6 +295,16 @@ final class GoldenHarnessTests: XCTestCase {
                        "unset GOLDEN_PROVIDER reads OPENAI_API_KEY, as before")
         XCTAssertEqual(AIProvider.openAI.defaultModelId, "gpt-5.6-terra", "GOLDEN_MODEL unset, OpenAI")
         XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-6", "GOLDEN_MODEL unset, Anthropic")
+    }
+
+    // MARK: - The effort knob (decision 13) — FREE: no key, no send
+
+    func testGoldenEffortKnob_unsetFollowsTheProvider_aSetValueWins() {
+        XCTAssertEqual(Self.goldenEffort(from: nil, provider: .anthropic), "medium", "unset, Anthropic")
+        XCTAssertEqual(Self.goldenEffort(from: nil, provider: .openAI), "low", "unset, OpenAI")
+        XCTAssertEqual(Self.goldenEffort(from: "high", provider: .anthropic), "high", "a set value wins")
+        XCTAssertEqual(Self.goldenEffort(from: "low", provider: .anthropic), "low", "a set value wins")
+        XCTAssertEqual(Self.goldenEffort(from: "medium", provider: .openAI), "medium", "a set value wins")
     }
 
     /// The harness's provider comes from the app's own factory with the environment reader. Constructed only —
