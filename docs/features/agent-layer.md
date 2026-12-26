@@ -268,8 +268,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 - **The protocol.** `LLMProvider.send(_:)` returns an `AsyncThrowingStream<LLMEvent, Error>`; dropping the stream
   or cancelling the task cancels the request. A request carries messages, tool schemas (data — the adapter
-  defines none), `modelId`, `reasoningEffort` ("none" omits it), `maxOutputTokens` (the loop sends 4,096) and
-  `store`. A message is a role + text (system, developer, user, assistant), the assistant's echoed
+  defines none), `modelId`, `reasoningEffort` ("none" omits it), `maxOutputTokens` (the loop sends 16,000 by
+  default, for both providers) and `store`. A message is a role + text (system, developer, user, assistant), the assistant's echoed
   `functionCall`, or a `toolResult`. A function-call message may also carry `assistantPayload` — a provider's own
   content of the response that made the call, handed back to it — nil by default and nil on every other message.
 - **Events.** `textDelta`, `toolCall(id, name, argumentsJSON)`, `assistantPayload(String)`, `usage(input, output,
@@ -452,7 +452,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   counts input + output + reasoning across every round; exceeding it ends the turn `degraded`. A provider's
   declared `maxContextTokens`, when smaller, clamps the budget. Every tool result is capped at 12,000 characters:
   over the cap it is REPLACED by a well-formed truncation object (status, sizes, the leading partial text, a
-  hint to narrow the request) — never chopped.
+  hint to narrow the request) — never chopped. Every request carries the reply limit `maxOutputTokens`, 16,000
+  tokens — the default of `AgentLoop`'s initialiser, which `AgentLoop.live` does not override — sent as Claude's
+  `max_tokens` and OpenAI's `max_output_tokens`; on Claude it bounds thinking and answer together, per request.
 - **Retries.** Up to 2, with backoff, and only for `rateLimited`, `serverProblem` and `timeout` — never for a
   round that already produced text or a tool call on that attempt. A retry does not use an iteration; its tokens
   count toward the budget.

@@ -119,7 +119,7 @@ final class AgentLoop {
         // conversation window dead code until Build 2b — so the mitigation is the same: `AgentLoop.live`
         // wires the REAL meter, and a production loop is built ONLY through `live`.
         spendGate: AgentSpendGate? = nil,
-        maxOutputTokens: Int = 4096,
+        maxOutputTokens: Int = 16000,
         now: @escaping () -> Date = Date.init,
         backoff: @escaping (Int) async -> Void = { attempt in
             try? await Task.sleep(nanoseconds: UInt64(attempt) * 500_000_000)
