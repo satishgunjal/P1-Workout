@@ -3,8 +3,9 @@ import XCTest
 
 /// P19–P21 — the Claude adapter's stream decoder (feature "coach-claude-provider", slice 8, decisions 20 and 21):
 /// text deltas as their lines arrive, the usage arithmetic, a tool call with its payload handed back, and the other
-/// endings. NO network: every stream here is a list of RECORDED lines, fed one by one to the pure
-/// `ClaudeStreamDecoder`.
+/// endings. P7 — the cut-off ending (feature "coach-claude-default", slice 5, decisions 16 and 17): `stop_reason`
+/// `max_tokens` gives `usage`, `outputLimitReached`, `completed`, and no other ending gives `outputLimitReached`.
+/// NO network: every stream here is a list of RECORDED lines, fed one by one to the pure `ClaudeStreamDecoder`.
 @MainActor
 final class ClaudeStreamDecoderTests: XCTestCase {
 
@@ -331,8 +332,62 @@ final class ClaudeStreamDecoderTests: XCTestCase {
         XCTAssertTrue(payloads(result.events).isEmpty, "no payload")
         XCTAssertEqual(result.events, [.textDelta("Checking"),
                                        .usage(inputTokens: 100, outputTokens: 4096, reasoningTokens: 0),
+                                       .outputLimitReached,
                                        .completed])
         XCTAssertNil(result.failure)
+    }
+
+    // MARK: - P7 — the cut-off ending (coach-claude-default, slice 5)
+
+    func testMaxTokens_textInTwoDeltas_givesTheDeltasAsTheyArrive_thenUsageOutputLimitReachedCompleted() {
+        let lines = [
+            #"data: {"type":"message_start","message":{"id":"msg_rec_cut","type":"message","role":"assistant","content":[],"stop_reason":null,"usage":{"input_tokens":120,"output_tokens":1}}}"#,
+            #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half an "}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ans"}}"#,
+            #"data: {"type":"content_block_stop","index":0}"#,
+            #"data: {"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":16000}}"#,
+            #"data: {"type":"message_stop"}"#,
+        ]
+        let result = run(lines)
+        let usage = LLMEvent.usage(inputTokens: 120, outputTokens: 16000, reasoningTokens: 0)
+
+        XCTAssertEqual(result.perLine[2], [.textDelta("Half an ")], "the first delta is emitted by its own line")
+        XCTAssertEqual(result.perLine[3], [.textDelta("ans")], "the second delta is emitted by its own line")
+        for index in [0, 1, 4, 5] {
+            XCTAssertEqual(result.perLine[index], [], "line \(index) emits nothing")
+        }
+        XCTAssertEqual(result.perLine[6], [usage, .outputLimitReached, .completed],
+                       "message_stop gives usage, then outputLimitReached, then completed")
+        XCTAssertEqual(result.events, [.textDelta("Half an "), .textDelta("ans"), usage, .outputLimitReached, .completed])
+        XCTAssertEqual(result.events.filter { $0 == .outputLimitReached }.count, 1, "outputLimitReached exactly once")
+        XCTAssertTrue(toolCalls(result.events).isEmpty)
+        XCTAssertTrue(payloads(result.events).isEmpty)
+        XCTAssertNil(result.failure)
+    }
+
+    func testEndTurnAndToolUse_emitNoOutputLimitReached() {
+        let text = run(textLines)
+        let tool = run(toolLines)
+
+        XCTAssertFalse(text.events.contains(.outputLimitReached), "end_turn gives no outputLimitReached")
+        XCTAssertFalse(tool.events.contains(.outputLimitReached), "tool_use gives no outputLimitReached")
+        XCTAssertEqual(text.events, [.textDelta("Squat "), .textDelta("volume "), .textDelta("is up 8%."),
+                                     .usage(inputTokens: 2400, outputTokens: 30, reasoningTokens: 20),
+                                     .completed])
+        let toolPayloads = payloads(tool.events)
+        XCTAssertEqual(toolPayloads.count, 1, "exactly one payload")
+        XCTAssertEqual(tool.events, [.textDelta("Let me check."),
+                                     .toolCall(id: "toolu_rec_A", name: "get_training_summary",
+                                               argumentsJSON: #"{"range":"last_month"}"#),
+                                     .toolCall(id: "toolu_rec_B", name: "list_sessions", argumentsJSON: "{}"),
+                                     .assistantPayload(toolPayloads.first ?? ""),
+                                     .usage(inputTokens: 2000, outputTokens: 50, reasoningTokens: 40),
+                                     .completed])
+        XCTAssertEqual(run(endingLines("end_turn")).events,
+                       [.usage(inputTokens: 80, outputTokens: 3, reasoningTokens: 0), .completed])
+        XCTAssertNil(text.failure)
+        XCTAssertNil(tool.failure)
     }
 
     func testRefusal_isUsageThenAnUnknownFailure_neverACompletedTurn() {

@@ -157,7 +157,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   pipe tables itself. A line with a `|` is a table only when the next line is a delimiter row; alignment markers
   are accepted but every column is leading-aligned; ragged rows are padded to the widest; cells wrap rather than
   scroll sideways; a header-only table renders without crashing. No third-party dependency.
-- A degraded turn shows "Stopped before finishing — this is the partial answer."
+- A degraded turn shows "Stopped before finishing — this is the partial answer." A degraded turn is one that ran
+  out of rounds or token budget, or — on Claude — a reply stopped at the reply limit (16,000 tokens): the text that
+  arrived stays on screen and in the thread, with the same line and no error message (agent-layer.md "The loop").
 - Files: `Agent/CoachModel.swift`, `Agent/StreamingTapProvider.swift`, `Views/MarkdownText.swift`,
   `Views/CoachView.swift`.
 

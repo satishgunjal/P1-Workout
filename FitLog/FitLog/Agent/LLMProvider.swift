@@ -200,6 +200,11 @@ enum LLMEvent: Equatable {
     case assistantPayload(String)
     /// Token accounting for the response. Emitted once, at completion.
     case usage(inputTokens: Int, outputTokens: Int, reasoningTokens: Int)
+    /// This response stopped because it reached the request's output limit (`LLMRequest.maxOutputTokens`), so its
+    /// answer is cut off (decisions 16 and 17 of "coach-claude-default"). An adapter emits it at most once per
+    /// response, after the usage and directly before `completed`. Not output: it does not count toward the retry
+    /// rule. The loop ends the turn `degraded` on it (decision 18).
+    case outputLimitReached
     /// The response finished cleanly.
     case completed
 }

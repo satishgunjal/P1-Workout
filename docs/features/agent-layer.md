@@ -273,10 +273,13 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `functionCall`, or a `toolResult`. A function-call message may also carry `assistantPayload` — a provider's own
   content of the response that made the call, handed back to it — nil by default and nil on every other message.
 - **Events.** `textDelta`, `toolCall(id, name, argumentsJSON)`, `assistantPayload(String)`, `usage(input, output,
-  reasoning)` — reasoning tokens are their own field — and `completed`. `assistantPayload` is the assistant's
-  content of this response as a JSON array string, sent at most once per response, after its tool calls; the loop
-  hands it back on the first function-call echo (below). It is never stored and never shown, and it is not output
-  for the retry rule.
+  reasoning)` — reasoning tokens are their own field — `outputLimitReached` and `completed`. `assistantPayload` is
+  the assistant's content of this response as a JSON array string, sent at most once per response, after its tool
+  calls; the loop hands it back on the first function-call echo (below). It is never stored and never shown, and it
+  is not output for the retry rule. `outputLimitReached` says this response stopped because it reached the request's
+  output limit: an adapter emits it at most once per response, after the usage and directly before `completed`; it
+  is not output for the retry rule, and the loop ends the turn `degraded` on it (below). Only the Claude adapter
+  emits it.
 - **Errors.** `LLMError.failure(AgentFailure)`, `.cancelled`, `.missingKey`. Retry and backoff belong to the loop.
 - **The adapter.** `OpenAIResponsesProvider` targets the OpenAI Responses API with `stream: true` and `store:
   false`. Every message maps 1:1 into the request's `input` in order (nothing is hoisted into `instructions`), so
@@ -284,7 +287,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   it skips undecodable lines; `response.completed` and `response.incomplete` both emit usage then `completed`;
   `response.failed` and `error` events throw a classified failure. An HTTP error body is read up to 4,000
   characters. It never emits `assistantPayload` and ignores one on a message: its body is the same, byte for byte,
-  with or without it.
+  with or without it. It never emits `outputLimitReached`.
 - **The Claude adapter.** `ClaudeMessagesProvider` targets Anthropic's Messages API. **Request side:** its body comes
   from the pure `ClaudeRequestBody.body(for:)`, encoded with sorted keys (`ClaudeRequestBody.data(for:)`), so two
   builds of the same request give the same bytes. Top-level fields: `model`, `max_tokens` (the request's
@@ -334,9 +337,10 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `tool_use` (`id`, `name`, `input` = the parsed arguments) — then usage, then `completed`; if any tool block's
   arguments are not a JSON object, the response fails as `unknown` ("Claude tool_use arguments are not a JSON
   object") with no events. `refusal` → usage, then an `unknown` failure ("Claude stop_reason: refusal"), never a
-  completed turn. `model_context_window_exceeded` → usage, then `conversationTooLong`. `end_turn`, `stop_sequence`,
-  `pause_turn`, `max_tokens` and any other or missing reason → usage, then `completed`: never a tool call or a
-  payload, so a tool call cut off by `max_tokens` is never emitted. **An `error` event** → the failure
+  completed turn. `model_context_window_exceeded` → usage, then `conversationTooLong`. `max_tokens` → usage, then
+  `outputLimitReached`, then `completed`, in one step (the text deltas were already emitted by their own lines).
+  `end_turn`, `stop_sequence`, `pause_turn` and any other or missing reason → usage, then `completed`. Neither gives
+  a tool call or a payload, so a tool call cut off by `max_tokens` is never emitted. **An `error` event** → the failure
   `ClaudeFailureClassifier.classify(streamEventPayload:)` gives. After `message_stop` or a failure every later line
   gives nothing.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
@@ -457,9 +461,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   hint to narrow the request) — never chopped. Every request carries the reply limit `maxOutputTokens`, 16,000
   tokens — the default of `AgentLoop`'s initialiser, which `AgentLoop.live` does not override — sent as Claude's
   `max_tokens` and OpenAI's `max_output_tokens`; on Claude it bounds thinking and answer together, per request.
+- **A reply cut at the limit.** A round whose stream carried `outputLimitReached` ends the turn `degraded`: the text
+  that arrived stays and is stored, its usage counts as it arrived, no further round is sent (even if the round also
+  carried tool calls), the turn has no error message, and nothing is retried with a higher limit. The budget check
+  keeps its precedence (a budget hit is already `degraded`). Only Claude's `max_tokens` ending emits the event;
+  OpenAI never does — its `response.incomplete` still ends the turn `completed`.
 - **Retries.** Up to 2, with backoff, and only for `rateLimited`, `serverProblem` and `timeout` — never for a
-  round that already produced text or a tool call on that attempt. A retry does not use an iteration; its tokens
-  count toward the budget.
+  round that already produced text or a tool call on that attempt (`assistantPayload`, usage and
+  `outputLimitReached` are not output). A retry does not use an iteration; its tokens count toward the budget.
 - **Outcomes.** `.ran(turn)`, `.consentRequired(scope:)` or `.capReached(message:)`. A turn that starts always
   writes exactly one `AgentTurn` — completed, degraded, failed or cancelled. A provider that cannot stream records
   a `failed` turn and sends nothing. `lastFailure` exposes the last turn's classified failure to the surface.
@@ -1258,8 +1267,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `ClaudeMessagesProviderTests`.
 - **The Claude stream: text deltas emitted as their lines arrive; usage with the cache tokens in the input and the
   thinking tokens out of the output; a tool call only at `stop_reason` `tool_use`, its arguments joined, with ONE
-  payload of every block in block order (signatures kept, an empty text block left out); `max_tokens` never emits a
-  cut-off call; a refusal never completes.** → `ClaudeStreamDecoderTests`.
+  payload of every block in block order (signatures kept, an empty text block left out); `max_tokens` gives usage,
+  `outputLimitReached`, `completed` and never emits a cut-off call; `end_turn` and `tool_use` give no
+  `outputLimitReached`; a refusal never completes.** → `ClaudeStreamDecoderTests`
+  (`testMaxTokens_afterAToolUseBlockBegan_emitsNoToolCallAndNoPayload`,
+  `testMaxTokens_textInTwoDeltas_givesTheDeltasAsTheyArrive_thenUsageOutputLimitReachedCompleted`,
+  `testEndTurnAndToolUse_emitNoOutputLimitReached`).
+- **A round that carried `outputLimitReached` ends the turn `degraded` — one `AgentTurn` with the text and the usage,
+  no error message, no further round; the same stream without the event completes.** → `AIProviderCutOffTurnTests`
+  (`testCutOff_firstRound_isOneDegradedTurn_keepingTheTextAndTheUsage`,
+  `testCutOff_afterAToolRound_isDegraded_withTheText_twoRequests`, `testSameStreamWithoutTheEvent_isCompleted`).
 - **Claude's failure map: the nine rules in order — the credit message wins over the status; a spend limit is
   outOfCredit, never rateLimited; a refused key is keyProblem; a stream event gives the same category as the same
   type over HTTP; the provider's `mapStatus` uses Claude's map.** → `ClaudeFailureClassifierTests`.

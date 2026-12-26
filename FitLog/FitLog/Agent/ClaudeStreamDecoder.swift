@@ -22,8 +22,9 @@ struct ClaudeStreamStep {
 /// * **Endings, by `stop_reason`, at `message_stop`.** `tool_use` → one `toolCall` per tool block in block order,
 ///   one `assistantPayload` (every block in block order, sorted keys — handed back to Claude on the next request),
 ///   `usage`, `completed`. `refusal` → `usage`, then an `unknown` failure. `model_context_window_exceeded` → `usage`,
-///   then `conversationTooLong`. Any other or missing reason (`end_turn`, `max_tokens`, …) → `usage`, `completed`:
-///   never a tool call or a payload, so a cut-off tool call is never emitted.
+///   then `conversationTooLong`. `max_tokens` → `usage`, `outputLimitReached`, `completed` (decisions 16 and 17 of
+///   "coach-claude-default"). Any other or missing reason (`end_turn`, `stop_sequence`, `pause_turn`, …) → `usage`,
+///   `completed`. Neither of these two gives a tool call or a payload, so a cut-off tool call is never emitted.
 /// * **An `error` event** → the failure from `ClaudeFailureClassifier.classify(streamEventPayload:)`.
 /// After `message_stop` or a failure, every later line gives an empty step.
 struct ClaudeStreamDecoder {
@@ -161,6 +162,10 @@ struct ClaudeStreamDecoder {
             return ClaudeStreamStep(events: [usageEvent],
                                     failure: AgentFailure(.conversationTooLong,
                                                           detail: "Claude stop_reason: model_context_window_exceeded"))
+        case "max_tokens"?:
+            // The reply was cut at the request's output limit: the text deltas were already emitted by their own
+            // lines; no tool call and no payload (a cut-off tool call is never emitted).
+            return ClaudeStreamStep(events: [usageEvent, .outputLimitReached, .completed])
         default:
             return ClaudeStreamStep(events: [usageEvent, .completed])
         }

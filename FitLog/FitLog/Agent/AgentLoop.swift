@@ -33,6 +33,8 @@ import SwiftData
 ///   already produced output (text or a tool call): that round fails instead, so streamed text is never
 ///   duplicated. A retry does NOT consume an iteration, but its tokens DO count toward the budget.
 /// - **Cancellable mid-stream** → `cancelled` with whatever partial text arrived, still recorded.
+/// - **A reply cut at the output limit** (the stream carried `outputLimitReached`) → `degraded` with the text and
+///   usage that arrived; no further round, no error message, no retry.
 /// - **Conversation window (Phase 5.2 Build 1, L10):** the last `historyExchangeLimit` exchanges are
 ///   prepended as context, **TEXT ONLY** — a past turn's tool calls and tool results are NEVER resent
 ///   (L10b; see `ConversationHistoryProviding` for why that clause is the load-bearing one). The
@@ -410,6 +412,11 @@ final class AgentLoop {
                 status = .cancelled; break iterations
             case .budgetExceeded:
                 status = .degraded; break iterations
+            case .outputLimitReached:
+                // The reply was cut at the request's output limit (decision 18 of "coach-claude-default"): the turn
+                // ends degraded with the text and usage that arrived — no further round (even if the round also
+                // carried tool calls), no error message, no retry.
+                status = .degraded; break iterations
             case .answered(let toolCalls, let assistantPayload):
                 if toolCalls.isEmpty {
                     status = .completed; break iterations   // final text, no tools → done (a payload is dropped)
@@ -472,6 +479,7 @@ final class AgentLoop {
         case failed(AgentFailure, retries: Int)   // the classified failure + how many retries were spent
         case cancelled
         case budgetExceeded
+        case outputLimitReached   // the stream carried `LLMEvent.outputLimitReached`: the reply was cut off
     }
 
     private struct ToolCallEvent {
@@ -490,7 +498,7 @@ final class AgentLoop {
     /// attempt (`producedOutput`, reset at the top of every attempt). A round that has already streamed text
     /// FAILS instead: the text is already in `text` (inout, shared across rounds) and already on screen via the
     /// streaming tap, so a retry would show and store it twice. Usage events are not output — a retry after
-    /// usage alone duplicates nothing.
+    /// usage alone duplicates nothing — and neither is `outputLimitReached`.
     private func performRound(messages: [LLMMessage], text: inout String, totals: inout TokenTotals) async -> RoundResult {
         var attempt = 0
         while true {
@@ -507,6 +515,8 @@ final class AgentLoop {
                 // Local to ONE attempt of ONE round: a retried attempt starts without one.
                 var assistantPayload: String?
                 var budgetHit = false
+                // Whether THIS attempt's stream carried `outputLimitReached` (a reply cut at the output limit).
+                var limitReached = false
                 var firstDeltaThisRound = true
                 for try await event in stream {
                     switch event {
@@ -537,12 +547,18 @@ final class AgentLoop {
                         totals.output += output
                         totals.reasoning += reasoning
                         if totals.total > effectiveTokenBudget { budgetHit = true }
+                    case .outputLimitReached:
+                        // Not output (`producedOutput` untouched): the retry rule is unchanged.
+                        limitReached = true
                     case .completed:
                         break
                     }
                     if budgetHit { break }
                 }
-                return budgetHit ? .budgetExceeded : .answered(toolCalls, assistantPayload: assistantPayload)
+                // The budget keeps its precedence (a budget hit is already degraded).
+                if budgetHit { return .budgetExceeded }
+                if limitReached { return .outputLimitReached }
+                return .answered(toolCalls, assistantPayload: assistantPayload)
             } catch let error as LLMError {
                 switch error {
                 case .failure(let failure):
