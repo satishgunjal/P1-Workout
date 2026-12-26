@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-26 — coach-claude-default, slice 6: a bodyweight exercise has no estimated one-rep max in Coach's prompt](#2026-12-26--coach-claude-default-slice-6-a-bodyweight-exercise-has-no-estimated-one-rep-max-in-coachs-prompt)
 - [2026-12-26 — Coach's default is Claude Sonnet 5.6 at effort medium, in every build; OpenAI stays a choice in debug builds](#2026-12-26--coachs-default-is-claude-sonnet-56-at-effort-medium-in-every-build-openai-stays-a-choice-in-debug-builds)
 - [2026-12-18 — /gate, /plant and /capture may be started on the Workshop's order](#2026-12-18--gate-plant-and-capture-may-be-started-on-the-workshops-order)
 - [2026-12-18 — Two backup guards after workout-stored-day: the stored day across time zones, and no doubled workout or set](#2026-12-18--two-backup-guards-after-workout-stored-day-the-stored-day-across-time-zones-and-no-doubled-workout-or-set)
@@ -444,7 +445,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 427 entries -->
+<!-- index: 428 entries -->
+
+---
+
+## 2026-12-26 — coach-claude-default, slice 6: a bodyweight exercise has no estimated one-rep max in Coach's prompt
+WHY: slice 6 of 7 of the feature "coach-claude-default" (its decisions and slice 1 are the 2026-12-26 entry "Coach's default is Claude Sonnet 5.6 at effort medium, in every build; OpenAI stays a choice in debug builds", directly below; that entry is not changed — this log is append-only, so slice 6's choices are recorded here). This is the prompt's sentence of that entry's DECISION (8). The app itself has no estimated one-rep max for a bodyweight exercise such as pull-up or dip, so a figure Coach worked out for one would contradict the app's own numbers. Built in 2e5486c.
+DECISION (the feature's decisions 20 and 21, the operator's, 2026-12-26):
+- (1) Coach never computes or offers an estimated one-rep max for a bodyweight exercise (pull-up, dip); it speaks of the top added-load set or the reps instead. WHY: the app itself has none for them, and a figure the model works out would contradict the app's own numbers.
+- (2) The sentence is UNIVERSAL guidance, true on every turn, so it sits in the base system prompt, not in a tool description (CLAUDE.md "AGENT GUIDANCE IS LAYERED"). It stands in the prompt's second paragraph, directly after "…so claim you cannot see something only after empty." and before "Retrieving does not oblige you to lead with the data."
+- (3) The prompt's version moves from `coach-scope-14` to `coach-scope-15`, so turn stamps tell the two prompts apart.
+- (4) An estimated one-rep max for weighted pull-up and dip is a separate feature (the operator, 2026-12-26). `docs/metrics.md`, the Progress screen, the personal records, Coach's tools and the golden set are not touched.
+BUILT — SLICE 6 (2e5486c): one sentence in the second paragraph of `CoachSystemPrompt.text`, word for word: "A bodyweight exercise such as pull-up or dip has no estimated one-rep max in this app: never work one out yourself and never offer to; speak of the top added-load set or the reps instead."; `CoachSystemPrompt.version` `coach-scope-14` → `coach-scope-15`; the other eleven paragraphs unchanged. New unit test P9, `AgentHealthPromptTests.testOneRepMaxSentence_exactlyOnce_afterTheUnavailableSentence` (exactly once, in the second paragraph, after the `unavailable` sentence and before the retrieving sentence); `AgentHealthPromptTests`' literal copy of the second paragraph follows the new text; `AgentLayeringTests.testPromptVersion_isCoachScope15` (was `…isCoachScope14`). `docs/features/agent-layer.md` "System prompt and memory injection" and its invariant-and-guard list updated. No tool description or tool result changed; no schema change, no picture.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f795) and (f796) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f795) the sentence decides "no estimated one-rep max" by exercise type, while the code decides it by load kind (an e1RM only for external-load sets, `docs/metrics.md`), so a user's custom bodyweight-style exercise set to an external load kind gets a Swift-computed e1RM from the tools, and the base prompt can lead Coach to withhold or deny it — the conflict between an always-on rule and code-held truth that CLAUDE.md "AGENT GUIDANCE IS LAYERED" warns about; nothing is written or lost (score 6); (f796) the type doc comment's list "The rules it expresses, all preserved" in `CoachSystemPrompt.swift` does not name the new rule; only the version history on `version` does (score 1). The review's one unscored note — that it could not compare the sentence with the approved wording because the feature file is not in the repository — was answered by the operator's accept; it is not a follow-up.
+ALSO RECORDED:
+- (1) Slice 6 of 7 of the feature "coach-claude-default" is done; slice 7 follows.
+- (2) Follow-ups (f795) and (f796), from this slice's reviews; the record round adds none.
+- (3) No phone check this slice; the feature's phone checks are written at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
