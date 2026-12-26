@@ -1,11 +1,13 @@
 import XCTest
 
 /// P7 on screen — the AI Provider group on Settings → Developer Tools (feature "coach-claude-provider", slice 4,
-/// decision 7). The main Settings screen holds none of the group. On Developer Tools the group comes first, above the
-/// API Key group: its header, the Provider menu reading "OpenAI", the Model menu reading "gpt-5.6-terra" and the exact
-/// footnote. The Provider menu offers exactly "OpenAI" then "Anthropic"; picking Anthropic shows `claude-sonnet-5-5`,
-/// and the Model menu then offers exactly the three Claude ids in order. Opus picked, then OpenAI, then Anthropic again
-/// shows opus; leaving the screen and coming back keeps the choice. Pictures: `settings-32`, `settings-33`.
+/// decision 7; Claude's list per feature "coach-claude-default", slice 1, P3). The main Settings screen holds none of
+/// the group. On Developer Tools the group comes first, above the API Key group: its header, the Provider menu reading
+/// "OpenAI", the Model menu reading "gpt-5.6-terra" and the exact footnote. The Provider menu offers exactly "OpenAI"
+/// then "Anthropic"; picking Anthropic shows `claude-sonnet-5-6`, and the Model menu then offers exactly the three
+/// Claude ids in order — `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` — and no other id. `claude-opus-5-6`
+/// picked, then OpenAI, then Anthropic again shows `claude-opus-5-6`; leaving the screen and coming back keeps the
+/// choice. Pictures: `settings-32`, `settings-33`.
 ///
 /// A UI-test launch keeps the choice in memory, starting at the default (OpenAI), so nothing here is left behind.
 final class AIProviderGroupUITests: XCTestCase {
@@ -14,7 +16,7 @@ final class AIProviderGroupUITests: XCTestCase {
 
     private let footnote = "Debug builds only. Coach uses this provider and model from your next question."
     private let providers = ["OpenAI", "Anthropic"]
-    private let claudeIds = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+    private let claudeIds = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
     private var modelIds: [String] { ["gpt-5.6-terra"] + claudeIds }
 
     override func setUpWithError() throws {
@@ -93,7 +95,7 @@ final class AIProviderGroupUITests: XCTestCase {
         pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
                        "the Provider row reads Anthropic")
-        assertModelRow(reads: "claude-sonnet-5-5", "after picking Anthropic")
+        assertModelRow(reads: "claude-sonnet-5-6", "after picking Anthropic")
 
         // 7. The picture: the menu gone, the group in frame.
         let modelRow = settingsElement("aiModelPicker", in: app)
@@ -108,7 +110,7 @@ final class AIProviderGroupUITests: XCTestCase {
         shot("settings-32-ai-provider-anthropic-dark")
 
         // 8. The Model menu: exactly the three Claude ids, in order.
-        openSettingsMenu(row: "aiModelPicker", showing: "claude-sonnet-5-5", in: app)
+        openSettingsMenu(row: "aiModelPicker", showing: "claude-sonnet-5-6", in: app)
         var lastMinY: (id: String, minY: CGFloat)?
         for id in claudeIds {
             guard let item = lastHittableButton(id) else {
@@ -123,14 +125,14 @@ final class AIProviderGroupUITests: XCTestCase {
             .matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "claude-", "gpt-"))
             .allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.map { $0.label })
         XCTAssertEqual(offered, Set(claudeIds), "the Model menu offers exactly the three Claude ids")
-        if let opus = lastHittableButton("claude-opus-5-5") {
+        if let opus = lastHittableButton("claude-opus-5-6") {
             XCTAssertTrue(frameSettles(opus), "the opus item's frame settles before the picture")
         }
         shot("settings-33-ai-provider-model-menu-dark")
 
         // 9. Pick opus.
-        pickSettingsMenuOption("claude-opus-5-5", row: "aiModelPicker", among: modelIds, in: app)
-        assertModelRow(reads: "claude-opus-5-5", "after picking opus")
+        pickSettingsMenuOption("claude-opus-5-6", row: "aiModelPicker", among: modelIds, in: app)
+        assertModelRow(reads: "claude-opus-5-6", "after picking opus")
 
         // 10. OpenAI: its one model.
         pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
@@ -140,7 +142,7 @@ final class AIProviderGroupUITests: XCTestCase {
 
         // 11. Anthropic again: opus is remembered.
         pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
-        assertModelRow(reads: "claude-opus-5-5", "after picking Anthropic again")
+        assertModelRow(reads: "claude-opus-5-6", "after picking Anthropic again")
 
         // 12. Leave and come back: the choice is kept.
         goBackToSettings(from: "Developer Tools", in: app)
@@ -148,7 +150,7 @@ final class AIProviderGroupUITests: XCTestCase {
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) {
             currentSettingsRowValue("aiProviderPicker", among: providers, in: app) == "Anthropic"
         }, "reopened, the Provider row reads Anthropic — it reads '\(settingsRowText("aiProviderPicker", in: app))'")
-        assertModelRow(reads: "claude-opus-5-5", "reopened")
+        assertModelRow(reads: "claude-opus-5-6", "reopened")
     }
 
     // MARK: - Helpers

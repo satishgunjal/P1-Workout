@@ -2,15 +2,17 @@ import XCTest
 @testable import FitLog
 
 /// P1 — the pure resolver of the stored provider choice, and the provider catalog in `AgentConfiguration`
-/// (feature "coach-claude-provider", slice 1). Every expected value is a LITERAL here, never read back from the
-/// app's own lists, so a changed list or a mispaired endpoint turns a test RED. No UserDefaults, no network.
+/// (feature "coach-claude-provider", slice 1; Claude's list per feature "coach-claude-default", slice 1:
+/// `claude-sonnet-5-6` (the default), `claude-opus-5-6`, `claude-haiku-5-5`). Every expected value is a LITERAL
+/// here, never read back from the app's own lists, so a changed list or a mispaired endpoint turns a test RED. No
+/// UserDefaults, no network.
 @MainActor
 final class AIProviderResolverTests: XCTestCase {
 
     private let openAIEndpoint = "https://api.openai.com/v1/responses"
     private let claudeEndpoint = "https://api.anthropic.com/v1/messages"
     private let openAIModels = ["gpt-5.6-terra"]
-    private let claudeModels = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+    private let claudeModels = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -52,12 +54,12 @@ final class AIProviderResolverTests: XCTestCase {
     }
 
     func testStoredAnthropic_withNoModel_resolvesToSonnetAtTheClaudeEndpoint() {
-        assertClaude(resolve("anthropic"), model: "claude-sonnet-5-5", "anthropic, no model")
+        assertClaude(resolve("anthropic"), model: "claude-sonnet-5-6", "anthropic, no model")
     }
 
     func testStoredAnthropic_withAListedModel_resolvesToThatModel() {
         assertClaude(resolve("anthropic", anthropic: "claude-haiku-5-5"), model: "claude-haiku-5-5", "haiku")
-        assertClaude(resolve("anthropic", anthropic: "claude-opus-5-5"), model: "claude-opus-5-5", "opus")
+        assertClaude(resolve("anthropic", anthropic: "claude-opus-5-6"), model: "claude-opus-5-6", "opus")
     }
 
     func testUnknownProviderWord_resolvesToOpenAI() {
@@ -67,8 +69,8 @@ final class AIProviderResolverTests: XCTestCase {
     }
 
     func testStoredModelNotInTheProvidersList_resolvesToThatProvidersDefault() {
-        for model in ["gpt-5.6-terra", "claude-nope", ""] {
-            assertClaude(resolve("anthropic", anthropic: model), model: "claude-sonnet-5-5",
+        for model in ["gpt-5.6-terra", "claude-nope", "", "claude-sonnet-5-5", "claude-opus-5-5"] {
+            assertClaude(resolve("anthropic", anthropic: model), model: "claude-sonnet-5-6",
                          "anthropic + \"\(model)\"")
         }
         for model in ["claude-opus-5-5", "gpt-4"] {
@@ -77,25 +79,26 @@ final class AIProviderResolverTests: XCTestCase {
     }
 
     func testModelRememberedForTheOtherProvider_isNotRead() {
-        assertClaude(resolve("anthropic", openAI: "claude-haiku-5-5", anthropic: nil), model: "claude-sonnet-5-5",
+        assertClaude(resolve("anthropic", openAI: "claude-haiku-5-5", anthropic: nil), model: "claude-sonnet-5-6",
                      "haiku in the OpenAI slot is not Anthropic's")
-        assertOpenAIDefault(resolve("openai", anthropic: "claude-opus-5-5"),
+        assertOpenAIDefault(resolve("openai", anthropic: "claude-opus-5-6"),
                             "opus in the Anthropic slot is not OpenAI's")
     }
 
     func testHonourStoredChoiceNo_returnsTheOpenAIDefault_whateverIsStored() {
-        assertOpenAIDefault(resolve("anthropic", anthropic: "claude-opus-5-5", honour: false), "anthropic + opus")
+        assertOpenAIDefault(resolve("anthropic", anthropic: "claude-opus-5-6", honour: false), "anthropic + opus")
         assertOpenAIDefault(resolve("anthropic", honour: false), "anthropic, no model")
         assertOpenAIDefault(resolve("gemini", openAI: "garbage", anthropic: "garbage", honour: false),
                             "gemini + garbage")
-        let honoured = resolve("anthropic", anthropic: "claude-opus-5-5", honour: true)
+        let honoured = resolve("anthropic", anthropic: "claude-opus-5-6", honour: true)
         XCTAssertEqual(honoured.provider, .anthropic)
-        XCTAssertEqual(honoured.modelId, "claude-opus-5-5")
+        XCTAssertEqual(honoured.modelId, "claude-opus-5-6")
     }
 
     func testProviderModelAndEndpointAlwaysBelongTogether() {
         let words: [String?] = [nil, "openai", "anthropic", "gemini"]
-        let slots: [String?] = [nil, "gpt-5.6-terra", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "x"]
+        let slots: [String?] = [nil, "gpt-5.6-terra", "claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5",
+                                "claude-sonnet-5-5", "claude-opus-5-5", "x"]
         var checked = 0
         for word in words {
             for openAISlot in slots {
@@ -117,7 +120,7 @@ final class AIProviderResolverTests: XCTestCase {
                         // The exact expectation, from the literal lists above.
                         if honour && word == "anthropic" {
                             let expected = anthropicSlot.flatMap { claudeModels.contains($0) ? $0 : nil }
-                                ?? "claude-sonnet-5-5"
+                                ?? "claude-sonnet-5-6"
                             XCTAssertEqual(c.provider, .anthropic, label)
                             XCTAssertEqual(c.modelId, expected, label)
                         } else {
@@ -129,7 +132,7 @@ final class AIProviderResolverTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(checked, 4 * 6 * 6 * 2)
+        XCTAssertEqual(checked, 4 * 8 * 8 * 2)
     }
 
     func testCatalog_providersModelsDefaultsEndpointsAndVersion() {
@@ -139,12 +142,43 @@ final class AIProviderResolverTests: XCTestCase {
         XCTAssertEqual(AIProvider.openAI.displayName, "OpenAI")
         XCTAssertEqual(AIProvider.anthropic.displayName, "Anthropic")
         XCTAssertEqual(AIProvider.openAI.modelIds, ["gpt-5.6-terra"])
-        XCTAssertEqual(AIProvider.anthropic.modelIds, ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"])
+        XCTAssertEqual(AIProvider.anthropic.modelIds, ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"])
         XCTAssertEqual(AIProvider.openAI.defaultModelId, "gpt-5.6-terra")
-        XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-5")
+        XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-6")
         XCTAssertEqual(AIProvider.openAI.endpoint.absoluteString, "https://api.openai.com/v1/responses")
         XCTAssertEqual(AIProvider.anthropic.endpoint.absoluteString, "https://api.anthropic.com/v1/messages")
         XCTAssertEqual(AgentConfiguration.anthropicVersion, "2026-10-21")
         XCTAssertEqual(AgentConfiguration().provider, .openAI)
+    }
+
+    /// P1 (feature "coach-claude-default"): `standard(for: .anthropic, modelId:)` reads an unlisted or nil id —
+    /// the two 5.5 models that left the menu, the other provider's id — as `claude-sonnet-5-6`, keeps each of the
+    /// three listed ids, and pairs each with the Claude endpoint; a stored Anthropic slot holding a 5.5 id reads
+    /// `claude-sonnet-5-6` through the pure resolver. Every expected value is a literal.
+    func testStandardForAnthropic_unlistedIdsReadSonnet56_listedIdsAreKept() {
+        let unlisted: [String?] = [nil, "claude-sonnet-5-5", "claude-opus-5-5", "gpt-5.6-terra"]
+        for m in unlisted {
+            let c = AgentConfiguration.standard(for: .anthropic, modelId: m)
+            let label = "standard(for: .anthropic, modelId: \(m ?? "nil"))"
+            XCTAssertEqual(c.provider, .anthropic, label)
+            XCTAssertEqual(c.modelId, "claude-sonnet-5-6", label)
+            XCTAssertEqual(c.endpoint.absoluteString, "https://api.anthropic.com/v1/messages", label)
+        }
+        for m in ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"] {
+            let c = AgentConfiguration.standard(for: .anthropic, modelId: m)
+            let label = "standard(for: .anthropic, modelId: \(m))"
+            XCTAssertEqual(c.provider, .anthropic, label)
+            XCTAssertEqual(c.modelId, m, label)
+            XCTAssertEqual(c.endpoint.absoluteString, "https://api.anthropic.com/v1/messages", label)
+        }
+        for stored in ["claude-sonnet-5-5", "claude-opus-5-5"] {
+            let c = AIProviderResolver.configuration(
+                stored: AIProviderStoredChoice(providerWord: "anthropic", openAIModel: nil, anthropicModel: stored),
+                honourStoredChoice: true)
+            XCTAssertEqual(c.provider, .anthropic, "stored Anthropic slot \(stored)")
+            XCTAssertEqual(c.modelId, "claude-sonnet-5-6", "stored Anthropic slot \(stored)")
+            XCTAssertEqual(c.endpoint.absoluteString, "https://api.anthropic.com/v1/messages",
+                           "stored Anthropic slot \(stored)")
+        }
     }
 }

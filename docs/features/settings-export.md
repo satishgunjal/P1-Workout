@@ -520,10 +520,10 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - **AI Provider** — the choice of AI provider and model (`Agent/AIProviderChoiceModel.swift`, `#if DEBUG`), three
     list rows: the **Provider** menu row (`aiProviderPicker`), offering "OpenAI" then "Anthropic"; the **Model** menu
     row (`aiModelPicker`), offering the chosen provider's model ids as they are — `gpt-5.6-terra` for OpenAI;
-    `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, in that order, for Anthropic; and the footnote
+    `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`, in that order, for Anthropic; and the footnote
     (`aiProviderFootnote`), exactly "Debug builds only. Coach uses this provider and model from your next question."
     One model is remembered per provider: picking a provider stores only the provider and shows that provider's
-    remembered model — its default (`gpt-5.6-terra`, `claude-sonnet-5-5`) on the first pick — so choosing the other
+    remembered model — its default (`gpt-5.6-terra`, `claude-sonnet-5-6`) on the first pick — so choosing the other
     provider and back again finds the model chosen before. The choice is kept in UserDefaults in a debug build, and in
     memory, starting at OpenAI with `gpt-5.6-terra`, for a UI-test launch. Coach's next question goes to the chosen
     provider with the chosen model; with no key stored for that provider, Coach sends nothing and shows "Coach isn't
@@ -1321,9 +1321,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`.
 - **The AI Provider group comes first, above the API Key header, and the main screen holds none of it; the Provider
   row reads "OpenAI" and its menu offers exactly "OpenAI" then "Anthropic"; the Model row reads `gpt-5.6-terra`; after
-  picking "Anthropic" the Model row reads `claude-sonnet-5-5` and its menu offers exactly `claude-sonnet-5-5`,
-  `claude-haiku-5-5`, `claude-opus-5-5`, in that order; after `claude-opus-5-5`, then "OpenAI", then "Anthropic" again
-  it reads `claude-opus-5-5`, and still does after leaving Developer Tools and coming back; the footnote reads exactly
+  picking "Anthropic" the Model row reads `claude-sonnet-5-6` and its menu offers exactly `claude-sonnet-5-6`,
+  `claude-opus-5-6`, `claude-haiku-5-5`, in that order, and no other id; after `claude-opus-5-6`, then "OpenAI", then
+  "Anthropic" again it reads `claude-opus-5-6`, and still does after leaving Developer Tools and coming back; the
+  footnote reads exactly
   "Debug builds only. Coach uses this provider and model from your next question.", once** →
   `AIProviderGroupUITests.testAIProviderGroup_menusFollowTheProvider_andRememberTheModel_dark`
   (`settings-32-ai-provider-anthropic-dark`, `settings-33-ai-provider-model-menu-dark`); one remembered model per
@@ -1331,7 +1332,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   → `AIProviderChoiceModelTests`.
 - **The Golden Set screen's estimate follows the chosen model: with the default choice it reads "~$1.62" and "an
   estimated $1.62 total" (gpt-5.6-terra's list price); after picking "Anthropic" it reads "~$1.44" and "an estimated
-  $1.44 total" (claude-sonnet-5-5's); the placeholder figure, $1.24, never shows** →
+  $1.44 total" (claude-sonnet-5-6's); the placeholder figure, $1.24, never shows** →
   `AIProviderGoldenSetUITests.testGoldenSetEstimate_followsTheChosenModel`.
 - **The API Key group holds two key blocks in order — "OpenAI" (label, `agentKeyStatus`, `agentKeyField` with "Paste
   OpenAI API key", Save, Clear), then "Anthropic" (label, `anthropicKeyStatus`, `anthropicKeyField` with "Paste

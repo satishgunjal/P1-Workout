@@ -347,12 +347,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   "Consent and spend"; the golden-set estimate is at the chosen model's row, "Evaluation"). `AgentConfiguration()` is
   the OpenAI default: OpenAI,
   `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`. Its `extension AIProvider` holds each provider's
-  models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-5`
-  (the default), `claude-haiku-5-5`, `claude-opus-5-5` — and its endpoint: OpenAI's Responses API
+  models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-6`
+  (the default), `claude-opus-5-6`, `claude-haiku-5-5` — and its endpoint: OpenAI's Responses API
   (`https://api.openai.com/v1/responses`) or Anthropic's Messages API (`https://api.anthropic.com/v1/messages`).
   The Anthropic API version is `AgentConfiguration.anthropicVersion`, `2026-10-21`. Effort is `low` for every
   model. `AgentConfiguration.standard(for:modelId:)` is the one place that pairs a provider with its model and
-  endpoint: a nil or unlisted model id becomes the provider's default.
+  endpoint: a nil or unlisted model id becomes the provider's default — so a stored or passed id that has left the
+  list (e.g. `claude-sonnet-5-5`, `claude-opus-5-5`) reads as `claude-sonnet-5-6`, and nothing rewrites the stored
+  value.
 - **The choice.** Which provider and model Coach is to use is a device preference in UserDefaults under three keys —
   `agentProvider` (the raw word), `agentModelOpenAI` and `agentModelAnthropic` (`UserDefaultsKeys`) — not schema
   and not in the backup. One model is remembered per provider, and each provider reads only its own slot. Reads
@@ -505,8 +507,10 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **Spend.** `AgentSpendMeter` reads this calendar month's `AgentTurn` rows (every status), prices each turn at
   its own stored model's list price, and sums those costs; the last-turn figure is priced by that turn's own
   model. The price table is `AgentConfiguration.listPrices(forModelId:)`, in USD per million input / output /
-  reasoning tokens, matched on the exact id: `gpt-5.6-terra` 2.00 / 12.00 / 12.00, `claude-sonnet-5-5` 2.00 /
-  10.00 / 10.00, `claude-haiku-5-5` 0.10 / 0.50 / 0.50, `claude-opus-5-5` 4.00 / 20.00 / 20.00, and any other id
+  reasoning tokens, matched on the exact id, six rows: `gpt-5.6-terra` 2.00 / 12.00 / 12.00, `claude-sonnet-5-6`
+  2.00 / 10.00 / 10.00, `claude-opus-5-6` 4.00 / 20.00 / 20.00, `claude-haiku-5-5` 0.10 / 0.50 / 0.50,
+  `claude-sonnet-5-5` 2.00 / 10.00 / 10.00 and `claude-opus-5-5` 4.00 / 20.00 / 20.00 — the two 5.5 rows stay after
+  their models left the menu, so a turn made earlier with one of them is priced by its own row — and any other id
   1.25 / 10.00 / 10.00 (the placeholder row). A meter given an explicit price set prices every turn with that set
   (tests only). The four production meters — the loop's gate in `AgentLoop.live`, the Settings Coach row, Settings
   → Coach's Usage group and Developer Tools' Coach Spend — pass no price set, so they use the table. Cost is
@@ -1181,7 +1185,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testAtTheCap_theLoopMakesZEROProviderCalls_andWritesNoTurn`.
 - **Cost is computed, never stored** (A46). → `AgentSpendTests.testChangingThePrices_repricesTheSameStoredTurns`.
 - **Each turn is priced at its own model's list price; the production meters use the table.** →
-  `AIProviderPricesTests.testPriceTable_givesEachModelItsOwnRow`, `testPriceTable_anyOtherIdGetsThePlaceholderRow`,
+  `AIProviderPricesTests.testPriceTable_givesEachModelItsOwnRow`,
+  `testPriceTable_newClaudeModels_haveTheirOwnRows_oldRowsUnchanged` (the `claude-sonnet-5-6` and `claude-opus-5-6`
+  rows, the four older rows unchanged, and the golden estimate at `claude-sonnet-5-6`'s row),
+  `testPriceTable_anyOtherIdGetsThePlaceholderRow`,
   `testMeterWithNoPrices_sumsEachTurnAtItsOwnModelsPrice`, `testMeterWithNoPrices_lastTurnIsPricedByItsOwnModel`,
   `testMeterWithExplicitPrices_pricesEveryTurnWithThatSet`, `testSeededSpendTurns_readAtListPrices`,
   `testLive_withNoSpendGate_stopsAtTheCapAnOpusTurnReaches` (control:
@@ -1261,7 +1268,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).
 - **The provider choice: the resolver's rules, a provider always paired with its own model and endpoint, honoured
-  only when told to.** → `AIProviderResolverTests` (the catalog literals included). **One remembered model per
+  only when told to.** → `AIProviderResolverTests` (the catalog literals included: Anthropic's list exactly
+  `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` and its default `claude-sonnet-5-6`; an id that left
+  the list, `claude-sonnet-5-5` or `claude-opus-5-5`, passed or stored, reads `claude-sonnet-5-6` →
+  `testStandardForAnthropic_unlistedIdsReadSonnet56_listedIdsAreKept`). **One remembered model per
   provider, kept across two stores, only the three keys written; the store in each build and test run.** →
   `AIProviderChoiceStoreTests`. The `#if DEBUG` and simulator checks that feed the source's mode → NO GUARD (the
   pure `mode` is tested, and the unit-test host's own source).

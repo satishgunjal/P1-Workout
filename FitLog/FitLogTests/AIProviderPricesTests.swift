@@ -6,7 +6,9 @@ import SwiftData
 /// and 26). The price table gives each of the four models its own list-price row and every other id the placeholder
 /// row; a meter with no explicit prices sums each turn at its own model's price and prices the last turn by its own
 /// model; a meter with an explicit set prices every turn with that set; the seeded spend reads at gpt-5.6-terra's list
-/// price; and the loop built by `AgentLoop.live` with no spend gate stops at the cap an Opus turn reaches.
+/// price; and the loop built by `AgentLoop.live` with no spend gate stops at the cap an Opus turn reaches. P2 of
+/// feature "coach-claude-default" (slice 1): `claude-sonnet-5-6` and `claude-opus-5-6` have their own rows too, the
+/// four older rows are unchanged, and the golden estimate at `claude-sonnet-5-6`'s row is not the placeholder's.
 ///
 /// Every id and price here is a LITERAL, never read back from the app, so a swapped row or one set for every turn
 /// turns a test RED. No live API: a stub provider counts its sends. `UserDefaults.standard` is never written — the
@@ -107,6 +109,35 @@ final class AIProviderPricesTests: XCTestCase {
         for id in ["some-other-model", "", "claude-sonnet-5", "CLAUDE-OPUS-5-5"] {
             assertRow(AgentConfiguration.listPrices(forModelId: id), 1.25, 10.00, 10.00, "'\(id)'")
         }
+    }
+
+    /// P2 (feature "coach-claude-default"): the two new Claude models each have their own row, the four old rows
+    /// keep their figures, near-miss ids get the placeholder, and the golden estimate at claude-sonnet-5-6's row is
+    /// the estimate at 2.00 / 10.00 / 10.00, not the placeholder's. Every figure is a literal.
+    func testPriceTable_newClaudeModels_haveTheirOwnRows_oldRowsUnchanged() {
+        assertRow(AgentConfiguration.listPrices(forModelId: "claude-sonnet-5-6"), 2.00, 10.00, 10.00,
+                  "claude-sonnet-5-6")
+        assertRow(AgentConfiguration.listPrices(forModelId: "claude-opus-5-6"), 4.00, 20.00, 20.00, "claude-opus-5-6")
+
+        assertRow(AgentConfiguration.listPrices(forModelId: "gpt-5.6-terra"), 2.00, 12.00, 12.00, "gpt-5.6-terra")
+        assertRow(AgentConfiguration.listPrices(forModelId: "claude-sonnet-5-5"), 2.00, 10.00, 10.00,
+                  "claude-sonnet-5-5")
+        assertRow(AgentConfiguration.listPrices(forModelId: "claude-haiku-5-5"), 0.10, 0.50, 0.50, "claude-haiku-5-5")
+        assertRow(AgentConfiguration.listPrices(forModelId: "claude-opus-5-5"), 4.00, 20.00, 20.00, "claude-opus-5-5")
+
+        for id in ["claude-sonnet-5-7", "claude-opus-5-6 ", "CLAUDE-SONNET-5-6"] {
+            assertRow(AgentConfiguration.listPrices(forModelId: id), 1.25, 10.00, 10.00, "'\(id)'")
+        }
+
+        let cases = GoldenSetCatalog.cases.count
+        let atRow = GoldenTokenEstimate.estimatedUSD(
+            cases: cases, prices: AgentConfiguration.listPrices(forModelId: "claude-sonnet-5-6"))
+        let atLiteral = GoldenTokenEstimate.estimatedUSD(
+            cases: cases,
+            prices: AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 10.00, reasoningPerMillionUSD: 10.00))
+        let atPlaceholder = GoldenTokenEstimate.estimatedUSD(cases: cases, prices: AgentTokenPrices())
+        XCTAssertEqual(atRow, atLiteral, accuracy: 1e-9, "the golden estimate at claude-sonnet-5-6's own row")
+        XCTAssertNotEqual(atRow, atPlaceholder, "claude-sonnet-5-6's estimate is not the placeholder's")
     }
 
     // MARK: - P3. The meter

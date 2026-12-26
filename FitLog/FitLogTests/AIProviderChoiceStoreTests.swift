@@ -35,19 +35,19 @@ final class AIProviderChoiceStoreTests: XCTestCase {
     /// Anthropic, then opus, then OpenAI, then Anthropic again — asserting every step.
     private func runTheSequence(on store: AIProviderChoiceStore,
                                 file: StaticString = #filePath, line: UInt = #line) {
-        assertReads(store, provider: .openAI, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-5",
+        assertReads(store, provider: .openAI, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-6",
                     "fresh", file: file, line: line)
         store.setProvider(.anthropic)
-        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-5",
+        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-6",
                     "Anthropic chosen", file: file, line: line)
-        store.setModelId("claude-opus-5-5", for: .anthropic)
-        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-5",
+        store.setModelId("claude-opus-5-6", for: .anthropic)
+        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-6",
                     "opus chosen", file: file, line: line)
         store.setProvider(.openAI)
-        assertReads(store, provider: .openAI, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-5",
+        assertReads(store, provider: .openAI, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-6",
                     "OpenAI chosen", file: file, line: line)
         store.setProvider(.anthropic)
-        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-5",
+        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-6",
                     "Anthropic chosen again", file: file, line: line)
     }
 
@@ -56,7 +56,7 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         runTheSequence(on: store)
         let c = AIProviderResolver.configuration(stored: store.stored(), honourStoredChoice: true)
         XCTAssertEqual(c.provider, .anthropic)
-        XCTAssertEqual(c.modelId, "claude-opus-5-5")
+        XCTAssertEqual(c.modelId, "claude-opus-5-6")
         XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint)
     }
 
@@ -66,7 +66,7 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         runTheSequence(on: a)
         guard let second = UserDefaults(suiteName: suite.name) else { return XCTFail("could not reopen the suite") }
         let b = UserDefaultsAIProviderChoiceStore(defaults: second)
-        assertReads(b, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-5", "store B")
+        assertReads(b, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-opus-5-6", "store B")
         XCTAssertEqual(b.stored(), a.stored())
     }
 
@@ -90,7 +90,7 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         XCTAssertEqual(Set(domain.keys), ["agentProvider", "agentModelOpenAI", "agentModelAnthropic"])
         XCTAssertEqual(domain["agentProvider"] as? String, "anthropic")
         XCTAssertEqual(domain["agentModelOpenAI"] as? String, "gpt-5.6-terra")
-        XCTAssertEqual(domain["agentModelAnthropic"] as? String, "claude-opus-5-5")
+        XCTAssertEqual(domain["agentModelAnthropic"] as? String, "claude-opus-5-6")
     }
 
     func testRawStoredValues_readThroughTheRules() {
@@ -103,10 +103,10 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         wrongModel.set("gpt-5.6-terra", forKey: "agentModelAnthropic")
         let store = UserDefaultsAIProviderChoiceStore(defaults: wrongModel)
         XCTAssertEqual(store.provider, .anthropic)
-        XCTAssertEqual(store.modelId(for: .anthropic), "claude-sonnet-5-5")
+        XCTAssertEqual(store.modelId(for: .anthropic), "claude-sonnet-5-6")
 
         let claudeInOpenAI = makeSuite().defaults
-        claudeInOpenAI.set("claude-opus-5-5", forKey: "agentModelOpenAI")
+        claudeInOpenAI.set("claude-opus-5-6", forKey: "agentModelOpenAI")
         XCTAssertEqual(UserDefaultsAIProviderChoiceStore(defaults: claudeInOpenAI).modelId(for: .openAI),
                        "gpt-5.6-terra")
     }

@@ -1,16 +1,17 @@
 import XCTest
 @testable import FitLog
 
-/// P7 below the screen — the AI Provider group's model (feature "coach-claude-provider", slice 4, decision 7): a fresh
-/// model shows OpenAI and its one model; picking Anthropic shows `claude-sonnet-5-5` and the three Claude ids in order,
-/// writing only the provider word; a model chosen for Anthropic is remembered across a switch to OpenAI and back; the
-/// picks land in the injected store, so a second model over it starts where the first left off; the footnote is exact.
-/// Every model here is built over an `InMemoryAIProviderChoiceStore` — never the live source, never `.standard`. (The
-/// model is `#if DEBUG`; the test target builds Debug, so it is visible.)
+/// P7 below the screen — the AI Provider group's model (feature "coach-claude-provider", slice 4, decision 7; Claude's
+/// list per feature "coach-claude-default", slice 1): a fresh model shows OpenAI and its one model; picking Anthropic
+/// shows `claude-sonnet-5-6` and the three Claude ids in order (`claude-sonnet-5-6`, `claude-opus-5-6`,
+/// `claude-haiku-5-5`), writing only the provider word; a model chosen for Anthropic is remembered across a switch to
+/// OpenAI and back; the picks land in the injected store, so a second model over it starts where the first left off;
+/// the footnote is exact. Every model here is built over an `InMemoryAIProviderChoiceStore` — never the live source,
+/// never `.standard`. (The model is `#if DEBUG`; the test target builds Debug, so it is visible.)
 @MainActor
 final class AIProviderChoiceModelTests: XCTestCase {
 
-    private let claudeIds = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+    private let claudeIds = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -30,7 +31,7 @@ final class AIProviderChoiceModelTests: XCTestCase {
         let model = AIProviderChoiceModel(store: store)
         model.pickProvider(.anthropic)
         XCTAssertEqual(model.provider, .anthropic)
-        XCTAssertEqual(model.modelId, "claude-sonnet-5-5")
+        XCTAssertEqual(model.modelId, "claude-sonnet-5-6")
         XCTAssertEqual(model.modelOptions, claudeIds)
         let stored = store.stored()
         XCTAssertEqual(stored.providerWord, "anthropic", "the provider word is stored")
@@ -48,7 +49,7 @@ final class AIProviderChoiceModelTests: XCTestCase {
         runTheSequence(on: store)
         let second = AIProviderChoiceModel(store: store)
         XCTAssertEqual(second.provider, .anthropic, "a second model over the same store starts at Anthropic")
-        XCTAssertEqual(second.modelId, "claude-opus-5-5", "and at the remembered opus")
+        XCTAssertEqual(second.modelId, "claude-opus-5-6", "and at the remembered opus")
         XCTAssertEqual(second.modelOptions, claudeIds)
 
         let preset = InMemoryAIProviderChoiceStore()
@@ -72,25 +73,25 @@ final class AIProviderChoiceModelTests: XCTestCase {
         let model = AIProviderChoiceModel(store: store)
 
         model.pickProvider(.anthropic)
-        XCTAssertEqual(model.modelId, "claude-sonnet-5-5", "Anthropic picked: sonnet", file: file, line: line)
+        XCTAssertEqual(model.modelId, "claude-sonnet-5-6", "Anthropic picked: sonnet", file: file, line: line)
 
-        model.pickModel("claude-opus-5-5")
-        XCTAssertEqual(model.modelId, "claude-opus-5-5", "opus picked", file: file, line: line)
-        XCTAssertEqual(store.stored().anthropicModel, "claude-opus-5-5", "opus is stored for Anthropic",
+        model.pickModel("claude-opus-5-6")
+        XCTAssertEqual(model.modelId, "claude-opus-5-6", "opus picked", file: file, line: line)
+        XCTAssertEqual(store.stored().anthropicModel, "claude-opus-5-6", "opus is stored for Anthropic",
                        file: file, line: line)
 
         model.pickProvider(.openAI)
         XCTAssertEqual(model.provider, .openAI, "OpenAI picked", file: file, line: line)
         XCTAssertEqual(model.modelId, "gpt-5.6-terra", "OpenAI picked: gpt-5.6-terra", file: file, line: line)
         XCTAssertEqual(model.modelOptions, ["gpt-5.6-terra"], "OpenAI's one option", file: file, line: line)
-        XCTAssertEqual(store.stored().anthropicModel, "claude-opus-5-5", "the store still holds opus for Anthropic",
+        XCTAssertEqual(store.stored().anthropicModel, "claude-opus-5-6", "the store still holds opus for Anthropic",
                        file: file, line: line)
         XCTAssertNil(store.stored().openAIModel, "nothing is written to OpenAI's slot", file: file, line: line)
         XCTAssertEqual(store.stored().providerWord, "openai", file: file, line: line)
 
         model.pickProvider(.anthropic)
         XCTAssertEqual(model.provider, .anthropic, "Anthropic picked again", file: file, line: line)
-        XCTAssertEqual(model.modelId, "claude-opus-5-5", "Anthropic again: opus is remembered", file: file, line: line)
+        XCTAssertEqual(model.modelId, "claude-opus-5-6", "Anthropic again: opus is remembered", file: file, line: line)
         XCTAssertEqual(model.modelOptions, claudeIds, "Anthropic again: the three options", file: file, line: line)
     }
 }

@@ -98,13 +98,19 @@ struct AgentConfiguration {
 
     /// THE price table (A8: every price literal lives in this file): the list price, in USD per million input,
     /// output and reasoning tokens, of the model whose EXACT id is `modelId` (no lowercasing, no prefix match).
-    /// Any other id — an old turn's model, a typo, an id this table doesn't know yet — gets the placeholder row
-    /// `AgentTokenPrices()` (1.25 / 10 / 10). The spend meter prices each stored turn through this by the turn's
-    /// own `modelId`. List prices: an ESTIMATE, not a bill (prompt caching and other discounts are not seen).
+    /// The table keeps the rows of models that have left the menu (`claude-sonnet-5-5`, `claude-opus-5-5`), so a
+    /// turn made earlier with such a model is still priced by its own row. Any other id — a typo, an id this table
+    /// doesn't know yet — gets the placeholder row `AgentTokenPrices()` (1.25 / 10 / 10). The spend meter prices
+    /// each stored turn through this by the turn's own `modelId`. List prices: an ESTIMATE, not a bill (prompt
+    /// caching and other discounts are not seen).
     static func listPrices(forModelId modelId: String) -> AgentTokenPrices {
         switch modelId {
         case "gpt-5.6-terra":
             return AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 12.00, reasoningPerMillionUSD: 12.00)
+        case "claude-sonnet-5-6":
+            return AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 10.00, reasoningPerMillionUSD: 10.00)
+        case "claude-opus-5-6":
+            return AgentTokenPrices(inputPerMillionUSD: 4.00, outputPerMillionUSD: 20.00, reasoningPerMillionUSD: 20.00)
         case "claude-sonnet-5-5":
             return AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 10.00, reasoningPerMillionUSD: 10.00)
         case "claude-haiku-5-5":
@@ -123,7 +129,7 @@ extension AIProvider {
     nonisolated var modelIds: [String] {
         switch self {
         case .openAI: return ["gpt-5.6-terra"]
-        case .anthropic: return ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+        case .anthropic: return ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
         }
     }
 
@@ -131,7 +137,7 @@ extension AIProvider {
     nonisolated var defaultModelId: String {
         switch self {
         case .openAI: return "gpt-5.6-terra"
-        case .anthropic: return "claude-sonnet-5-5"
+        case .anthropic: return "claude-sonnet-5-6"
         }
     }
 

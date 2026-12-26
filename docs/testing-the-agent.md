@@ -175,7 +175,7 @@ key in the environment (never a file, never committed):
    `ANTHROPIC_API_KEY` with `GOLDEN_PROVIDER=anthropic` for Claude (the `agent-benchmark` precedent — key from env
    only, never printed). How it reaches the simulator: "Running the harness (invocation)" below.
 2. Run the harness **once per model** (the current model, then the candidate — e.g. `gpt-5.6-terra`, then
-   `claude-sonnet-5-5`), each over the full golden set against the real tools + the data fixture (section 4).
+   `claude-sonnet-5-6`), each over the full golden set against the real tools + the data fixture (section 4).
 3. **Record, per case:** the answer; the tools called, in order, with count; tokens split
    **input / output / reasoning** (reasoning is billed and invisible — never fold it into output); cost at
    **that model's** prices; duration; and any failure or degradation.
@@ -185,8 +185,9 @@ key in the environment (never a file, never committed):
    Build 11) — otherwise the comparison moves more than one variable.
 
 **Prices per model — resolved.** A COST comparison needs prices per model. The app now has them:
-`AgentConfiguration.listPrices(forModelId:)` is a per-model list-price table (the four models Coach can use;
-any other id gets the placeholder row), read by the spend meter and by the in-app Golden Set screen's estimate.
+`AgentConfiguration.listPrices(forModelId:)` is a per-model list-price table of six rows (the four models Coach can
+use, and `claude-sonnet-5-5` and `claude-opus-5-5`, kept so turns made earlier with them are priced by their own
+row; any other id gets the placeholder row), read by the spend meter and by the in-app Golden Set screen's estimate.
 The provider capability declaration still carries no price (the Build 6 decision stands — price is as much an
 account fact as a provider fact), and 11c-report keeps its own dated, sourced table (below). See
 `docs/decisions.md` 2026-08-27 (the model-swap comparison requirement) and 2026-08-22 (Build 6).
@@ -219,7 +220,7 @@ read (Q10).
   adapters Coach uses — with the harness's environment key reader (`EnvKeyProvider`) in place of the Keychain. Order
   in the test: the `GOLDEN_CASE` filter, then the provider, then the key check.
 - **Run knobs (env):** `GOLDEN_MODEL` (default: the provider's default model — `gpt-5.6-terra` or
-  `claude-sonnet-5-5`; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
+  `claude-sonnet-5-6`; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
   can be tried), `GOLDEN_EFFORT` (default `low`) — passed via `AgentConfiguration` with the provider's own endpoint,
   so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** — 11c-report computes
   frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's `~/fitlog-golden-runs` host path,
@@ -349,11 +350,13 @@ cost**. It reads JSON only — **no model call, no key, no network, no gate spen
   list. Markdown to stdout (redirect to keep it).
 - **Prices live IN the report** (`priceTable` in `main.swift`), each row dated and sourced — a table of its own,
   separate from the app's `AgentConfiguration.listPrices(forModelId:)` (the two carry the same figures for the
-  four models today). The table is a map `modelId → rates`, per 1M tokens:
+  six models today). The table is a map `modelId → rates`, per 1M tokens:
 
   | Model | Input | Output | Reasoning | Source | Verified |
   | --- | --- | --- | --- | --- | --- |
   | `gpt-5.6-terra` | $2.00 | $12.00 | $12.00 (the output meter) | OpenAI pricing page (developers.openai.com/api/docs/pricing) | 2026-08-30 |
+  | `claude-sonnet-5-6` | $2.00 | $10.00 | $10.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-26 |
+  | `claude-opus-5-6` | $4.00 | $20.00 | $20.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-26 |
   | `claude-sonnet-5-5` | $2.00 | $10.00 | $10.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
   | `claude-haiku-5-5` | $0.10 | $0.50 | $0.50 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
   | `claude-opus-5-5` | $4.00 | $20.00 | $20.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
@@ -368,7 +371,7 @@ cost**. It reads JSON only — **no model call, no key, no network, no gate spen
 - **Quality stays a human read (Q10).** The report places the answer beside `knownGood` for comparison; it does
   NOT grade.
 - **Multi-run** (the model-swap comparison seam): pass several run JSONs → per-case side-by-side — e.g. a terra
-  run beside a Claude run; all four models are priced.
+  run beside a Claude run; all six models are priced.
 - **Run it:**
   ```
   cd tools/agent-report

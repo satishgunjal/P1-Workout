@@ -1,10 +1,11 @@
 import XCTest
 
 /// P24 on screen — the Golden Set screen's estimate follows the chosen model (feature "coach-claude-provider",
-/// slice 10, decision 29). Launched with `-uitestGoldenSet`, so the runner is inert; Run is never tapped and nothing is
-/// sent. With the default choice (OpenAI, `gpt-5.6-terra`) the screen reads "~$1.62" and its footnote "an estimated
-/// $1.62 total"; after picking Anthropic on Developer Tools (`claude-sonnet-5-5`), the screen opened again reads
-/// "~$1.44" and "an estimated $1.44 total". The placeholder figure, $1.24, appears at neither moment. No picture.
+/// slice 10, decision 29; Anthropic's default model per feature "coach-claude-default", slice 1). Launched with
+/// `-uitestGoldenSet`, so the runner is inert; Run is never tapped and nothing is sent. With the default choice
+/// (OpenAI, `gpt-5.6-terra`) the screen reads "~$1.62" and its footnote "an estimated $1.62 total"; after picking
+/// Anthropic on Developer Tools (`claude-sonnet-5-6`), the screen opened again reads "~$1.44" and "an estimated $1.44
+/// total". The placeholder figure, $1.24, appears at neither moment. No picture.
 ///
 /// A UI-test launch keeps the choice in memory, starting at the default (OpenAI), so nothing here is left behind.
 final class AIProviderGoldenSetUITests: XCTestCase {
@@ -12,7 +13,7 @@ final class AIProviderGoldenSetUITests: XCTestCase {
     let app = XCUIApplication()
 
     private let providers = ["OpenAI", "Anthropic"]
-    private let modelIds = ["gpt-5.6-terra", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+    private let modelIds = ["gpt-5.6-terra", "claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -46,8 +47,8 @@ final class AIProviderGoldenSetUITests: XCTestCase {
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
                        "the Provider row reads Anthropic")
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) {
-            currentSettingsRowValue("aiModelPicker", among: modelIds, in: app) == "claude-sonnet-5-5"
-        }, "the Model row reads claude-sonnet-5-5 — it reads '\(settingsRowText("aiModelPicker", in: app))'")
+            currentSettingsRowValue("aiModelPicker", among: modelIds, in: app) == "claude-sonnet-5-6"
+        }, "the Model row reads claude-sonnet-5-6 — it reads '\(settingsRowText("aiModelPicker", in: app))'")
 
         // 3. The Golden Set again: sonnet's figure.
         openGoldenSet()

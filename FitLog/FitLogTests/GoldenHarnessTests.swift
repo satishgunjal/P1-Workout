@@ -286,7 +286,7 @@ final class GoldenHarnessTests: XCTestCase {
         XCTAssertEqual(Self.keyVariable(for: try Self.goldenProvider(from: nil)), "OPENAI_API_KEY",
                        "unset GOLDEN_PROVIDER reads OPENAI_API_KEY, as before")
         XCTAssertEqual(AIProvider.openAI.defaultModelId, "gpt-5.6-terra", "GOLDEN_MODEL unset, OpenAI")
-        XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-5", "GOLDEN_MODEL unset, Anthropic")
+        XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-6", "GOLDEN_MODEL unset, Anthropic")
     }
 
     /// The harness's provider comes from the app's own factory with the environment reader. Constructed only —

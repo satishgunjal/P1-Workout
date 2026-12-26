@@ -328,8 +328,8 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertEqual(aiProvider.label.lowercased(), "ai provider")
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: ["OpenAI", "Anthropic"], in: app), "OpenAI",
                        "the Provider row reads OpenAI")
-        XCTAssertEqual(settingsRowValue("aiModelPicker", among: ["gpt-5.6-terra", "claude-sonnet-5-5",
-                                                                 "claude-haiku-5-5", "claude-opus-5-5"], in: app),
+        XCTAssertEqual(settingsRowValue("aiModelPicker", among: ["gpt-5.6-terra", "claude-sonnet-5-6",
+                                                                 "claude-opus-5-6", "claude-haiku-5-5"], in: app),
                        "gpt-5.6-terra", "the Model row reads gpt-5.6-terra")
         let providerPicker = settingsElement("aiProviderPicker", in: app)
         let modelPicker = settingsElement("aiModelPicker", in: app)

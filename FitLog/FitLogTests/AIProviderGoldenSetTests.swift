@@ -3,11 +3,12 @@ import XCTest
 import SwiftData
 @testable import FitLog
 
-/// P24 — the in-app golden set follows the choice (feature "coach-claude-provider", slice 10, decision 29). With
-/// Anthropic / `claude-sonnet-5-5` chosen, the provider the Golden Set screen's composition builds is the Claude adapter
-/// with a key reader for `anthropic-api-key`, and the screen's estimate is `GoldenTokenEstimate.estimatedUSD` for the
-/// case count at `claude-sonnet-5-5`'s table prices; with OpenAI chosen, `OpenAIResponsesProvider` and
-/// `gpt-5.6-terra`'s prices. A scripted run with Anthropic chosen records `claude-sonnet-5-5` on each result; with
+/// P24 — the in-app golden set follows the choice (feature "coach-claude-provider", slice 10, decision 29; Anthropic's
+/// default model per feature "coach-claude-default", slice 1). With Anthropic / `claude-sonnet-5-6` chosen, the
+/// provider the Golden Set screen's composition builds is the Claude adapter with a key reader for
+/// `anthropic-api-key`, and the screen's estimate is `GoldenTokenEstimate.estimatedUSD` for the
+/// case count at `claude-sonnet-5-6`'s table prices; with OpenAI chosen, `OpenAIResponsesProvider` and
+/// `gpt-5.6-terra`'s prices. A scripted run with Anthropic chosen records `claude-sonnet-5-6` on each result; with
 /// Anthropic chosen and no Anthropic consent stored, the run stops with "consent not granted" and the provider gets no
 /// request. A golden run built with the OpenAI adapter while Anthropic is chosen, or an estimate at the placeholder
 /// prices, turns these RED.
@@ -98,7 +99,7 @@ final class AIProviderGoldenSetTests: XCTestCase {
         }
     }
 
-    /// Anthropic chosen, in memory, with no model stored — so its default, `claude-sonnet-5-5`.
+    /// Anthropic chosen, in memory, with no model stored — so its default, `claude-sonnet-5-6`.
     private func anthropicChosen() -> InMemoryAIProviderChoiceStore {
         let store = InMemoryAIProviderChoiceStore()
         store.setProvider(.anthropic)
@@ -133,7 +134,7 @@ final class AIProviderGoldenSetTests: XCTestCase {
             return XCTFail("Anthropic chosen gives the Claude adapter — got \(type(of: made))")
         }
         XCTAssertEqual(claude.configuration.provider, .anthropic)
-        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-5")
+        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-6")
         XCTAssertEqual(claude.configuration.endpoint.absoluteString, claudeEndpoint)
         XCTAssertTrue(claude.keyProvider is KeychainKeyProvider, "the Keychain reader")
         XCTAssertEqual(account(of: claude.keyProvider), "anthropic-api-key")
@@ -175,7 +176,7 @@ final class AIProviderGoldenSetTests: XCTestCase {
             return XCTFail("Anthropic chosen: the screen's runner builds the Claude adapter — got \(type(of: made))")
         }
         XCTAssertEqual(claude.configuration.provider, .anthropic)
-        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-5")
+        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-6")
         XCTAssertEqual(claude.configuration.endpoint.absoluteString, claudeEndpoint)
         XCTAssertTrue(claude.keyProvider is KeychainKeyProvider, "the Keychain reader")
         XCTAssertEqual(account(of: claude.keyProvider), "anthropic-api-key")
@@ -206,8 +207,8 @@ final class AIProviderGoldenSetTests: XCTestCase {
         XCTAssertEqual(n, 18, "the golden set holds 18 cases")
 
         let figure = GoldenSetComposition.estimateUSD(choice: anthropicChosen())
-        XCTAssertEqual(figure, estimate(atModel: "claude-sonnet-5-5"), accuracy: 1e-9,
-                       "the estimate is at claude-sonnet-5-5's list price")
+        XCTAssertEqual(figure, estimate(atModel: "claude-sonnet-5-6"), accuracy: 1e-9,
+                       "the estimate is at claude-sonnet-5-6's list price")
         XCTAssertNotEqual(figure, placeholderEstimate, "never the placeholder prices")
         XCTAssertNotEqual(figure, estimate(atModel: "gpt-5.6-terra"), "never terra's price while Anthropic is chosen")
         XCTAssertEqual(AgentSpendSummary.money(figure), "$1.44")
@@ -250,13 +251,13 @@ final class AIProviderGoldenSetTests: XCTestCase {
         let rec = try XCTUnwrap(runner.record)
         XCTAssertFalse(rec.partial)
         XCTAssertEqual(rec.results.map(\.caseId), ["c1", "c2"])
-        XCTAssertEqual(rec.results.map(\.modelId), ["claude-sonnet-5-5", "claude-sonnet-5-5"],
+        XCTAssertEqual(rec.results.map(\.modelId), ["claude-sonnet-5-6", "claude-sonnet-5-6"],
                        "each result carries the chosen model")
         XCTAssertFalse(rec.results.contains { $0.modelId == "gpt-5.6-terra" }, "never the default while Anthropic is chosen")
         XCTAssertEqual(rec.results.map(\.reasoningEffort), ["low", "low"])
         let sends = counting.sendCount
         XCTAssertEqual(sends, 2, "one request per case")
-        XCTAssertEqual(counting.modelIds, ["claude-sonnet-5-5", "claude-sonnet-5-5"], "the chosen model is sent")
+        XCTAssertEqual(counting.modelIds, ["claude-sonnet-5-6", "claude-sonnet-5-6"], "the chosen model is sent")
         XCTAssertTrue(try ctx.fetch(FetchDescriptor<AgentTurn>()).isEmpty, "no AgentTurn is left")
 
         // While the app's store holds Anthropic: the screen's provider and estimate, with no choice passed.
@@ -265,8 +266,8 @@ final class AIProviderGoldenSetTests: XCTestCase {
             return XCTFail("Anthropic chosen in the app's store gives the Claude adapter — got \(type(of: made))")
         }
         XCTAssertEqual(account(of: claude.keyProvider), "anthropic-api-key")
-        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-5")
-        XCTAssertEqual(GoldenSetComposition.estimateUSD(), estimate(atModel: "claude-sonnet-5-5"), accuracy: 1e-9)
+        XCTAssertEqual(claude.configuration.modelId, "claude-sonnet-5-6")
+        XCTAssertEqual(GoldenSetComposition.estimateUSD(), estimate(atModel: "claude-sonnet-5-6"), accuracy: 1e-9)
 
         live.setProvider(.openAI)
         XCTAssertEqual(AIProviderChoiceSource.live.provider, .openAI, "the app's store is back at the default")
