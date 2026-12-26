@@ -74,8 +74,10 @@ Models", which require 30-day retention; Anthropic's privacy pages say API input
 offers, `claude-sonnet-5-6` (the default) and `claude-haiku-5-5` are not Covered Models; `claude-opus-5-6`, which only
 a DEBUG build can choose, is one: Anthropic requires 30-day retention of its prompts and answers. Prompt caching is
 on for the stable start of the
-Claude request (the tool list and the system prompt with the user's memory facts): Anthropic keeps that part for
-about five minutes to bill a repeat at a lower price. **Review:** this change was built without a dedicated
+Claude request (the tool list and the system prompt with the user's memory facts), with the one-hour lifetime:
+Anthropic holds that part for at least one hour — its documentation says in memory only, not stored at rest, and
+never shared across organizations — to bill a repeat at a lower price. **Review:** this change was built without a
+dedicated
 security review (the operator's decision, 2026-12-12); one review of the merged change, in the manual loop, is a
 roadmap follow-up to be done before any release work.
 

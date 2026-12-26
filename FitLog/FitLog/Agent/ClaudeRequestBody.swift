@@ -10,7 +10,8 @@ import Foundation
 ///   store.
 /// * **System.** The run of system or developer text messages at the START of the list becomes the top-level
 ///   `system`, one text block each, in order. Only the FIRST block — the system prompt with the user's memory, the
-///   stable start of every request — carries the cache marker, so per-turn content is never cached.
+///   stable start of every request — carries the cache marker, with the one-hour lifetime, so per-turn content is
+///   never cached.
 /// * **Messages.** The rest, in order: two assistant answers in a row join with a blank line; two system notes in a
 ///   row join with a blank line; a run of function-call echoes is ONE assistant message (the first echo's own
 ///   payload handed back verbatim, or one `tool_use` block per echo); a run of tool results is ONE user message of
@@ -77,12 +78,13 @@ enum ClaudeRequestBody {
         return (texts, messages[index...])
     }
 
-    /// One text block per leading system message, in order; the cache marker on the first only.
+    /// One text block per leading system message, in order; the cache marker, with the one-hour lifetime, on the
+    /// first only.
     private static func systemBlocks(_ texts: [String]) -> [[String: Any]] {
         texts.enumerated().map { offset, text -> [String: Any] in
             var block: [String: Any] = ["type": "text", "text": text]
             if offset == 0 {
-                block["cache_control"] = ["type": "ephemeral"]
+                block["cache_control"] = ["type": "ephemeral", "ttl": "1h"]
             }
             return block
         }

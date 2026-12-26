@@ -293,8 +293,10 @@ All code paths are under `FitLog/FitLog/` unless stated.
   (omitted when there is no leading system message) and `messages` (always present, never empty). It never sends
   `thinking`, `temperature`, `top_p`, `top_k`, `tool_choice` or `store`. **System:** the run of system or developer
   messages at the start of the list becomes `system`, one text block each, in order; only the FIRST block — the
-  system prompt with memory — carries `cache_control: {"type": "ephemeral"}`, so the active-session block and the
-  date are never cached. **Messages:** the rest, in order. A user message stays a user message. Two assistant
+  system prompt with memory — carries `cache_control: {"type": "ephemeral", "ttl": "1h"}`, the one-hour lifetime,
+  so the stable start (the tool list and the system prompt with memory) stays cached between questions asked
+  minutes apart; the active-session block and the date are still never cached, and it is the only cache marker of
+  the request. **Messages:** the rest, in order. A user message stays a user message. Two assistant
   answers in a row become one, joined by a blank line; two system notes in a row become one system message, joined
   by a blank line. A run of function-call echoes becomes ONE assistant message: when the first echo carries an
   `assistantPayload` that parses to a JSON array, its content is that array, block for block and field for field
@@ -523,11 +525,13 @@ All code paths are under `FitLog/FitLog/` unless stated.
   computed, never stored (A46). At or over the cap (`agentMonthlyCapUSD`, default $10; $0 means Coach is paused) a
   turn does not start — no provider call, no turn. A failed fetch reports zero spend, so the guardrail fails open.
   The cap is a local guardrail, not enforceable (a reinstall resets it); real enforcement is the release proxy.
-- **The figure is an ESTIMATE at the full list price, not the bill.** Claude's real bill differs: input seen in
-  the last five minutes (the cached prefix) is billed at 5% (Sonnet, Opus) or 10% (Haiku) of the input price, and
-  the first sending of the cached prefix at 125%. So over a turn with tool rounds the estimate reads high, and on a
-  single-round turn after a pause it reads low, by a quarter of the cached prefix's input price. An exact figure
-  needs a stored cached-token count per turn — a schema change, a follow-up.
+- **The figure is an ESTIMATE at the full list price, not the bill.** Claude's real bill differs: the cached
+  prefix (the tool list and the system prompt with memory) is held for at least one hour, and a read of it
+  refreshes that hour. A read of it is billed at 5% (Sonnet, Opus) or 10% (Haiku) of the input price, and its first
+  sending — a one-hour cache write — at twice the input price (200%), while the figure prices every input token at
+  the full price. So over a turn with tool rounds, or a question within the hour of the last, the estimate reads
+  high; on a turn after more than an hour without a question it reads low, by the cached prefix's full input price.
+  An exact figure still needs a stored cached-token count per turn — a schema change, a follow-up.
 - Files: `Agent/AgentConsent.swift`, `Agent/AgentHealthConsentSource.swift`, `Agent/AgentSpend.swift`.
 
 ### Messages sent each turn
@@ -1248,9 +1252,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   stays a system message; OpenAI never gets the marker** (A11). → `ClaudeRequestBodyTests`
   (`testContinuation_*_markerThenTheSignalAsSystem`, `testUserTurn_withTheCopyStatusNote_isUserThenSystem_andNoMarker`,
   `testMessages_areNeverEmpty_andNeverStartWithAnAssistantOrSystemMessage`).
-- **The Claude body and URL request: the fields, the cache marker on the first system block only, the payload
-  handed back verbatim, one user message of tool results, the key in `x-api-key` only, the no-store session, the
-  missing key first (and, with a key, exactly one request).** → `ClaudeRequestBodyTests`;
+- **The Claude body and URL request: the fields, the one-hour cache marker on the first system block only, the
+  payload handed back verbatim, one user message of tool results, the key in `x-api-key` only, the no-store session,
+  the missing key first (and, with a key, exactly one request).** → `ClaudeRequestBodyTests`;
   `ClaudeMessagesProviderTests`.
 - **The Claude stream: text deltas emitted as their lines arrive; usage with the cache tokens in the input and the
   thinking tokens out of the output; a tool call only at `stop_reason` `tool_use`, its arguments joined, with ONE

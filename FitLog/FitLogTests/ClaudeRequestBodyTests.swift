@@ -127,17 +127,37 @@ final class ClaudeRequestBodyTests: XCTestCase {
         let req = request(lead + [user("Q")], tools: twoTools)
         let body = ClaudeRequestBody.body(for: req)
 
+        // P6 (decision 15): the first block's marker carries the one-hour lifetime, written here as a LITERAL.
         let expected: [[String: Any]] = [
-            ["type": "text", "text": "PROMPT+MEMORY", "cache_control": ["type": "ephemeral"]],
+            ["type": "text", "text": "PROMPT+MEMORY", "cache_control": ["type": "ephemeral", "ttl": "1h"]],
             ["type": "text", "text": "ACTIVE SESSION BLOCK"],
             ["type": "text", "text": "Today is 2026-12-12 (Saturday)."],
         ]
         XCTAssertEqual(try json(body["system"]), try json(expected))
         let blocks = try XCTUnwrap(body["system"] as? [[String: Any]])
         XCTAssertEqual(blocks.count, 3)
+        XCTAssertEqual(try json(blocks[0]["cache_control"]), try canonical(#"{"type":"ephemeral","ttl":"1h"}"#),
+                       "the first block's marker is exactly the one-hour one")
         XCTAssertEqual(Set(blocks[1].keys), ["type", "text"], "no cache marker on the active-session block")
         XCTAssertEqual(Set(blocks[2].keys), ["type", "text"], "no cache marker on the date")
-        XCTAssertEqual(occurrences(of: "cache_control", in: try encoded(req)), 1)
+
+        let bodyMessages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        XCTAssertFalse(bodyMessages.isEmpty)
+        for (index, message) in bodyMessages.enumerated() {
+            XCTAssertNil(message["cache_control"], "no cache marker on message \(index)")
+        }
+        let tools = try XCTUnwrap(body["tools"] as? [[String: Any]])
+        XCTAssertEqual(tools.count, 2)
+        for tool in tools {
+            XCTAssertNil(tool["cache_control"], "no cache marker on the tool \(tool["name"] as? String ?? "?")")
+        }
+        XCTAssertNil(body["cache_control"], "no cache marker at the body's top level")
+
+        let text = try encoded(req)
+        XCTAssertEqual(occurrences(of: "cache_control", in: text), 1, "the request's only cache marker")
+        XCTAssertEqual(occurrences(of: "\"ttl\"", in: text), 1, "one lifetime, on the one marker")
+        XCTAssertEqual(try ClaudeRequestBody.data(for: req), try ClaudeRequestBody.data(for: req),
+                       "two builds of the same request give the same bytes")
     }
 
     func testBody_effortNone_hasNoOutputConfig() throws {
