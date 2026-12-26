@@ -576,9 +576,11 @@ signals), `Agent/ClaudeRequestBody.swift`.
 
 ### System prompt and memory injection
 
-- `CoachSystemPrompt.text` is one constant, version `coach-scope-14`, about 5,000 characters. It sets Coach's
+- `CoachSystemPrompt.text` is one constant, version `coach-scope-15`, about 5,000 characters. It sets Coach's
   scope as purpose; tools first, figures from tools only, with the active-session block as the one other valid
-  source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); resolving
+  source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); no
+  worked-out one-rep max for a bodyweight exercise such as pull-up or dip — Coach speaks of the top added-load set
+  or the reps instead (a universal rule in the base prompt); resolving
   names with `resolve_exercise` and asking when ambiguous; asking when an answer would match several days or
   records; relative days from the "Today is" message; answer-first with general knowledge under "General", and
   naming the exercise; brevity; volunteering a figure only as a contrast, confirmation or gap; health and injury
@@ -1290,7 +1292,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The health paragraph (A22, decision 37): exactly once, the old log-only paragraph gone, every other paragraph
   unchanged, no caveat for a reported figure, the not-a-doctor line only with an interpreting answer.** →
   `AgentHealthPromptTests` (strings only; whether Coach follows it is measured by the golden set).
-- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope14`. Bump it with any prompt change.
+- **The one-rep-max sentence (coach-scope-15): exactly once, in the second paragraph after the `unavailable`
+  sentence and before "Retrieving does not oblige…", every other paragraph unchanged.** →
+  `AgentHealthPromptTests.testOneRepMaxSentence_exactlyOnce_afterTheUnavailableSentence`,
+  `testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows it is measured on the phone and by the
+  golden set).
+- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope15`. Bump it with any prompt change.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).

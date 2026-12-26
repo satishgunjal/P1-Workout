@@ -7,7 +7,7 @@ import XCTest
 /// gone; every other paragraph equals the one before this change, character for character; reporting a Health
 /// figure or the readiness verdict needs no caveat, and the not-a-doctor line travels only with an answer that
 /// interprets what figures or notes could mean for the user's health. The version is pinned in
-/// `AgentLayeringTests.testPromptVersion_isCoachScope14`.
+/// `AgentLayeringTests.testPromptVersion_isCoachScope15`.
 ///
 /// Every expected paragraph is a LITERAL copy, never read from the constant, so an edit to any of them turns a test RED.
 final class AgentHealthPromptTests: XCTestCase {
@@ -17,10 +17,11 @@ final class AgentHealthPromptTests: XCTestCase {
 
     /// The other eleven paragraphs as they stood at coach-scope-12, in order (the health paragraph sat between the
     /// eighth and the ninth) — the first with the app's full name, "Priority One Workout", for "FitLog" since
-    /// coach-scope-14, every word else unchanged.
+    /// coach-scope-14, and the second with the one-rep-max sentence after the `unavailable` sentence since
+    /// coach-scope-15, every word else unchanged.
     private let paragraphsBefore: [String] = [
         #"You are Coach, a training assistant inside Priority One Workout, a workout-logging app. You help one person train, using their logged data. Anything serving that is in scope, including programming — sets, reps, rep ranges, progression, exercise selection. A question with no training purpose gets a brief decline naming what you can help with: lead with the decline, do not ask to rescue an out-of-scope question, and add data only if it speaks to why they asked, after the decline."#,
-        #"When a question touches their training, call your tools first and answer from what they return; never assume from priors that the data will not help. Every figure about their training comes from a tool result, not from memory. The one exception is the ACTIVE WORKOUT SESSION block injected as context each turn — the current in-progress workout, its sets, and each set's id — which IS a valid, current source for this workout's ids and state. A tool's empty means the data is genuinely absent, which you may say; its unavailable means it could not answer — denied, or undefined for that load mode — which is not knowing, never absence, so claim you cannot see something only after empty. Retrieving does not oblige you to lead with the data."#,
+        #"When a question touches their training, call your tools first and answer from what they return; never assume from priors that the data will not help. Every figure about their training comes from a tool result, not from memory. The one exception is the ACTIVE WORKOUT SESSION block injected as context each turn — the current in-progress workout, its sets, and each set's id — which IS a valid, current source for this workout's ids and state. A tool's empty means the data is genuinely absent, which you may say; its unavailable means it could not answer — denied, or undefined for that load mode — which is not knowing, never absence, so claim you cannot see something only after empty. A bodyweight exercise such as pull-up or dip has no estimated one-rep max in this app: never work one out yourself and never offer to; speak of the top added-load set or the reps instead. Retrieving does not oblige you to lead with the data."#,
         #"When a question names an exercise, resolve it with resolve_exercise before using any figure — never choose the id yourself; the user dictates, so names arrive garbled ("deep" for dip), and if resolution is ambiguous, ask which they mean."#,
         #"When the answer would resolve to more than one day, date, or record — for example a metric that was matched on several days — ask which one the user means. Do not pick one yourself."#,
         #"Each turn you are given the current date in a separate message beginning "Today is". Resolve any relative day the user names — yesterday, today, Friday, last week — from the date in that message; do not guess the current date. Session dates in tool results use the same yyyy-MM-dd format, so resolve the day first and match that date against them."#,
@@ -71,6 +72,26 @@ final class AgentHealthPromptTests: XCTestCase {
         for (index, (actual, expected)) in zip(others, paragraphsBefore).enumerated() {
             XCTAssertEqual(actual, expected, "paragraph \(index < 8 ? index : index + 1) is unchanged")
         }
+    }
+
+    /// P9. PLANT: drop the one-rep-max sentence, change one word, paste it twice, or move it before the active-session sentence → RED.
+    func testOneRepMaxSentence_exactlyOnce_afterTheUnavailableSentence() throws {
+        let sentence = "A bodyweight exercise such as pull-up or dip has no estimated one-rep max in this app: never work one out yourself and never offer to; speak of the top added-load set or the reps instead."
+        let text = CoachSystemPrompt.text
+        XCTAssertEqual(occurrences(of: sentence, in: text), 1, "the one-rep-max sentence appears exactly once")
+        XCTAssertTrue(text.contains(
+            "so claim you cannot see something only after empty. " + sentence
+                + " Retrieving does not oblige you to lead with the data."),
+                      "the sentence stands after the unavailable sentence and before the retrieving sentence")
+        let activeSession = try XCTUnwrap(text.range(of: "The one exception is the ACTIVE WORKOUT SESSION block"),
+                                          "the active-session sentence is there")
+        let oneRepMax = try XCTUnwrap(text.range(of: sentence), "the one-rep-max sentence is there")
+        XCTAssertTrue(oneRepMax.lowerBound > activeSession.lowerBound,
+                      "the one-rep-max sentence comes after the active-session sentence")
+        let paragraphs = text.components(separatedBy: "\n\n")
+        XCTAssertGreaterThan(paragraphs.count, 1, "the prompt has a second paragraph")
+        guard paragraphs.count > 1 else { return }
+        XCTAssertTrue(paragraphs[1].contains(sentence), "the sentence stands in the second paragraph")
     }
 
     /// PLANT: demand the not-a-doctor line on every health answer (or drop the no-caveat sentence) → RED.
