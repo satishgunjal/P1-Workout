@@ -6,8 +6,9 @@ import Foundation
 ///   `agentModelOpenAI`, `agentModelAnthropic`. Not schema, not in the backup.
 /// - **One remembered model per provider**: each provider reads only its own slot, so choosing the other provider
 ///   and back again finds the model chosen before.
-/// - **Read through the rules** (`AIProviderResolver`, pure): an unknown provider word reads as OpenAI; a missing or
-///   unlisted model reads as that provider's default.
+/// - **Read through the rules** (`AIProviderResolver`, pure): a missing or unknown provider word reads as the app's
+///   default provider, `AIProvider.appDefault` (Anthropic); a missing or unlisted model reads as that provider's
+///   default.
 /// - **Only a DEBUG build honours it** (`AIProviderChoiceSource`): a UI-test launch holds it in memory from the
 ///   default, and a unit-test host does not read it.
 
@@ -21,9 +22,14 @@ struct AIProviderStoredChoice: Equatable {
 /// The rules that turn a stored choice into a provider, a model and a configuration. PURE: no UserDefaults, no
 /// globals — every input is a parameter.
 enum AIProviderResolver {
-    /// "anthropic" gives Anthropic; anything else, nil included, gives OpenAI.
+    /// Exactly "openai" gives OpenAI and exactly "anthropic" gives Anthropic; anything else — nil, the empty word,
+    /// any other word — gives the app's default provider, `AIProvider.appDefault`.
     static func provider(storedWord: String?) -> AIProvider {
-        storedWord == AIProvider.anthropic.rawValue ? .anthropic : .openAI
+        switch storedWord {
+        case AIProvider.openAI.rawValue: return .openAI
+        case AIProvider.anthropic.rawValue: return .anthropic
+        default: return AIProvider.appDefault
+        }
     }
 
     /// The model for `provider`, read ONLY from that provider's own slot. A missing or unlisted id — the other
@@ -38,11 +44,12 @@ enum AIProviderResolver {
         return slot
     }
 
-    /// The configuration for a stored choice. `honourStoredChoice` false gives the OpenAI default whatever is
-    /// stored; true builds the stored provider and its model. Both go through `AgentConfiguration.standard`, the one
-    /// place that pairs a provider with its model and endpoint.
+    /// The configuration for a stored choice. `honourStoredChoice` false gives the app's default provider
+    /// (`AIProvider.appDefault`) with its default model, whatever is stored; true builds the stored provider and its
+    /// model. Both go through `AgentConfiguration.standard`, the one place that pairs a provider with its model and
+    /// endpoint.
     static func configuration(stored: AIProviderStoredChoice, honourStoredChoice: Bool) -> AgentConfiguration {
-        guard honourStoredChoice else { return AgentConfiguration.standard(for: .openAI, modelId: nil) }
+        guard honourStoredChoice else { return AgentConfiguration.standard(for: .appDefault, modelId: nil) }
         let chosen = provider(storedWord: stored.providerWord)
         return AgentConfiguration.standard(for: chosen, modelId: modelId(for: chosen, stored: stored))
     }
@@ -154,7 +161,8 @@ enum AIProviderChoiceSource {
     }()
 
     /// The configuration for the choice in `store` (nil = the app's store, `live`), read when this is called:
-    /// honoured in a DEBUG build, the OpenAI default otherwise — even for a store passed in.
+    /// honoured in a DEBUG build, the app's default provider (`AIProvider.appDefault`) with its default model
+    /// otherwise — even for a store passed in.
     static func configuration(for store: AIProviderChoiceStore?) -> AgentConfiguration {
         AIProviderResolver.configuration(stored: (store ?? live).stored(), honourStoredChoice: isDebugBuild)
     }

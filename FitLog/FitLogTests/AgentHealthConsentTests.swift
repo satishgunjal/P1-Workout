@@ -5,7 +5,9 @@ import XCTest
 ///
 /// The `health` scope is a record of its own, kept per provider by the same key function as the workout consent:
 /// OpenAI's under `fitlog.agent.consent.health`, Anthropic's under `fitlog.agent.consent.health.anthropic`. A workout
-/// grant never satisfies the Health gate and the reverse; an older-version Health grant does not count. Every store
+/// grant never satisfies the Health gate and the reverse; an older-version Health grant does not count. With nothing
+/// chosen the record is Anthropic's, the app's default (feature "coach-claude-default", slice 7, P12), so a test
+/// about OpenAI chooses it explicitly. Every store
 /// here is over its own `UserDefaults(suiteName: "AgentHealthConsentTests.<UUID>")`, removed at teardown — never
 /// `.standard` — with an in-memory choice and a fixed clock. The keys are written as literals on purpose.
 @MainActor
@@ -63,7 +65,8 @@ final class AgentHealthConsentTests: XCTestCase {
     /// Anthropic's Health key.
     func testOpenAIChosen_healthGrantWritesOnlyOpenAIsHealthKey() {
         let store = makeStore()
-        XCTAssertEqual(choice.provider, .openAI, "the choice starts at OpenAI")
+        choice.setProvider(.openAI)
+        XCTAssertEqual(choice.provider, .openAI, "OpenAI is chosen explicitly")
 
         store.setDecision(granted: true, scope: .health)
 
@@ -83,6 +86,7 @@ final class AgentHealthConsentTests: XCTestCase {
     /// OpenAI's record byte for byte.
     func testAnthropicChosen_readsHealthNotGranted_grantWritesOnlyAnthropicsHealthKey() {
         let store = makeStore()
+        choice.setProvider(.openAI)
         store.setDecision(granted: true, scope: .health)
         guard let openAIData = suite.data(forKey: openAIHealthKey) else {
             return XCTFail("a Health grant under OpenAI writes OpenAI's Health key")
@@ -106,9 +110,10 @@ final class AgentHealthConsentTests: XCTestCase {
 
     // MARK: - P1: the scopes never stand in for each other
 
-    /// P1: a granted workout record alone reads Health not granted.
+    /// P1: a granted workout record alone reads Health not granted (OpenAI chosen explicitly).
     func testWorkoutGrantAlone_readsHealthNotGranted() {
         let store = makeStore()
+        choice.setProvider(.openAI)
         store.setDecision(granted: true, scope: .workout)
 
         XCTAssertTrue(store.isGranted(.workout))
@@ -127,14 +132,47 @@ final class AgentHealthConsentTests: XCTestCase {
         XCTAssertNil(store.record(for: .workout))
     }
 
-    /// P1: a granted Health record of version 0 does not count.
+    /// P1: a granted Health record of version 0 does not count (seeded under OpenAI's Health key, OpenAI chosen
+    /// explicitly).
     func testHealthRecordOfVersionZero_readsNotGranted() throws {
         let older = AgentConsentRecord(scope: "health", granted: true, decidedAt: fixed, version: 0)
         suite.set(try JSONEncoder().encode(older), forKey: openAIHealthKey)
+        choice.setProvider(.openAI)
         let store = makeStore()
 
         XCTAssertEqual(store.record(for: .health), older, "the record is read")
         XCTAssertFalse(store.isGranted(.health), "an older-version Health grant is not accepted")
+    }
+
+    // MARK: - P12 (feature "coach-claude-default", slice 7): nothing chosen is Anthropic
+
+    /// P12: with NOTHING chosen, a Health grant writes only Anthropic's Health record; on a second clean suite, a
+    /// Health grant existing only under OpenAI's (old) key does not count for a fresh choice, and counts once OpenAI is
+    /// chosen on that same choice store.
+    func testNothingChosen_healthGrantWritesOnlyAnthropicsRecord_oldRecordCountsOnlyOnceOpenAIIsChosen() throws {
+        let store = makeStore()
+        store.setDecision(granted: true, scope: .health)
+        XCTAssertEqual(raw(anthropicHealthKey)?.scope, "health")
+        XCTAssertEqual(raw(anthropicHealthKey)?.granted, true, "the grant is Anthropic's Health record")
+        XCTAssertNil(suite.object(forKey: openAIHealthKey), "nothing under OpenAI's Health key")
+        XCTAssertEqual(keys(), [anthropicHealthKey])
+
+        let secondName = "AgentHealthConsentTests.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults(suiteName: secondName)?.removePersistentDomain(forName: secondName) }
+        let second = try XCTUnwrap(UserDefaults(suiteName: secondName))
+        let old = AgentConsentRecord(scope: "health", granted: true, decidedAt: fixed, version: 1)
+        second.set(try JSONEncoder().encode(old), forKey: openAIHealthKey)
+        let freshChoice = InMemoryAIProviderChoiceStore()
+        let clock = fixed
+        let secondStore = UserDefaultsAgentConsentStore(defaults: second, choice: freshChoice, now: { clock })
+
+        XCTAssertFalse(secondStore.isGranted(.health), "OpenAI's Health record alone does not count with nothing chosen")
+        XCTAssertNil(secondStore.record(for: .health))
+
+        freshChoice.setProvider(.openAI)
+        XCTAssertTrue(secondStore.isGranted(.health), "it counts once OpenAI is chosen")
+        XCTAssertEqual(Set((second.persistentDomain(forName: secondName) ?? [:]).keys), [openAIHealthKey],
+                       "reads write nothing")
     }
 
     // MARK: - The one consent source

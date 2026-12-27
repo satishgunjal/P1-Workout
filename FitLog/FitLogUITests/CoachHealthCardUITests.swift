@@ -6,7 +6,9 @@ import XCTest
 /// `-uitestCoachHealthAsk` scripts the provider with rounds shared by the whole launch: 1) a `request_health_access`
 /// call, 2) a text answer, 3) a text answer for the continuation Allow starts. `-uitestReadinessFixture` makes Apple
 /// Health connected in memory, so the call records the ask. The workout consent is granted, the Health consent is not;
-/// both are held in memory for the launch, as is the provider choice. Nothing is sent anywhere; no real Health data.
+/// both are held in memory for the launch, as is the provider choice, which starts at the app's default, Anthropic
+/// (feature "coach-claude-default", slice 7, P15): the card names Anthropic's Claude API until OpenAI is picked on
+/// Developer Tools. Nothing is sent anywhere; no real Health data.
 final class CoachHealthCardUITests: XCTestCase {
 
     let app = XCUIApplication()
@@ -37,15 +39,15 @@ final class CoachHealthCardUITests: XCTestCase {
     // MARK: - P9 + P10
 
     @MainActor
-    func testHealthCard_openAISentence_thenAllow_showsTheLineAndANewAnswer_dark() throws {
+    func testHealthCard_anthropicSentence_thenAllow_showsTheLineAndANewAnswer_dark() throws {
         launch(healthLaunch)
         openCoach()
         send(question)
 
-        // 1. Round 2's answer, then the card under it with the OpenAI sentence.
+        // 1. Round 2's answer, then the card under it with the Anthropic sentence (nothing picked: the app's default).
         XCTAssertTrue(staticText(containing: askAnswerPart, in: app).appears(within: UITestWait.nav),
                       "round 2's answer shows")
-        let cardTitle = assertCard(sentence: openAISentence, notSentence: anthropicSentence)
+        let cardTitle = assertCard(sentence: anthropicSentence, notSentence: openAISentence)
 
         // 2. The picture: the title, the sentence and both buttons fully in view.
         scrollUntilFullyVisible(cardTitle, in: app)
@@ -86,7 +88,7 @@ final class CoachHealthCardUITests: XCTestCase {
         send(question)
         XCTAssertTrue(staticText(containing: askAnswerPart, in: app).appears(within: UITestWait.nav),
                       "round 2's answer shows")
-        let cardTitle = assertCard(sentence: openAISentence, notSentence: anthropicSentence)
+        let cardTitle = assertCard(sentence: anthropicSentence, notSentence: openAISentence)
 
         app.buttons["coachHealthNotNow"].tap()
         let declined = app.staticTexts["coachHealthDeclinedLine"]
@@ -104,15 +106,17 @@ final class CoachHealthCardUITests: XCTestCase {
     // MARK: - P9: the sentence follows the chosen provider
 
     @MainActor
-    func testHealthCard_withAnthropicChosen_showsTheAnthropicSentence() throws {
+    func testHealthCard_withOpenAIChosen_showsTheOpenAISentence() throws {
         launch(healthLaunch)
 
-        // Today → Settings → Developer Tools: pick Anthropic, then back to Today.
+        // Today → Settings → Developer Tools: pick OpenAI, then back to Today.
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
-        pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
-                       "the Provider row reads Anthropic")
+                       "before the pick the Provider row reads Anthropic")
+        pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
         goBackToSettings(from: "Developer Tools", in: app)
         let done = app.buttons["Done"]
         XCTAssertTrue(done.appears(within: UITestWait.element), "Settings has a Done button")
@@ -123,9 +127,10 @@ final class CoachHealthCardUITests: XCTestCase {
         send(question)
         XCTAssertTrue(staticText(containing: askAnswerPart, in: app).appears(within: UITestWait.nav),
                       "round 2's answer shows")
-        _ = assertCard(sentence: anthropicSentence, notSentence: openAISentence)
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "the OpenAI API")).count, 0,
-                       "no static text names the OpenAI API")
+        _ = assertCard(sentence: openAISentence, notSentence: anthropicSentence)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
+                                                            "Anthropic's Claude API")).count, 0,
+                       "no static text names Anthropic's Claude API")
     }
 
     // MARK: - P9: no card when the turn calls no tool

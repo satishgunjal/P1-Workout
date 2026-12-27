@@ -4,12 +4,17 @@ import Foundation
 /// version, endpoint, the Anthropic API version and the price table (`listPrices(forModelId:)`) live HERE —
 /// never scattered through code (A8) — so a model/effort/endpoint swap is a one-line change and every turn
 /// is stamped with a value read from one place
-/// (forward-compat: safe model swaps). The no-argument init's defaults are the Q4-resolved choice (decisions
-/// 2026-08-15): OpenAI's `gpt-5.6-terra` at reasoning effort `low`. The `extension AIProvider` below lists each
-/// provider's models, its default model, its endpoint and its reasoning effort; `standard(for:modelId:)` is the one
-/// place that pairs a provider with a model and an endpoint, and it takes the effort from the provider.
+/// (forward-compat: safe model swaps). `AgentConfiguration()` with no arguments is the OpenAI configuration —
+/// OpenAI's `gpt-5.6-terra` at reasoning effort `low`, the OpenAI endpoint — that tests and
+/// `OpenAIResponsesProvider`'s default argument use. No production path takes its provider, model, effort or
+/// endpoint: `AgentLoop.live`, `CoachComposition` and the golden-set composition take
+/// `AIProviderChoiceSource.configuration(for:)`. The app's default provider is `AIProvider.appDefault`. The
+/// `extension AIProvider` below lists each provider's models, its default model, its endpoint and its reasoning
+/// effort; `standard(for:modelId:)` is the one place that pairs a provider with a model and an endpoint, and it
+/// takes the effort from the provider.
 struct AgentConfiguration {
-    /// The AI provider the request is for. Default: OpenAI.
+    /// The AI provider the request is for. OpenAI is the no-argument init's value, not the app's default
+    /// (that is `AIProvider.appDefault`).
     var provider: AIProvider
     /// Model id sent on every request. Default: the Q4-chosen model.
     var modelId: String
@@ -126,6 +131,10 @@ struct AgentConfiguration {
 
 /// Each provider's models, default model, endpoint and reasoning effort (A8: these literals live in this file only).
 extension AIProvider {
+    /// The app's default provider: the ONE place app code names it. Read by `AIProviderResolver` — for nothing
+    /// stored, an unknown stored word, and a build that does not honour the stored choice.
+    nonisolated static let appDefault: AIProvider = .anthropic
+
     /// The provider's model ids, in menu order.
     nonisolated var modelIds: [String] {
         switch self {

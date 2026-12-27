@@ -4,7 +4,8 @@ import XCTest
 /// P1 — the pure resolver of the stored provider choice, and the provider catalog in `AgentConfiguration`
 /// (feature "coach-claude-provider", slice 1; Claude's list per feature "coach-claude-default", slice 1:
 /// `claude-sonnet-5-6` (the default), `claude-opus-5-6`, `claude-haiku-5-5`). It also proves P4's effort per
-/// provider (feature "coach-claude-default", slice 2): `medium` for every Claude model, `low` for OpenAI. Every
+/// provider (feature "coach-claude-default", slice 2): `medium` for every Claude model, `low` for OpenAI; and P10's
+/// default (slice 7): nothing stored, an unknown word and an unhonoured choice give Anthropic. Every
 /// expected value is a LITERAL here, never read back from the app's own lists, so a changed list, a mispaired
 /// endpoint or a wrong effort turns a test RED. No UserDefaults, no network.
 @MainActor
@@ -43,9 +44,11 @@ final class AIProviderResolverTests: XCTestCase {
         XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint, message, file: file, line: line)
     }
 
-    func testNothingStored_resolvesToTheOpenAIDefault() {
+    /// P10 (feature "coach-claude-default", slice 7): nothing stored gives the Anthropic default — Anthropic,
+    /// `claude-sonnet-5-6`, `medium`, the Claude endpoint; every other field is `AgentConfiguration()`'s.
+    func testNothingStored_resolvesToTheAnthropicDefault() {
         let c = resolve(nil)
-        assertOpenAIDefault(c, "nothing stored")
+        assertClaude(c, model: "claude-sonnet-5-6", "nothing stored")
         let plain = AgentConfiguration()
         XCTAssertEqual(c.promptVersion, plain.promptVersion)
         XCTAssertEqual(c.storeServerSide, plain.storeServerSide)
@@ -63,9 +66,12 @@ final class AIProviderResolverTests: XCTestCase {
         assertClaude(resolve("anthropic", anthropic: "claude-opus-5-6"), model: "claude-opus-5-6", "opus")
     }
 
-    func testUnknownProviderWord_resolvesToOpenAI() {
+    /// P10: an unknown word — `gemini`, `claude`, the empty word — gives the Anthropic default; a Claude 5.5 id in
+    /// the Anthropic slot (no longer listed) still reads `claude-sonnet-5-6`.
+    func testUnknownProviderWord_resolvesToAnthropic() {
         for word in ["gemini", "claude", ""] {
-            assertOpenAIDefault(resolve(word, anthropic: "claude-opus-5-5"), "word \"\(word)\"")
+            assertClaude(resolve(word, anthropic: "claude-opus-5-5"), model: "claude-sonnet-5-6",
+                         "word \"\(word)\"")
         }
     }
 
@@ -86,14 +92,20 @@ final class AIProviderResolverTests: XCTestCase {
                             "opus in the Anthropic slot is not OpenAI's")
     }
 
+    /// P10: with "honour the stored choice" set to no, the ANTHROPIC default is returned whatever is stored — the
+    /// word `openai` with `gpt-5.6-terra` included. (The name is kept from before the default changed.)
     func testHonourStoredChoiceNo_returnsTheOpenAIDefault_whateverIsStored() {
-        assertOpenAIDefault(resolve("anthropic", anthropic: "claude-opus-5-6", honour: false), "anthropic + opus")
-        assertOpenAIDefault(resolve("anthropic", honour: false), "anthropic, no model")
-        assertOpenAIDefault(resolve("gemini", openAI: "garbage", anthropic: "garbage", honour: false),
-                            "gemini + garbage")
+        assertClaude(resolve("anthropic", anthropic: "claude-opus-5-6", honour: false), model: "claude-sonnet-5-6",
+                     "anthropic + opus")
+        assertClaude(resolve("anthropic", honour: false), model: "claude-sonnet-5-6", "anthropic, no model")
+        assertClaude(resolve("gemini", openAI: "garbage", anthropic: "garbage", honour: false),
+                     model: "claude-sonnet-5-6", "gemini + garbage")
+        assertClaude(resolve("openai", openAI: "gpt-5.6-terra", honour: false), model: "claude-sonnet-5-6",
+                     "openai + gpt-5.6-terra")
         let honoured = resolve("anthropic", anthropic: "claude-opus-5-6", honour: true)
         XCTAssertEqual(honoured.provider, .anthropic)
         XCTAssertEqual(honoured.modelId, "claude-opus-5-6")
+        assertOpenAIDefault(resolve("openai", openAI: "gpt-5.6-terra", honour: true), "honoured openai")
     }
 
     func testProviderModelAndEndpointAlwaysBelongTogether() {
@@ -118,16 +130,20 @@ final class AIProviderResolverTests: XCTestCase {
                             XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint, label)
                             XCTAssertTrue(claudeModels.contains(c.modelId), label)
                         }
-                        if !honour { XCTAssertEqual(c.provider, .openAI, label) }
-                        // The exact expectation, from the literal lists above.
-                        if honour && word == "anthropic" {
+                        // The exact expectation, from the literal lists above: honour false is always the
+                        // Anthropic default; only an honoured `openai` gives OpenAI; nil, `anthropic` and an
+                        // unknown word give Anthropic with the Anthropic slot's model if listed.
+                        if !honour {
+                            XCTAssertEqual(c.provider, .anthropic, label)
+                            XCTAssertEqual(c.modelId, "claude-sonnet-5-6", label)
+                        } else if word == "openai" {
+                            XCTAssertEqual(c.provider, .openAI, label)
+                            XCTAssertEqual(c.modelId, "gpt-5.6-terra", label)
+                        } else {
                             let expected = anthropicSlot.flatMap { claudeModels.contains($0) ? $0 : nil }
                                 ?? "claude-sonnet-5-6"
                             XCTAssertEqual(c.provider, .anthropic, label)
                             XCTAssertEqual(c.modelId, expected, label)
-                        } else {
-                            XCTAssertEqual(c.provider, .openAI, label)
-                            XCTAssertEqual(c.modelId, "gpt-5.6-terra", label)
                         }
                         checked += 1
                     }
@@ -151,6 +167,23 @@ final class AIProviderResolverTests: XCTestCase {
         XCTAssertEqual(AIProvider.anthropic.endpoint.absoluteString, "https://api.anthropic.com/v1/messages")
         XCTAssertEqual(AgentConfiguration.anthropicVersion, "2026-10-21")
         XCTAssertEqual(AgentConfiguration().provider, .openAI)
+    }
+
+    /// P10: the app's default provider is Anthropic. The stored word is matched EXACTLY: only `openai` reads OpenAI
+    /// (so "OpenAI" in capitals does not), only `anthropic` reads Anthropic, and every other word — nil, empty,
+    /// `gemini`, `claude` — reads the default; a stored, honoured `openai` still resolves to OpenAI's configuration.
+    func testAppDefault_isAnthropic_storedOpenAIStillReadsOpenAI() {
+        XCTAssertEqual(AIProvider.appDefault, .anthropic)
+        let anthropicWords: [String?] = [nil, "", "gemini", "claude", "OpenAI", "anthropic"]
+        for word in anthropicWords {
+            XCTAssertEqual(AIProviderResolver.provider(storedWord: word), .anthropic, "word \(word ?? "nil")")
+        }
+        XCTAssertEqual(AIProviderResolver.provider(storedWord: "openai"), .openAI)
+        let c = resolve("openai", honour: true)
+        XCTAssertEqual(c.provider, .openAI)
+        XCTAssertEqual(c.modelId, "gpt-5.6-terra")
+        XCTAssertEqual(c.reasoningEffort, "low")
+        XCTAssertEqual(c.endpoint.absoluteString, "https://api.openai.com/v1/responses")
     }
 
     /// P1 (feature "coach-claude-default"): `standard(for: .anthropic, modelId:)` reads an unlisted or nil id —

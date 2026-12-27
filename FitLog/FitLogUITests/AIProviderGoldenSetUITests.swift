@@ -1,13 +1,14 @@
 import XCTest
 
 /// P24 on screen — the Golden Set screen's estimate follows the chosen model (feature "coach-claude-provider",
-/// slice 10, decision 29; Anthropic's default model per feature "coach-claude-default", slice 1). Launched with
-/// `-uitestGoldenSet`, so the runner is inert; Run is never tapped and nothing is sent. With the default choice
-/// (OpenAI, `gpt-5.6-terra`) the screen reads "~$1.62" and its footnote "an estimated $1.62 total"; after picking
-/// Anthropic on Developer Tools (`claude-sonnet-5-6`), the screen opened again reads "~$1.44" and "an estimated $1.44
-/// total". The placeholder figure, $1.24, appears at neither moment. No picture.
+/// slice 10, decision 29; Anthropic's default model per feature "coach-claude-default", slice 1; the default provider
+/// per its slice 7, P17). Launched with `-uitestGoldenSet`, so the runner is inert; Run is never tapped and nothing is
+/// sent. With nothing picked (the app's default, Anthropic, `claude-sonnet-5-6`) the screen reads "~$1.44" and its
+/// footnote "an estimated $1.44 total"; after picking OpenAI on Developer Tools (`gpt-5.6-terra`), the screen opened
+/// again reads "~$1.62" and "an estimated $1.62 total". The placeholder figure, $1.24, appears at neither moment. No
+/// picture.
 ///
-/// A UI-test launch keeps the choice in memory, starting at the default (OpenAI), so nothing here is left behind.
+/// A UI-test launch keeps the choice in memory, starting at the default (Anthropic), so nothing here is left behind.
 final class AIProviderGoldenSetUITests: XCTestCase {
 
     let app = XCUIApplication()
@@ -32,9 +33,9 @@ final class AIProviderGoldenSetUITests: XCTestCase {
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
 
-        // 1. The default choice: terra's figure.
+        // 1. Nothing picked — the app's default, Anthropic's claude-sonnet-5-6: sonnet's figure.
         openGoldenSet()
-        assertEstimate(reads: "$1.62", never: ["$1.24"], "OpenAI chosen")
+        assertEstimate(reads: "$1.44", never: ["$1.62", "$1.24"], "nothing picked")
         backToDeveloperTools()
 
         // Developer Tools came back scrolled to its last group (the Golden Set row), so the AI Provider group at its top
@@ -42,17 +43,19 @@ final class AIProviderGoldenSetUITests: XCTestCase {
         goBackToSettings(from: "Developer Tools", in: app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
 
-        // 2. Pick Anthropic: the Model row reads sonnet.
-        pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
+        // 2. Pick OpenAI: the Model row reads gpt-5.6-terra.
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
-                       "the Provider row reads Anthropic")
+                       "before the pick the Provider row reads Anthropic")
+        pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) {
-            currentSettingsRowValue("aiModelPicker", among: modelIds, in: app) == "claude-sonnet-5-6"
-        }, "the Model row reads claude-sonnet-5-6 — it reads '\(settingsRowText("aiModelPicker", in: app))'")
+            currentSettingsRowValue("aiModelPicker", among: modelIds, in: app) == "gpt-5.6-terra"
+        }, "the Model row reads gpt-5.6-terra — it reads '\(settingsRowText("aiModelPicker", in: app))'")
 
-        // 3. The Golden Set again: sonnet's figure.
+        // 3. The Golden Set again: terra's figure.
         openGoldenSet()
-        assertEstimate(reads: "$1.44", never: ["$1.62", "$1.24"], "Anthropic chosen")
+        assertEstimate(reads: "$1.62", never: ["$1.44", "$1.24"], "OpenAI chosen")
     }
 
     // MARK: - Helpers

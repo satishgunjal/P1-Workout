@@ -2,9 +2,10 @@ import XCTest
 @testable import FitLog
 
 /// P7 below the screen — the AI Provider group's model (feature "coach-claude-provider", slice 4, decision 7; Claude's
-/// list per feature "coach-claude-default", slice 1): a fresh model shows OpenAI and its one model; picking Anthropic
-/// shows `claude-sonnet-5-6` and the three Claude ids in order (`claude-sonnet-5-6`, `claude-opus-5-6`,
-/// `claude-haiku-5-5`), writing only the provider word; a model chosen for Anthropic is remembered across a switch to
+/// list per feature "coach-claude-default", slice 1; the default per its slice 7): a fresh model shows Anthropic and
+/// its three models; picking Anthropic shows `claude-sonnet-5-6` and the three Claude ids in order
+/// (`claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`), writing only the provider word; picking OpenAI shows
+/// its one model; a model chosen for Anthropic is remembered across a switch to
 /// OpenAI and back; the picks land in the injected store, so a second model over it starts where the first left off;
 /// the footnote is exact. Every model here is built over an `InMemoryAIProviderChoiceStore` — never the live source,
 /// never `.standard`. (The model is `#if DEBUG`; the test target builds Debug, so it is visible.)
@@ -18,12 +19,15 @@ final class AIProviderChoiceModelTests: XCTestCase {
         armRealStateTripwire()
     }
 
-    func testFreshModel_showsOpenAIAndItsOneModel() {
+    /// P11 (feature "coach-claude-default", slice 7): with nothing chosen the model shows the app's default,
+    /// Anthropic, with `claude-sonnet-5-6` and the three Claude ids in order; the Provider menu still lists OpenAI
+    /// first.
+    func testFreshModel_showsAnthropicAndItsThreeModels() {
         let model = AIProviderChoiceModel(store: InMemoryAIProviderChoiceStore())
-        XCTAssertEqual(model.provider, .openAI)
-        XCTAssertEqual(model.modelId, "gpt-5.6-terra")
+        XCTAssertEqual(model.provider, .anthropic)
+        XCTAssertEqual(model.modelId, "claude-sonnet-5-6")
         XCTAssertEqual(model.providerOptions.map(\.displayName), ["OpenAI", "Anthropic"])
-        XCTAssertEqual(model.modelOptions, ["gpt-5.6-terra"])
+        XCTAssertEqual(model.modelOptions, ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"])
     }
 
     func testPickAnthropic_showsSonnet_andTheThreeClaudeIdsInOrder() {

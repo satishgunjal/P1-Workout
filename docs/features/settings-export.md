@@ -464,7 +464,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     records; they are read again each time the group comes on screen. Footnote (`coachPermissionsFootnote`), by the
     chosen provider: "What Coach may send to the OpenAI API to answer your questions. Turning Health Data off also
     clears your Coach conversation." / "What Coach may send to Anthropic's Claude API to answer your questions. Turning
-    Health Data off also clears your Coach conversation." Turning a switch on never grants by itself; the switch stays
+    Health Data off also clears your Coach conversation." With nothing chosen — and in every Release build — the
+    provider is the default, Anthropic, so the footnote and the alerts name Anthropic's Claude API, and the switches
+    read Anthropic's records. Turning a switch on never grants by itself; the switch stays
     as it was until its alert is answered:
     - **Workout Data on** → an alert, "Send workout data to AI?", with the workout consent prompt's sentence for the
       chosen provider (`AgentConsentPrompt.sentence(for:)`) and Cancel / Allow. Allow records a granted workout consent
@@ -524,8 +526,10 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     (`aiProviderFootnote`), exactly "Debug builds only. Coach uses this provider and model from your next question."
     One model is remembered per provider: picking a provider stores only the provider and shows that provider's
     remembered model — its default (`gpt-5.6-terra`, `claude-sonnet-5-6`) on the first pick — so choosing the other
-    provider and back again finds the model chosen before. The choice is kept in UserDefaults in a debug build, and in
-    memory, starting at OpenAI with `gpt-5.6-terra`, for a UI-test launch. Coach's next question goes to the chosen
+    provider and back again finds the model chosen before. Before any pick the Provider row reads "Anthropic" and the
+    Model row `claude-sonnet-5-6` — the app's default (`docs/features/agent-layer.md` "Provider"). The choice is kept
+    in UserDefaults in a debug build, and in memory, starting at Anthropic with `claude-sonnet-5-6`, for a UI-test
+    launch. Coach's next question goes to the chosen
     provider with the chosen model; with no key stored for that provider, Coach sends nothing and shows "Coach isn't
     set up — the AI key is missing or not working." The store and its rules:
     `docs/features/agent-layer.md` "Provider".
@@ -1319,20 +1323,22 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Developer Tools holds AI Provider, API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool
   under its header, and the main screen holds none of them** →
   `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`.
-- **The AI Provider group comes first, above the API Key header, and the main screen holds none of it; the Provider
-  row reads "OpenAI" and its menu offers exactly "OpenAI" then "Anthropic"; the Model row reads `gpt-5.6-terra`; after
-  picking "Anthropic" the Model row reads `claude-sonnet-5-6` and its menu offers exactly `claude-sonnet-5-6`,
-  `claude-opus-5-6`, `claude-haiku-5-5`, in that order, and no other id; after `claude-opus-5-6`, then "OpenAI", then
-  "Anthropic" again it reads `claude-opus-5-6`, and still does after leaving Developer Tools and coming back; the
-  footnote reads exactly
+- **The AI Provider group comes first, above the API Key header, and the main screen holds none of it; at launch,
+  nothing picked, the Provider row reads "Anthropic" and the Model row `claude-sonnet-5-6`; the Provider menu offers
+  exactly "OpenAI" then "Anthropic"; after picking "OpenAI" the Model row reads `gpt-5.6-terra`, and after "Anthropic"
+  again `claude-sonnet-5-6`; the Model menu offers exactly `claude-sonnet-5-6`, `claude-opus-5-6`,
+  `claude-haiku-5-5`, in that order, and no other id; after `claude-opus-5-6`, then "OpenAI", then "Anthropic" again
+  it reads `claude-opus-5-6`, and still does after leaving Developer Tools and coming back; the footnote reads exactly
   "Debug builds only. Coach uses this provider and model from your next question.", once** →
   `AIProviderGroupUITests.testAIProviderGroup_menusFollowTheProvider_andRememberTheModel_dark`
-  (`settings-32-ai-provider-anthropic-dark`, `settings-33-ai-provider-model-menu-dark`); one remembered model per
+  (`settings-32-ai-provider-anthropic-dark`, `settings-33-ai-provider-model-menu-dark`); the launch state, pictured →
+  `SettingsScreenshotTests.testDeveloperToolsScreenDark` (`settings-10-developer-tools-dark`); a fresh model showing
+  Anthropic and its three models (`testFreshModel_showsAnthropicAndItsThreeModels`), one remembered model per
   provider, a provider pick writing only the provider, the picks landing in the injected store, and the exact footnote
   → `AIProviderChoiceModelTests`.
-- **The Golden Set screen's estimate follows the chosen model: with the default choice it reads "~$1.62" and "an
-  estimated $1.62 total" (gpt-5.6-terra's list price); after picking "Anthropic" it reads "~$1.44" and "an estimated
-  $1.44 total" (claude-sonnet-5-6's); the placeholder figure, $1.24, never shows** →
+- **The Golden Set screen's estimate follows the chosen model: at launch, nothing picked, it reads "~$1.44" and "an
+  estimated $1.44 total" (claude-sonnet-5-6's list price); after picking "OpenAI" it reads "~$1.62" and "an estimated
+  $1.62 total" (gpt-5.6-terra's); the placeholder figure, $1.24, never shows** →
   `AIProviderGoldenSetUITests.testGoldenSetEstimate_followsTheChosenModel`.
 - **The API Key group holds two key blocks in order — "OpenAI" (label, `agentKeyStatus`, `agentKeyField` with "Paste
   OpenAI API key", Save, Clear), then "Anthropic" (label, `anthropicKeyStatus`, `anthropicKeyField` with "Paste
@@ -1347,22 +1353,23 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   keys, and two saved keys survive a relaunch without it** →
   `AIProviderKeyUITests.testClearAgentKeyArgument_clearsBothKeys`.
 - **The Coach screen lists Permissions, Usage, Memory, Conversation and Data, in that order, each header's words, with
-  the Workout Data and Health Data switches (labelled, both off on a clean launch) and the OpenAI Permissions footnote,
+  the Workout Data and Health Data switches (labelled, both off on a clean launch) and the Anthropic Permissions
+  footnote (nothing picked),
   the headline, the detail line, the "Monthly limit" stepper between the detail line and the Memory header, the Usage
   footnote, "What Coach Remembers" reading "None" on an empty store, the footnote "Coach uses these facts on every
   question.", Clear Conversation, the Conversation footnote, Delete All Coach Data and the Data footnote; Delete All
   Coach Data's alert has exactly Cancel and Delete, and Cancel leaves the Coach screen showing** →
   `SettingsCoachScreenUITests.testCoachScreen_fiveGroupsInOrder_theirControls_andTheDeleteAlert` (it never taps a
   switch, Delete, "Clear" or the stepper).
-- **The Permissions group on screen: the first header, above Usage; both switches off; the OpenAI footnote exactly;
-  Health Data on shows "Send Health data to AI?" with the OpenAI Health sentence and exactly Cancel and Allow — Cancel
-  leaves it off, Allow turns it on; Workout Data on shows "Send workout data to AI?" with the OpenAI workout sentence
-  and the same two buttons, and Allow turns it on; Workout Data off goes off with no alert; Health Data off shows "Turn
-  Off Health Data?" with its message and exactly Cancel and Turn Off, and Cancel leaves it on; with Anthropic picked on
-  Developer Tools the footnote and the Health alert's sentence name Anthropic** →
+- **The Permissions group on screen: the first header, above Usage; both switches off; nothing picked, the Anthropic
+  footnote exactly; Health Data on shows "Send Health data to AI?" with the Anthropic Health sentence and exactly
+  Cancel and Allow — Cancel leaves it off, Allow turns it on; Workout Data on shows "Send workout data to AI?" with the
+  Anthropic workout sentence and the same two buttons, and Allow turns it on; Workout Data off goes off with no alert;
+  Health Data off shows "Turn Off Health Data?" with its message and exactly Cancel and Turn Off, and Cancel leaves it
+  on; with OpenAI picked on Developer Tools the footnote and the Health alert's sentence name OpenAI** →
   `SettingsCoachPermissionsUITests` (`testPermissionsGroup_switchesAndAlerts_dark` — pictures
   `settings-34-coach-permissions-dark`, `settings-35-coach-health-allow-alert-dark`,
-  `settings-36-coach-health-off-alert-dark`; `testPermissionsGroup_withAnthropicChosen_namesAnthropic`). It never taps
+  `settings-36-coach-health-off-alert-dark`; `testPermissionsGroup_withOpenAIChosen_namesOpenAI`). It never taps
   Turn Off or "Clear" (the cutoff lives in the simulator's UserDefaults). The red style of Turn Off → NO GUARD (a UI
   test cannot read a button's role).
 - **What the switches store: Allow on the Health alert grants Health and nothing for workout; Allow on the workout
@@ -1371,7 +1378,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   alerts changes neither the consent records nor the cutoff; after Turn Off the next turn's loop offers
   `request_health_access` and not `get_readiness`; on the UserDefaults store the switches read the chosen provider's
   records (Health on with OpenAI, Health and Workout off with Anthropic, on again back on OpenAI); the footnote and the
-  alerts' words follow the chosen provider** → `CoachHealthPermissionsTests` (through `SettingsCoachPermissionsModel`,
+  alerts' words follow the chosen provider — Anthropic's with nothing chosen, OpenAI's once OpenAI is chosen** →
+  `CoachHealthPermissionsTests` (through `SettingsCoachPermissionsModel`,
   with an injected cutoff store, clock and provider choice).
 - **The main screen's Coach row is redrawn after a limit change or a delete-all on the Coach screen** → NO GUARD.
 - **The Backup and Restore screen lists Back Up, Restore and Add Workouts, in that order, each header's words, with the
@@ -1582,8 +1590,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   header and headline in frame (`settings-07-coach-usage-dark`), the rest of the Usage group and the Memory group
   checked after the picture — `testRestoreFromFileConfirmDark` — "Restore from a File?"
   over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark` — at the top of
-  Developer Tools, the AI Provider header, the Provider menu reading "OpenAI" and the Model menu reading
-  `gpt-5.6-terra`, and the API Key header in frame, both key fields there and both keys empty;
+  Developer Tools, the AI Provider header, the Provider menu reading "Anthropic" and the Model menu reading
+  `claude-sonnet-5-6` (nothing picked: the default), and the API Key header in frame, both key fields there and both
+  keys empty;
   `settings-10-developer-tools-dark` —
   and the Back Up to
   iCloud row's states through the fake status, each asserting first (`openBackupScreen(fake:)`) the button's exact

@@ -11,7 +11,8 @@ import Combine
 /// provider pick writes ONLY the provider word and then reads that provider's own slot, so the first pick of a
 /// provider shows its default model, and a model chosen before comes back.
 ///
-/// Nothing sends on the choice yet: Coach's requests still go to OpenAI with `gpt-5.6-terra` (decision 6).
+/// Coach sends through the chosen provider and model from the next question; with nothing picked the screen starts
+/// on Anthropic and `claude-sonnet-5-6`.
 @MainActor
 final class AIProviderChoiceModel: ObservableObject {
     /// The group's footnote, character for character.

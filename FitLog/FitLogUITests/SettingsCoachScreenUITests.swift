@@ -2,7 +2,8 @@ import XCTest
 
 /// Settings → Coach (docs/features/settings-export.md, "The Settings screen"): five groups in order — Permissions,
 /// Usage, Memory, Conversation, Data — each with its controls and footnote (Permissions: the Workout Data and Health
-/// Data switches, both off on a clean launch, and the OpenAI footnote), and Delete All Coach Data's alert with exactly
+/// Data switches, both off on a clean launch, and — nothing picked, so the app's default provider — the Anthropic
+/// footnote), and Delete All Coach Data's alert with exactly
 /// Cancel and Delete. Not a screenshot test. It never taps a switch, Delete, "Clear" or the stepper: each writes
 /// consent or the simulator's real UserDefaults (the switches' alerts are `SettingsCoachPermissionsUITests`').
 final class SettingsCoachScreenUITests: XCTestCase {
@@ -13,8 +14,8 @@ final class SettingsCoachScreenUITests: XCTestCase {
         "coachHeaderUsage": "usage", "coachHeaderMemory": "memory",
         "coachHeaderConversation": "conversation", "coachHeaderData": "data"
     ]
-    private let permissionsFootnote = "What Coach may send to the OpenAI API to answer your questions. Turning Health "
-        + "Data off also clears your Coach conversation."
+    private let permissionsFootnote = "What Coach may send to Anthropic's Claude API to answer your questions. "
+        + "Turning Health Data off also clears your Coach conversation."
     private let usageFootnote = "An estimate from this app's own usage, not a bill. The limit stops Coach on this "
         + "device only — reinstalling resets it. Set $0 to pause Coach."
     private let memoryFootnote = "Coach uses these facts on every question."
@@ -62,7 +63,7 @@ final class SettingsCoachScreenUITests: XCTestCase {
                 XCTAssertEqual(toggle.label, label, "the '\(id)' switch's label")
                 XCTAssertEqual(readSettingsSwitch(id, in: app), false, "'\(label)' reads off on a clean launch")
             case "coachPermissionsFootnote":
-                XCTAssertEqual(element.label, permissionsFootnote, "the Permissions footnote (OpenAI), exactly")
+                XCTAssertEqual(element.label, permissionsFootnote, "the Permissions footnote (Anthropic), exactly")
             case "coachUsageHeadline":
                 // The limit is whatever an earlier test left in UserDefaults, so no fixed figure.
                 XCTAssertNotNil(element.label.range(

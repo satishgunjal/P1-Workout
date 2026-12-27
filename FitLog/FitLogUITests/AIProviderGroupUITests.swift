@@ -3,13 +3,14 @@ import XCTest
 /// P7 on screen — the AI Provider group on Settings → Developer Tools (feature "coach-claude-provider", slice 4,
 /// decision 7; Claude's list per feature "coach-claude-default", slice 1, P3). The main Settings screen holds none of
 /// the group. On Developer Tools the group comes first, above the API Key group: its header, the Provider menu reading
-/// "OpenAI", the Model menu reading "gpt-5.6-terra" and the exact footnote. The Provider menu offers exactly "OpenAI"
-/// then "Anthropic"; picking Anthropic shows `claude-sonnet-5-6`, and the Model menu then offers exactly the three
-/// Claude ids in order — `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` — and no other id. `claude-opus-5-6`
-/// picked, then OpenAI, then Anthropic again shows `claude-opus-5-6`; leaving the screen and coming back keeps the
-/// choice. Pictures: `settings-32`, `settings-33`.
+/// "Anthropic" and the Model menu reading "claude-sonnet-5-6" at launch (the app's default — feature
+/// "coach-claude-default", slice 7, P13), and the exact footnote. The Provider menu offers exactly "OpenAI" then
+/// "Anthropic"; picking OpenAI shows `gpt-5.6-terra`, and Anthropic again `claude-sonnet-5-6`; the Model menu offers
+/// exactly the three Claude ids in order — `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` — and no other id.
+/// `claude-opus-5-6` picked, then OpenAI, then Anthropic again shows `claude-opus-5-6`; leaving the screen and coming
+/// back keeps the choice. Pictures: `settings-32`, `settings-33`.
 ///
-/// A UI-test launch keeps the choice in memory, starting at the default (OpenAI), so nothing here is left behind.
+/// A UI-test launch keeps the choice in memory, starting at the default (Anthropic), so nothing here is left behind.
 final class AIProviderGroupUITests: XCTestCase {
 
     let app = XCUIApplication()
@@ -67,15 +68,15 @@ final class AIProviderGroupUITests: XCTestCase {
             }
         }
 
-        // 3. The two rows: their names and their values.
+        // 3. The two rows at launch, nothing picked: the app's default, Anthropic, with claude-sonnet-5-6.
         let providerText = settingsRowText("aiProviderPicker", in: app)
         XCTAssertTrue(providerText.contains("Provider"), "the Provider row — got '\(providerText)'")
-        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
-                       "the Provider row reads OpenAI")
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
+                       "at launch the Provider row reads Anthropic")
         let modelText = settingsRowText("aiModelPicker", in: app)
         XCTAssertTrue(modelText.contains("Model"), "the Model row — got '\(modelText)'")
-        XCTAssertEqual(settingsRowValue("aiModelPicker", among: modelIds, in: app), "gpt-5.6-terra",
-                       "the Model row reads gpt-5.6-terra")
+        XCTAssertEqual(settingsRowValue("aiModelPicker", among: modelIds, in: app), "claude-sonnet-5-6",
+                       "at launch the Model row reads claude-sonnet-5-6")
 
         // 4. The footnote, exactly, once.
         XCTAssertEqual(settingsElement("aiProviderFootnote", in: app).label, footnote, "the footnote, exactly")
@@ -91,7 +92,12 @@ final class AIProviderGroupUITests: XCTestCase {
             XCTAssertNil(lastHittableButton(id), "the Provider menu offers no model — '\(id)' is not a hittable button")
         }
 
-        // 6. Pick Anthropic: the Model row follows, to sonnet.
+        // 6. Pick OpenAI from the open menu (never the option the row already shows): the Model row follows, to
+        // gpt-5.6-terra. Then Anthropic again: claude-sonnet-5-6, as nothing was picked for it.
+        pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
+        assertModelRow(reads: "gpt-5.6-terra", "after picking OpenAI")
         pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
                        "the Provider row reads Anthropic")

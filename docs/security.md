@@ -8,7 +8,7 @@ pointer and roadmap.md carries any deferred hardening items.
 
 - **Model:** single-user, single-device — with TWO user-initiated off-device flows: iCloud backup (when the user
   taps Back Up to iCloud, or on the automatic schedule the user turned on — off by default), and Coach's requests
-  to its AI provider's API — OpenAI's by default, or Anthropic's when the operator chooses it in a debug build
+  to its AI provider's API — Anthropic's by default, or OpenAI's when the operator chooses it in a debug build
   (both below). FitLog runs no server of its own.
 - **In scope:** device-backup extraction, lock-screen data-at-rest, path/filename
   injection from a corrupted store OR an imported backup, unintended off-device
@@ -56,9 +56,10 @@ shared cache any more, and opening it could recreate the files. **Guard:** the g
 on any use of the system's shared URL session in `FitLog/FitLog/` or `tools/*/Sources/`. The Mac benchmark tool
 (`tools/agent-benchmark/`) uses the same no-store session. Device-verified 2026-10-14: on the operator's phone, the four cache files present before the fix were gone after the first launch, and none returned after a Coach turn (see docs/device-signoff.md).
 
-**Coach through Claude — a second AI provider, chosen in debug builds only (approved 2026-12-12).** The paragraph
-above describes the default provider, OpenAI. In a DEBUG build the operator can choose Anthropic on Settings →
-Developer Tools; a Release build ignores the stored choice and uses the default. With Anthropic chosen, and only
+**Coach through Claude — the default AI provider (a second provider, approved 2026-12-12; the default in every build,
+approved 2026-12-26).** Anthropic is the default provider, with `claude-sonnet-5-6`; the paragraph above describes
+OpenAI's path. In a DEBUG build the operator can choose OpenAI, or another Claude model, on Settings → Developer
+Tools; a Release build ignores the stored choice and uses the default. With Anthropic chosen, and only
 after the user's consent for Anthropic — consent is kept per provider, and a grant for OpenAI never counts for
 Anthropic — Coach sends each turn to Anthropic's Messages API (`AgentConfiguration`'s Claude endpoint,
 `https://api.anthropic.com/v1/messages`) over HTTPS: the conversation, the tool results — the user's training
@@ -79,7 +80,9 @@ Anthropic holds that part for at least one hour — its documentation says in me
 never shared across organizations — to bill a repeat at a lower price. **Review:** this change was built without a
 dedicated
 security review (the operator's decision, 2026-12-12); one review of the merged change, in the manual loop, is a
-roadmap follow-up to be done before any release work.
+roadmap follow-up to be done before any release work. The change that made Anthropic the default (approved
+2026-12-26) was built with the Runner's security review on every code slice; the manual review stays a follow-up
+before any release work.
 
 **Coach and Apple Health — a second class of data, behind its own consent (approved 2026-12-14).** With the user's
 Health consent for Coach — a scope of its own (`health`), kept per provider like the workout consent, asked on a

@@ -310,7 +310,8 @@ final class SettingsScreenshotTests: XCTestCase {
     // MARK: - 8. Developer Tools (dark)
 
     /// Settings → Developer Tools at the top of the screen: the AI Provider group — its header, the Provider menu
-    /// reading "OpenAI" and the Model menu reading "gpt-5.6-terra", both in frame — and below it the API Key group's
+    /// reading "Anthropic" and the Model menu reading "claude-sonnet-5-6" (nothing picked: the app's default), both in
+    /// frame — and below it the API Key group's
     /// header in frame, with both key fields there and both keys empty. The AI Provider group's menus are checked, and
     /// pictured, by `AIProviderGroupUITests` (`settings-32`, `settings-33`); the Coach Spend group by
     /// `AIProviderSpendUITests` (`settings-30`).
@@ -326,11 +327,11 @@ final class SettingsScreenshotTests: XCTestCase {
         let aiProvider = settingsElement("developerHeaderAIProvider", in: app)
         XCTAssertTrue(aiProvider.waitForExistence(timeout: UITestWait.element), "the AI Provider header")
         XCTAssertEqual(aiProvider.label.lowercased(), "ai provider")
-        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: ["OpenAI", "Anthropic"], in: app), "OpenAI",
-                       "the Provider row reads OpenAI")
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: ["OpenAI", "Anthropic"], in: app), "Anthropic",
+                       "the Provider row reads Anthropic")
         XCTAssertEqual(settingsRowValue("aiModelPicker", among: ["gpt-5.6-terra", "claude-sonnet-5-6",
                                                                  "claude-opus-5-6", "claude-haiku-5-5"], in: app),
-                       "gpt-5.6-terra", "the Model row reads gpt-5.6-terra")
+                       "claude-sonnet-5-6", "the Model row reads claude-sonnet-5-6")
         let providerPicker = settingsElement("aiProviderPicker", in: app)
         let modelPicker = settingsElement("aiModelPicker", in: app)
 

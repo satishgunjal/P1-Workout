@@ -7,7 +7,9 @@ import SwiftData
 /// `OpenAIResponsesProvider` with a key reader for `openai-api-key`; Anthropic gives `ClaudeMessagesProvider` with the
 /// Claude endpoint and a key reader for `anthropic-api-key`. A loop built by `AgentLoop.live` with no configuration
 /// sends and stamps the chosen model at its provider's effort (`medium` for Anthropic, `low` for OpenAI — feature
-/// "coach-claude-default", slice 2, P4); a choice changed before a second turn moves that turn only; and
+/// "coach-claude-default", slice 2, P4); with NOTHING chosen it sends and stamps the app's default, Anthropic's
+/// `claude-sonnet-5-6` at `medium`, and the current choice builds the Claude adapter (that feature's slice 7, P11);
+/// a choice changed before a second turn moves that turn only; and
 /// with Anthropic chosen and no Anthropic key, a turn through the real Claude adapter fails as `.keyProblem` with no
 /// request made. A Claude model id sent through the OpenAI adapter, an adapter reading the other provider's key, or a
 /// turn stamped with the default while Anthropic is chosen turns these RED.
@@ -239,9 +241,16 @@ final class AIProviderSendingTests: XCTestCase {
 
     // MARK: - The current choice
 
-    func testCurrentChoice_inTheUnitTestHost_givesTheOpenAIProvider() {
-        XCTAssertEqual(AIProviderChoiceSource.live.provider, .openAI, "a unit-test host reads the default")
-        XCTAssertTrue(AIProviderSending.makeProviderForCurrentChoice() is OpenAIResponsesProvider)
+    /// P11 (feature "coach-claude-default", slice 7): the unit-test host reads the app's default, Anthropic, so the
+    /// current choice builds the Claude adapter, reading the Anthropic key.
+    func testCurrentChoice_inTheUnitTestHost_givesTheClaudeAdapter() {
+        XCTAssertEqual(AIProviderChoiceSource.live.provider, .anthropic, "a unit-test host reads the default")
+        let made = AIProviderSending.makeProviderForCurrentChoice()
+        XCTAssertFalse(made is OpenAIResponsesProvider, "the default never sends through OpenAI")
+        guard let claude = made as? ClaudeMessagesProvider else {
+            return XCTFail("the default gives the Claude adapter — got \(type(of: made))")
+        }
+        XCTAssertEqual(account(of: claude.keyProvider), "anthropic-api-key")
     }
 
     func testCurrentChoice_withAStorePassedIn_followsItAtEachCall() {
@@ -276,14 +285,48 @@ final class AIProviderSendingTests: XCTestCase {
         XCTAssertEqual(claude.configuration.modelId, "claude-haiku-5-5")
         XCTAssertEqual(account(of: claude.keyProvider), "anthropic-api-key")
 
+        let defaultLoop = AgentLoop.live(context: ctx, consent: granted(), spendGate: UnlimitedAgentSpendGate(),
+                                         choice: InMemoryAIProviderChoiceStore())
+        let builtDefault = provider(of: defaultLoop)
+        guard let defaultClaude = builtDefault as? ClaudeMessagesProvider else {
+            return XCTFail("nothing chosen: live builds the Claude adapter — got \(String(describing: builtDefault))")
+        }
+        XCTAssertEqual(defaultClaude.configuration.endpoint.absoluteString, claudeEndpoint)
+        XCTAssertEqual(defaultClaude.configuration.modelId, "claude-sonnet-5-6")
+        XCTAssertEqual(account(of: defaultClaude.keyProvider), "anthropic-api-key")
+
+        let openAIChoice = InMemoryAIProviderChoiceStore()
+        openAIChoice.setProvider(.openAI)
         let openAILoop = AgentLoop.live(context: ctx, consent: granted(), spendGate: UnlimitedAgentSpendGate(),
-                                        choice: InMemoryAIProviderChoiceStore())
-        let builtDefault = provider(of: openAILoop)
-        guard let openAI = builtDefault as? OpenAIResponsesProvider else {
-            return XCTFail("the default choice: live builds the OpenAI provider — got \(String(describing: builtDefault))")
+                                        choice: openAIChoice)
+        let builtOpenAI = provider(of: openAILoop)
+        guard let openAI = builtOpenAI as? OpenAIResponsesProvider else {
+            return XCTFail("OpenAI chosen: live builds the OpenAI provider — got \(String(describing: builtOpenAI))")
         }
         XCTAssertEqual(openAI.configuration.endpoint.absoluteString, openAIEndpoint)
         XCTAssertEqual(account(of: openAI.keyProvider), "openai-api-key")
+    }
+
+    /// P11: a loop built by `AgentLoop.live` with no configuration and NOTHING chosen sends `claude-sonnet-5-6` at
+    /// `medium`, and the stored turn is stamped with both.
+    func testLive_noConfiguration_nothingChosen_sendsAndStampsSonnet56_atMedium() async throws {
+        let ctx = try makeContext()
+        let recording = RecordingProvider()
+        let loop = AgentLoop.live(context: ctx, provider: recording, consent: granted(),
+                                  spendGate: UnlimitedAgentSpendGate(), choice: InMemoryAIProviderChoiceStore())
+
+        let outcome = await loop.perform(userText: question)
+        guard case .ran(let turn) = outcome else { return XCTFail("the granted turn runs — got \(outcome)") }
+
+        XCTAssertEqual(recording.modelIds, ["claude-sonnet-5-6"], "the default model is sent")
+        XCTAssertEqual(recording.efforts, ["medium"])
+        XCTAssertEqual(turn.modelId, "claude-sonnet-5-6")
+        XCTAssertEqual(turn.reasoningEffort, "medium")
+
+        let stored = try ctx.fetch(FetchDescriptor<AgentTurn>())
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(stored.first?.modelId, "claude-sonnet-5-6", "the stored turn is stamped with the model")
+        XCTAssertEqual(stored.first?.reasoningEffort, "medium", "the stored turn is stamped with the effort")
     }
 }
 

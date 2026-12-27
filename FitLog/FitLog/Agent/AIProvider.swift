@@ -1,6 +1,7 @@
 import Foundation
 
-/// The AI provider Coach can answer through: OpenAI (the default) or Anthropic. The raw value is the word stored
+/// The AI provider Coach can answer through. Anthropic is the app's default (`AIProvider.appDefault`, in
+/// AgentConfiguration.swift); OpenAI is a second choice in debug builds. The raw value is the word stored
 /// under `UserDefaultsKeys.agentProvider` (see `AIProviderChoice.swift`).
 ///
 /// A8: every model id, the reasoning effort, both endpoints and the Anthropic API version live ONLY in

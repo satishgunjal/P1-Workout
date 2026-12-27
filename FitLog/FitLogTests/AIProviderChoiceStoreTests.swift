@@ -32,11 +32,13 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         XCTAssertEqual(store.modelId(for: .anthropic), anthropic, "\(step): Anthropic's model", file: file, line: line)
     }
 
-    /// Anthropic, then opus, then OpenAI, then Anthropic again — asserting every step.
+    /// Anthropic, then opus, then OpenAI, then Anthropic again — asserting every step. A fresh store reads the app's
+    /// default, Anthropic (feature "coach-claude-default", slice 7).
     private func runTheSequence(on store: AIProviderChoiceStore,
                                 file: StaticString = #filePath, line: UInt = #line) {
-        assertReads(store, provider: .openAI, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-6",
+        assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-6",
                     "fresh", file: file, line: line)
+        XCTAssertNil(store.stored().providerWord, "fresh: no provider word stored", file: file, line: line)
         store.setProvider(.anthropic)
         assertReads(store, provider: .anthropic, openAI: "gpt-5.6-terra", anthropic: "claude-sonnet-5-6",
                     "Anthropic chosen", file: file, line: line)
@@ -83,6 +85,8 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         _ = store.stored()
         XCTAssertTrue(suite.defaults.persistentDomain(forName: suite.name)?.isEmpty ?? true,
                       "a read writes nothing")
+        XCTAssertEqual(store.provider, .anthropic, "a fresh store reads Anthropic")
+        XCTAssertEqual(store.modelId(for: .anthropic), "claude-sonnet-5-6", "a fresh store reads claude-sonnet-5-6")
 
         runTheSequence(on: store)
         store.setModelId("gpt-5.6-terra", for: .openAI)
@@ -96,7 +100,12 @@ final class AIProviderChoiceStoreTests: XCTestCase {
     func testRawStoredValues_readThroughTheRules() {
         let unknown = makeSuite().defaults
         unknown.set("gemini", forKey: "agentProvider")
-        XCTAssertEqual(UserDefaultsAIProviderChoiceStore(defaults: unknown).provider, .openAI)
+        XCTAssertEqual(UserDefaultsAIProviderChoiceStore(defaults: unknown).provider, .anthropic,
+                       "an unknown word reads as the app's default, Anthropic")
+
+        let openAI = makeSuite().defaults
+        openAI.set("openai", forKey: "agentProvider")
+        XCTAssertEqual(UserDefaultsAIProviderChoiceStore(defaults: openAI).provider, .openAI)
 
         let wrongModel = makeSuite().defaults
         wrongModel.set("anthropic", forKey: "agentProvider")
@@ -133,8 +142,17 @@ final class AIProviderChoiceStoreTests: XCTestCase {
         XCTAssertFalse(AIProviderChoiceSource.live is UserDefaultsAIProviderChoiceStore,
                        "a unit-test host never reads the real UserDefaults choice")
         let c = AIProviderChoiceSource.currentConfiguration()
-        XCTAssertEqual(c.provider, .openAI)
-        XCTAssertEqual(c.modelId, "gpt-5.6-terra")
-        XCTAssertEqual(c.endpoint.absoluteString, openAIEndpoint)
+        XCTAssertEqual(c.provider, .anthropic)
+        XCTAssertEqual(c.modelId, "claude-sonnet-5-6")
+        XCTAssertEqual(c.endpoint.absoluteString, claudeEndpoint)
+    }
+
+    /// P11 (feature "coach-claude-default", slice 7): a fresh in-memory store reads Anthropic and
+    /// `claude-sonnet-5-6`, with no provider word stored.
+    func testFreshInMemoryStore_readsAnthropicAndSonnet56() {
+        let store = InMemoryAIProviderChoiceStore()
+        XCTAssertEqual(store.provider, .anthropic)
+        XCTAssertEqual(store.modelId(for: .anthropic), "claude-sonnet-5-6")
+        XCTAssertNil(store.stored().providerWord)
     }
 }

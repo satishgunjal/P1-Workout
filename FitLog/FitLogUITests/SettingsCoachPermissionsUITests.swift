@@ -4,11 +4,12 @@ import XCTest
 /// docs/features/settings-export.md "The Coach screen").
 ///
 /// In a UI-test launch on a clean store (the consent store is the launch's in-memory one, so no real record is read or
-/// written): the first header is Permissions, above Usage; the Workout Data and Health Data switches, both off; the
-/// OpenAI footnote exactly. Each switch turned on shows its alert — its sentence, exactly Cancel and Allow — and only
-/// Allow turns it on; Workout Data off goes off with no alert; Health Data off shows "Turn Off Health Data?" with exactly
-/// Cancel and Turn Off, and Cancel leaves it on. With Anthropic picked on Developer Tools, the footnote and the Health
-/// alert name Anthropic. Pictures `settings-34`, `settings-35`, `settings-36`.
+/// written): the first header is Permissions, above Usage; the Workout Data and Health Data switches, both off; with
+/// nothing picked, the Anthropic footnote exactly (the app's default — feature "coach-claude-default", slice 7, P16).
+/// Each switch turned on shows its alert — its Anthropic sentence, exactly Cancel and Allow — and only Allow turns it
+/// on; Workout Data off goes off with no alert; Health Data off shows "Turn Off Health Data?" with exactly Cancel and
+/// Turn Off, and Cancel leaves it on. With OpenAI picked on Developer Tools, the footnote and the Health alert name
+/// OpenAI. Pictures `settings-34`, `settings-35`, `settings-36`.
 ///
 /// It NEVER taps "Turn Off" or "Clear": the conversation cutoff lives in the simulator's real UserDefaults and would
 /// leak into other tests.
@@ -19,7 +20,7 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
 
     private let openAIFootnote = "What Coach may send to the OpenAI API to answer your questions. Turning Health Data off also clears your Coach conversation."
     private let anthropicFootnote = "What Coach may send to Anthropic's Claude API to answer your questions. Turning Health Data off also clears your Coach conversation."
-    private let openAIWorkout = "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it."
+    private let anthropicWorkout = "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
     private let openAIHealth = "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to the OpenAI API. Nothing is sent until you allow it."
     private let anthropicHealth = "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to Anthropic's Claude API. Nothing is sent until you allow it."
     private let turnOffMessage = "Coach stops reading your Health data. Your Coach conversation is cleared too, because earlier answers may hold Health figures — nothing is deleted, and this can't be undone here."
@@ -52,7 +53,7 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
             }
         }
 
-        // Both switches, labelled and off; the OpenAI footnote, exactly.
+        // Both switches, labelled and off; nothing picked, so the Anthropic footnote, exactly.
         for (id, label) in [(workoutID, "Workout Data"), (healthID, "Health Data")] {
             let toggle = settingsSwitch(id, in: app)
             XCTAssertTrue(toggle.appears(within: UITestWait.element), "the '\(id)' switch")
@@ -61,7 +62,7 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
         }
         let footnote = settingsElement("coachPermissionsFootnote", in: app)
         XCTAssertTrue(footnote.appears(within: UITestWait.element), "the Permissions footnote")
-        XCTAssertEqual(footnote.label, openAIFootnote, "the OpenAI footnote, exactly")
+        XCTAssertEqual(footnote.label, anthropicFootnote, "the Anthropic footnote, exactly")
 
         for (name, element) in [("the Permissions header", header), ("Workout Data", settingsSwitch(workoutID, in: app)),
                                 ("Health Data", settingsSwitch(healthID, in: app)), ("the footnote", footnote)] {
@@ -72,7 +73,8 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
 
         // Health Data on → its alert; the picture; Cancel → still off.
         tapSwitchForAlert(healthID, alert: "Send Health data to AI?")
-        var alert = assertConfirmationAlert("Send Health data to AI?", message: openAIHealth, action: "Allow", in: app)
+        var alert = assertConfirmationAlert("Send Health data to AI?", message: anthropicHealth, action: "Allow",
+                                            in: app)
         assertAlertSettled(alert, action: "Allow")
         shot("settings-35-coach-health-allow-alert-dark")
         answer(alert, "Cancel")
@@ -80,13 +82,14 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
 
         // Health Data on again → Allow → on.
         tapSwitchForAlert(healthID, alert: "Send Health data to AI?")
-        alert = assertConfirmationAlert("Send Health data to AI?", message: openAIHealth, action: "Allow", in: app)
+        alert = assertConfirmationAlert("Send Health data to AI?", message: anthropicHealth, action: "Allow", in: app)
         answer(alert, "Allow")
         assertSwitch(healthID, reads: true, "Allow turns Health Data on")
 
         // Workout Data on → its alert → Allow → on.
         tapSwitchForAlert(workoutID, alert: "Send workout data to AI?")
-        alert = assertConfirmationAlert("Send workout data to AI?", message: openAIWorkout, action: "Allow", in: app)
+        alert = assertConfirmationAlert("Send workout data to AI?", message: anthropicWorkout, action: "Allow",
+                                        in: app)
         answer(alert, "Allow")
         assertSwitch(workoutID, reads: true, "Allow turns Workout Data on")
 
@@ -107,25 +110,27 @@ final class SettingsCoachPermissionsUITests: XCTestCase {
     }
 
     @MainActor
-    func testPermissionsGroup_withAnthropicChosen_namesAnthropic() throws {
+    func testPermissionsGroup_withOpenAIChosen_namesOpenAI() throws {
         app.launchArguments = ["-uitestClean"]
         app.launch()
 
-        // Settings → Developer Tools: pick Anthropic, then back to Settings → Coach.
+        // Settings → Developer Tools: pick OpenAI, then back to Settings → Coach.
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
-        pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
-                       "the Provider row reads Anthropic")
+                       "before the pick the Provider row reads Anthropic")
+        pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
         goBackToSettings(from: "Developer Tools", in: app)
         openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
 
         let footnote = settingsElement("coachPermissionsFootnote", in: app)
         XCTAssertTrue(footnote.appears(within: UITestWait.element), "the Permissions footnote")
-        XCTAssertEqual(footnote.label, anthropicFootnote, "the Anthropic footnote, exactly")
+        XCTAssertEqual(footnote.label, openAIFootnote, "the OpenAI footnote, exactly")
 
         tapSwitchForAlert(healthID, alert: "Send Health data to AI?")
-        let alert = assertConfirmationAlert("Send Health data to AI?", message: anthropicHealth, action: "Allow",
+        let alert = assertConfirmationAlert("Send Health data to AI?", message: openAIHealth, action: "Allow",
                                             in: app)
         answer(alert, "Cancel")
         assertSwitch(healthID, reads: false, "Cancel leaves Health Data off")

@@ -5,6 +5,8 @@ import SwiftData
 /// P9 — the consent gate per provider (feature "coach-claude-provider", slice 5, decision 12). The gate (A10) is
 /// unchanged; it reads the consent store, and the UserDefaults store reads the record of the provider chosen at that
 /// moment. So with one provider chosen, the OTHER provider's grant never opens the gate: no request, no `AgentTurn`.
+/// With nothing chosen the record read is Anthropic's, the app's default (feature "coach-claude-default", slice 7,
+/// P12), so a test about OpenAI chooses it explicitly.
 ///
 /// The loop is built directly, as `AgentConsentGateTests.makeLoop` does, over an in-memory store, with this file's own
 /// counting provider — NO live network. The consent store is over this test's own
@@ -113,6 +115,7 @@ final class AIProviderConsentGateTests: XCTestCase {
     func testOpenAIChosen_onlyAnthropicGranted_consentRequired() async throws {
         let ctx = try makeContext()
         let consent = makeConsent()
+        choice.setProvider(.openAI)   // chosen explicitly: nothing chosen reads the app's default, Anthropic
         grant(.anthropic, in: consent)
         XCTAssertEqual(choice.provider, .openAI)
         let (loop, provider) = makeLoop(context: ctx, consent: consent)
@@ -127,6 +130,30 @@ final class AIProviderConsentGateTests: XCTestCase {
         XCTAssertEqual(try turnCount(ctx), 0)
         XCTAssertNil(suite.object(forKey: openAIKey), "nothing is stored under OpenAI's key")
         XCTAssertNotNil(suite.object(forKey: anthropicKey))
+    }
+
+    /// P12 (feature "coach-claude-default", slice 7): a granted record only under OpenAI's (old) key, and a choice
+    /// store in which NOTHING was chosen — the gate reads Anthropic's record, so the turn is `.consentRequired`, no
+    /// request is sent and no `AgentTurn` exists. The record is seeded directly, so the choice is never touched.
+    func testNothingChosen_onlyOpenAIGranted_consentRequired_noRequest_noTurn() async throws {
+        let ctx = try makeContext()
+        let record = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 1)
+        suite.set(try JSONEncoder().encode(record), forKey: openAIKey)
+        let freshChoice = InMemoryAIProviderChoiceStore()
+        let clock = fixed
+        let consent = UserDefaultsAgentConsentStore(defaults: suite, choice: freshChoice, now: { clock })
+        XCTAssertNil(freshChoice.stored().providerWord, "nothing was chosen")
+        let (loop, provider) = makeLoop(context: ctx, consent: consent)
+
+        let outcome = await loop.perform(userText: question)
+        guard case .consentRequired(let scope) = outcome else {
+            return XCTFail("OpenAI's grant must not open the gate with nothing chosen — got \(outcome)")
+        }
+        XCTAssertEqual(scope, "workout")
+        let count = provider.sendCount
+        XCTAssertEqual(count, 0, "the provider received no request")
+        XCTAssertEqual(try turnCount(ctx), 0, "no AgentTurn exists")
+        XCTAssertNil(suite.object(forKey: anthropicKey), "nothing is stored under Anthropic's key")
     }
 
     func testSwitchingBackToAnAllowedProvider_doesNotAskAgain() async throws {

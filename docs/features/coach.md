@@ -200,11 +200,15 @@ All code paths are under `FitLog/FitLog/` unless stated.
   chosen provider, and **Not now** and **Allow**. The sentence comes from `AgentConsentPrompt.sentence(for:)`, for
   the provider chosen when the prompt shows: with OpenAI, "To answer, Coach sends your logged sets, notes, and dates
   to the OpenAI API. Nothing is sent until you allow it."; with Anthropic, "To answer, Coach sends your logged sets,
-  notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
+  notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it." When nothing was chosen, and in
+  every Release build, the provider is the default, Anthropic (agent-layer "Provider"), so the prompt shows the
+  Anthropic sentence; it shows the OpenAI sentence only once OpenAI is picked on Settings → Developer Tools in a
+  debug build.
 - Allow records consent and sends. Not now records the decline, makes no provider call and writes no turn; the
   screen says "Coach needs to send your workout data to answer. You can allow it any time."
 - Consent is asked once per provider: it is kept per provider (agent-layer "Consent and spend"), so a grant for
-  OpenAI does not count for Anthropic, and switching back to a provider already allowed does not ask again.
+  OpenAI does not count for Anthropic, and switching back to a provider already allowed does not ask again. A
+  workout grant stored only for OpenAI does not count while nothing is chosen, so Coach asks once for Anthropic.
 - With Anthropic chosen, Allow records Anthropic's consent and the question goes to Claude, with the chosen model
   (agent-layer "Provider", `AIProviderSending`). With no Anthropic key stored, Coach shows "Coach isn't set up — the
   AI key is missing or not working." and sends nothing; the OpenAI key is never used instead.
@@ -225,7 +229,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   blood oxygen, active energy, exercise time and steps — to the OpenAI API. Nothing is sent until you allow it.";
   with Anthropic, the same sentence ending "— to Anthropic's Claude API. Nothing is sent until you allow it."; then
   **Not now** (`coachHealthNotNow`, bordered) and **Allow** (`coachHealthAllow`, prominent). The card's container
-  carries no identifier.
+  carries no identifier. When nothing was chosen, and in every Release build, the card shows the Anthropic sentence
+  (the default provider); the OpenAI sentence shows only once OpenAI is picked on Developer Tools in a debug build.
 - **Allow** records the Health consent first (the chosen provider's record, through the model's consent store),
   then the card is replaced by "Health data allowed" (`coachHealthAllowedLine`, in the confirmed line's style), so a
   second tap does nothing. Then, only when that exchange is the latest in the thread, has answer text, no turn is
@@ -256,7 +261,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   lines are gone. The consent decision itself is kept (agent-layer "Consent and spend").
 - **UI test.** `-uitestCoachHealthAsk` (with `-uitestReadinessFixture`, which makes Apple Health connected in memory):
   idle, workout consent granted, Health not; the scripted provider plays three rounds, one queue for the launch — a
-  `request_health_access` call, a text answer, and the answer of the continuation Allow starts. Pictures:
+  `request_health_access` call, a text answer, and the answer of the continuation Allow starts. The launch starts on
+  the default provider, Anthropic, so the card names Anthropic's Claude API. Pictures:
   `coach-18-health-card-dark` (the card), `coach-19-health-allowed-dark` (the allowed line and the new answer),
   `coach-20-health-declined-dark` (the declined line).
 - Files: `Agent/CoachModelHealth.swift`, `Agent/CoachModel.swift`, `Views/CoachHealthCard.swift`,
@@ -627,7 +633,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   nothing, and sets the conversation cutoff only when it turned a granted consent off; the next turn offers the ask
   again.** → `CoachHealthCardTests` (`testAllow_resolvesEveryOtherPendingHealthCard`,
   `testAllow_onAnAskTurnWithNoAnswerText_recordsAndShowsTheLine_startsNoContinuation`), `CoachHealthDeclineTests`; UI `CoachHealthCardUITests` (`coach-18`, `coach-19`,
-  `coach-20`; the Anthropic sentence; no card on a turn with no tool call). The sentences, exactly → the UI tests
+  `coach-20`; the Anthropic sentence at launch, nothing picked —
+  `testHealthCard_anthropicSentence_thenAllow_showsTheLineAndANewAnswer_dark`,
+  `testHealthCard_notNow_showsTheDeclinedLine_dark`; the OpenAI sentence once OpenAI is picked —
+  `testHealthCard_withOpenAIChosen_showsTheOpenAISentence`; no card on a turn with no tool call). The sentences,
+  exactly → the UI tests
   only. The card gone after a relaunch → NO GUARD.
 - **The re-read line: only after a typed turn that read today's readiness from memory, with answer text; "Checking
   Apple Health again…" while the refresh runs, the answer never held back; "Checked again at {time} — nothing
@@ -639,8 +649,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testConsentDeclined`.
 - **The prompt's sentence names the chosen provider; consent is asked once per provider.** →
   `AIProviderConsentStoreTests` (the two sentences, exactly; one record per provider), `AIProviderConsentGateTests`
-  (switching back to an allowed provider does not ask again); UI
-  `AIProviderConsentUITests.testConsentPrompt_sentenceFollowsTheChosenProvider_dark` (`coach-17`).
+  (switching back to an allowed provider does not ask again; with nothing chosen an OpenAI-only grant does not open
+  the gate); UI `AIProviderConsentUITests.testConsentPrompt_sentenceFollowsTheChosenProvider_dark` (the Anthropic
+  sentence at launch with nothing picked, pictured as `coach-17`; the OpenAI sentence after OpenAI is picked).
 - **The next question goes to the chosen provider with the chosen model; with no key for it, the turn fails as
   "not set up" and nothing is sent.** → `AIProviderSendingTests`.
 - **A cap block restores the question only into a blank field; nothing joins the thread.** →

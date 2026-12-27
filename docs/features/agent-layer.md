@@ -350,9 +350,13 @@ All code paths are under `FitLog/FitLog/` unless stated.
   reasoning effort, `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
   and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read by no production path — neither
   the spend meter nor the golden-set run estimate reads it), and the price table `listPrices(forModelId:)` (see
-  "Consent and spend"; the golden-set estimate is at the chosen model's row, "Evaluation"). `AgentConfiguration()` is
-  the OpenAI default: OpenAI,
-  `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`. Its `extension AIProvider` holds each provider's
+  "Consent and spend"; the golden-set estimate is at the chosen model's row, "Evaluation"). **The app's default
+  provider is Anthropic** — `AIProvider.appDefault` (in `AgentConfiguration.swift`), the one place app code names
+  it, read by `AIProviderResolver` — with `claude-sonnet-5-6` at `medium`, in every build. `AgentConfiguration()`
+  with no arguments is the OpenAI configuration that tests and `OpenAIResponsesProvider`'s default argument use:
+  OpenAI, `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`; no production path takes its provider,
+  model, effort or endpoint (`AgentLoop.live`, `CoachComposition` and the golden-set composition take
+  `AIProviderChoiceSource.configuration(for:)`). Its `extension AIProvider` holds each provider's
   models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-6`
   (the default), `claude-opus-5-6`, `claude-haiku-5-5` — and its endpoint: OpenAI's Responses API
   (`https://api.openai.com/v1/responses`) or Anthropic's Messages API (`https://api.anthropic.com/v1/messages`).
@@ -367,17 +371,21 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **The choice.** Which provider and model Coach is to use is a device preference in UserDefaults under three keys —
   `agentProvider` (the raw word), `agentModelOpenAI` and `agentModelAnthropic` (`UserDefaultsKeys`) — not schema
   and not in the backup. One model is remembered per provider, and each provider reads only its own slot. Reads
-  go through the pure `AIProviderResolver`: an unknown provider word reads as OpenAI, and a missing or unlisted
-  model — the other provider's id included — reads as that provider's default. `UserDefaultsAIProviderChoiceStore`
-  writes only the three keys and a read never writes; `InMemoryAIProviderChoiceStore` holds the choice in memory
-  from the default. `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours
-  the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
-  memory from the default; a unit-test host does not read it. The choice is made on Settings → Developer Tools' AI
+  go through the pure `AIProviderResolver`: exactly `openai` reads as OpenAI and exactly `anthropic` as Anthropic;
+  a missing or unknown provider word (nil, empty, `gemini`, `claude`, any other) reads as the default, Anthropic; and
+  a missing or unlisted model — the other provider's id included — reads as that provider's default.
+  `UserDefaultsAIProviderChoiceStore` writes only the three keys and a read never writes;
+  `InMemoryAIProviderChoiceStore` holds the choice in memory from the default (Anthropic, `claude-sonnet-5-6`).
+  `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours the stored choice,
+  and there a stored `openai` gives OpenAI (a Release build uses the Anthropic default, `claude-sonnet-5-6` at
+  `medium`, whatever is stored); a UI-test launch holds it in memory from the default; a unit-test host does not read
+  it. Nothing stored is migrated: the OpenAI key, OpenAI's consent records and a stored choice stay as they are,
+  neither copied, moved nor deleted. The choice is made on Settings → Developer Tools' AI
   Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). The choice picks
   which consent record is read and written ("Consent and spend"), the consent prompt's sentence
   (`docs/features/coach.md`), and the provider and model that send. `AIProviderChoiceSource.configuration(for:)`
   gives the configuration for a store (nil = the app's store), read when called: the stored choice in a DEBUG build,
-  the OpenAI default in a Release build even for a store passed in (`currentConfiguration()` is
+  the Anthropic default in a Release build even for a store passed in (`currentConfiguration()` is
   `configuration(for: nil)`). **Sending follows the choice.** The provider that sends comes from ONE factory,
   `AIProviderSending.makeProvider(for:keyProvider:)`, by the configuration's provider: OpenAI →
   `OpenAIResponsesProvider`, Anthropic → `ClaudeMessagesProvider`, each given the configuration as it is and a key
@@ -484,7 +492,10 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `UserDefaultsAgentConsentStore` reads and writes the record of the provider chosen at that moment, through an
   `AIProviderChoiceStore` (the app's, `AIProviderChoiceSource.live`, by default). A grant or a decline for one
   provider never changes the other's record, and a grant stored before there were two providers counts for OpenAI
-  only. The gate passes only when a record exists, is granted, and its version is at least the scope's current
+  only. With nothing chosen the provider is the default, Anthropic, so consent is read and written under Anthropic's
+  records: a grant stored only under `fitlog.agent.consent.workout` or `fitlog.agent.consent.health` does not count,
+  and Coach asks once for Anthropic (that record counts again once OpenAI is chosen in a DEBUG build). The gate
+  passes only when a record exists, is granted, and its version is at least the scope's current
   version. No record, a decline, or an older version → not granted; nothing grants by default. The gate (A10) is
   unchanged, so it checks the chosen provider's record. The Health consent is a record of its own under the same
   key function — OpenAI's `fitlog.agent.consent.health`, Anthropic's `fitlog.agent.consent.health.anthropic` — so
@@ -1184,21 +1195,32 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testFreshStore_grantsNothing`, `testOlderVersionConsent_doesNotSatisfyCurrentVersion`;
   `AgentLoopTests.testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant`.
 - **Consent is kept per provider; the gate checks the chosen provider's record.** One record per provider, a grant
-  or decline for one never changes the other, a grant stored before counts for OpenAI only. →
-  `AIProviderConsentStoreTests`; `AIProviderConsentGateTests` (another provider's grant does not open the gate).
+  or decline for one never changes the other, a grant stored before counts for OpenAI only — and only once OpenAI is
+  chosen: with nothing chosen consent is read and written under Anthropic's records, the default's. →
+  `AIProviderConsentStoreTests` (with nothing chosen:
+  `testNothingChosen_workoutGrantWritesOnlyAnthropicsRecord_oldRecordCountsOnlyOnceOpenAIIsChosen`,
+  `testNoChoiceGiven_inTheUnitTestHost_usesAnthropicsKey`); `AIProviderConsentGateTests` (another provider's grant
+  does not open the gate; `testNothingChosen_onlyOpenAIGranted_consentRequired_noRequest_noTurn`);
+  `AgentHealthConsentTests.testNothingChosen_healthGrantWritesOnlyAnthropicsRecord_oldRecordCountsOnlyOnceOpenAIIsChosen`
+  (the Health scope).
 - **The Permissions switches on Settings → Coach give and take back consent per provider: only an alert's Allow
   grants, that scope alone; Workout Data off declines workout and leaves Health; Turn Off declines Health and sets
   the conversation cutoff (A49), leaving workout; Cancel changes nothing; after Turn Off the next loop offers
   `request_health_access`, not `get_readiness`; the switches read the chosen provider's records.** →
   `CoachHealthPermissionsTests`; on screen `SettingsCoachPermissionsUITests` (settings-export.md).
 - **The next question uses the choice:** the adapter, the key it reads, the model sent and the turn's stamp all
-  follow the chosen provider and model; with no key for the chosen provider the turn fails as `.keyProblem` and no
-  request is made. → `AIProviderSendingTests`.
-- **The in-app golden set follows the choice:** with Anthropic chosen the composition builds the Claude adapter
-  with the `anthropic-api-key` reader, a run records the chosen model on each result, the estimate is at the
-  chosen model's list price (never the placeholder), and without the chosen provider's consent the run stops with
-  "consent not granted" and nothing is sent. → `AIProviderGoldenSetTests`; `AIProviderGoldenSetUITests` (the
-  screen's figure, before and after picking Anthropic).
+  follow the chosen provider and model; with nothing chosen they are the default's — the Claude adapter, the
+  `anthropic-api-key` reader, `claude-sonnet-5-6` at `medium`; with no key for the chosen provider the turn fails as
+  `.keyProblem` and no request is made. → `AIProviderSendingTests`
+  (`testLive_noConfiguration_nothingChosen_sendsAndStampsSonnet56_atMedium`,
+  `testCurrentChoice_inTheUnitTestHost_givesTheClaudeAdapter`, `testLive_noProviderGiven_buildsTheChosenProvidersAdapter`).
+- **The in-app golden set follows the choice:** with Anthropic chosen, or nothing chosen, the composition builds the
+  Claude adapter with the `anthropic-api-key` reader, a run records the chosen model on each result
+  (`claude-sonnet-5-6` and `medium` with nothing chosen), the estimate is at the chosen model's list price (never the
+  placeholder), and without the chosen provider's consent the run stops with "consent not granted" and nothing is
+  sent. → `AIProviderGoldenSetTests` (`testNothingChosen_compositionBuildsTheClaudeAdapter_withTheAnthropicKeyReader`,
+  `testScriptedRun_anthropicChosen_recordsSonnetOnEachResult` — the run made with nothing chosen);
+  `AIProviderGoldenSetUITests` (the screen's figure, at launch and after picking OpenAI).
   The runner the screen gets from `GoldenSetComposition.makeRunner` builds that adapter and key reader →
   `AIProviderGoldenSetTests.testAnthropicSonnetChosen_screensRunner_buildsTheClaudeAdapter_withTheAnthropicKeyReader`,
   `testOpenAIChosen_screensRunner_buildsTheOpenAIProvider_withTheOpenAIKeyReader`.
@@ -1305,9 +1327,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   only when told to.** → `AIProviderResolverTests` (the catalog literals included: Anthropic's list exactly
   `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` and its default `claude-sonnet-5-6`; an id that left
   the list, `claude-sonnet-5-5` or `claude-opus-5-5`, passed or stored, reads `claude-sonnet-5-6` →
-  `testStandardForAnthropic_unlistedIdsReadSonnet56_listedIdsAreKept`). **One remembered model per
-  provider, kept across two stores, only the three keys written; the store in each build and test run.** →
-  `AIProviderChoiceStoreTests`. The `#if DEBUG` and simulator checks that feed the source's mode → NO GUARD (the
+  `testStandardForAnthropic_unlistedIdsReadSonnet56_listedIdsAreKept`). **The default provider is Anthropic:
+  nothing stored, an unknown word and a choice not honoured give Anthropic, `claude-sonnet-5-6`, `medium`; only a
+  stored, honoured `openai` gives OpenAI.** → `AIProviderResolverTests.testNothingStored_resolvesToTheAnthropicDefault`,
+  `testUnknownProviderWord_resolvesToAnthropic`, `testHonourStoredChoiceNo_returnsTheOpenAIDefault_whateverIsStored`
+  (its name kept; it asserts the Anthropic default), `testAppDefault_isAnthropic_storedOpenAIStillReadsOpenAI`.
+  **One remembered model per provider, kept across two stores, only the three keys written; a fresh store reads
+  Anthropic; the store in each build and test run.** → `AIProviderChoiceStoreTests`
+  (`testFreshInMemoryStore_readsAnthropicAndSonnet56`). The `#if DEBUG` and simulator checks that feed the source's mode → NO GUARD (the
   pure `mode` is tested, and the unit-test host's own source).
 - **One Keychain account per provider under the one service; the reader and the DEBUG writer built for a provider
   name that provider's account; `-uitestClearAgentKey` clears both; a save or clear in one key block reaches only

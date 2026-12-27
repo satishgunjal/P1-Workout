@@ -229,6 +229,7 @@ final class CoachHealthPermissionsTests: XCTestCase {
         let choice = InMemoryAIProviderChoiceStore()
         let consent = UserDefaultsAgentConsentStore(defaults: defaults, choice: choice)
         let model = makeModel(consent, MemoryCutoff(), choice: choice)
+        choice.setProvider(.openAI)   // explicit: nothing chosen reads the app's default, Anthropic
         XCTAssertEqual(choice.provider, .openAI)
 
         model.healthSwitchChanged(to: true)
@@ -247,27 +248,28 @@ final class CoachHealthPermissionsTests: XCTestCase {
         XCTAssertTrue(model.isWorkoutOn, "back on OpenAI: Workout reads on again")
     }
 
-    /// The footnote and the three alerts' words follow the chosen provider, exactly.
+    /// The footnote and the three alerts' words follow the chosen provider, exactly: with nothing chosen, the app's
+    /// default, Anthropic (feature "coach-claude-default", slice 7); after OpenAI is chosen, OpenAI's.
     func testFootnoteAndAlertWords_followTheChosenProvider() {
         let choice = InMemoryAIProviderChoiceStore()
         let model = makeModel(InMemoryAgentConsentStore(), MemoryCutoff(), choice: choice)
 
-        XCTAssertEqual(model.footnote, openAIFootnote)
+        XCTAssertEqual(model.footnote, anthropicFootnote)
         model.healthSwitchChanged(to: true)
         XCTAssertEqual(model.alertTitle, "Send Health data to AI?")
-        XCTAssertEqual(model.message(of: .allowHealth), openAIHealth)
+        XCTAssertEqual(model.message(of: .allowHealth), anthropicHealth)
         model.cancelTapped()
         model.workoutSwitchChanged(to: true)
         XCTAssertEqual(model.alertTitle, "Send workout data to AI?")
-        XCTAssertEqual(model.message(of: .allowWorkout), openAIWorkout)
+        XCTAssertEqual(model.message(of: .allowWorkout), anthropicWorkout)
         model.cancelTapped()
         XCTAssertEqual(SettingsCoachPermissionsModel.title(of: .turnOffHealth), "Turn Off Health Data?")
         XCTAssertEqual(model.message(of: .turnOffHealth), turnOffMessage)
 
-        choice.setProvider(.anthropic)
-        XCTAssertEqual(model.footnote, anthropicFootnote)
-        XCTAssertEqual(model.message(of: .allowHealth), anthropicHealth)
-        XCTAssertEqual(model.message(of: .allowWorkout), anthropicWorkout)
+        choice.setProvider(.openAI)
+        XCTAssertEqual(model.footnote, openAIFootnote)
+        XCTAssertEqual(model.message(of: .allowHealth), openAIHealth)
+        XCTAssertEqual(model.message(of: .allowWorkout), openAIWorkout)
         XCTAssertEqual(model.message(of: .turnOffHealth), turnOffMessage)
     }
 

@@ -12,20 +12,21 @@ import SwiftData
 /// comparison table are 11c-report; quality is a human read (Q10).
 ///
 /// **LOCKED #5 — no live call in the gate.** The test `throw`s `XCTSkip` when the chosen provider's key
-/// variable (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is absent, so the gate (no key) runs it SKIPPED and makes
+/// variable (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) is absent, so the gate (no key) runs it SKIPPED and makes
 /// ZERO API calls. A real run is the operator's separate step:
 ///
 ///   . ../.claude/pinned-simulator.sh   # from FitLog/ — sets FITLOG_SIM_DEST to the pinned udid
-///   OPENAI_API_KEY=sk-… \
+///   ANTHROPIC_API_KEY=sk-ant-… \
 ///   xcodebuild -scheme FitLog -destination "$FITLOG_SIM_DEST" \
 ///     -only-testing:FitLogTests/GoldenHarnessTests test
 ///
 /// (A name such as "iPhone 17" is ambiguous — more than one simulator can share it; the udid in
-/// `.claude/pinned-simulator.sh` selects exactly one.) For Claude, set `GOLDEN_PROVIDER=anthropic` and
-/// `ANTHROPIC_API_KEY` instead (docs/testing-the-agent.md §6).
+/// `.claude/pinned-simulator.sh` selects exactly one.) For the OpenAI baseline, set `GOLDEN_PROVIDER=openai` and
+/// `OPENAI_API_KEY` instead (docs/testing-the-agent.md §6).
 ///
-/// Env knobs (all optional): `GOLDEN_PROVIDER` (`openai`, the default, or `anthropic`; any other word fails the
-/// run before the key check), `GOLDEN_MODEL` (default: the provider's default model; passed through as typed,
+/// Env knobs (all optional): `GOLDEN_PROVIDER` (`anthropic` — unset, empty or blank gives the app's default,
+/// `AIProvider.appDefault`, Anthropic — or `openai`; any other word fails the run before the key check),
+/// `GOLDEN_MODEL` (default: the provider's default model; passed through as typed,
 /// never replaced), `GOLDEN_EFFORT` (default: the provider's own effort — `medium` for Anthropic, `low` for OpenAI;
 /// a set value wins, passed through as typed), `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report
 /// computes frequency across repeats), `GOLDEN_OUT` (output dir, default ~/fitlog-golden-runs equivalent host path).
@@ -59,11 +60,12 @@ final class GoldenHarnessTests: XCTestCase {
         var errorDescription: String? { description }
     }
 
-    /// PURE: the provider named by `GOLDEN_PROVIDER`. nil, or empty once trimmed → OpenAI; exactly "openai" or
-    /// "anthropic" (the raw values) → that provider; anything else ("claude", "Anthropic") throws.
+    /// PURE: the provider named by `GOLDEN_PROVIDER`. nil, or empty once trimmed → the app's default provider,
+    /// `AIProvider.appDefault` (Anthropic), read from the app's code; exactly "openai" or "anthropic" (the raw values)
+    /// → that provider; anything else ("claude", "Anthropic") throws.
     static func goldenProvider(from word: String?) throws -> AIProvider {
         let trimmed = (word ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return .openAI }
+        if trimmed.isEmpty { return AIProvider.appDefault }
         guard let provider = AIProvider(rawValue: trimmed) else { throw GoldenProviderError(word: trimmed) }
         return provider
     }
@@ -274,10 +276,12 @@ final class GoldenHarnessTests: XCTestCase {
 
     // MARK: - The provider knob (decision 30) — FREE: no key, no send
 
-    func testGoldenProviderKnob_defaultsToOpenAI_acceptsAnthropic_rejectsAnythingElse() throws {
-        XCTAssertEqual(try Self.goldenProvider(from: nil), .openAI, "unset → OpenAI")
-        XCTAssertEqual(try Self.goldenProvider(from: ""), .openAI, "empty → OpenAI")
-        XCTAssertEqual(try Self.goldenProvider(from: "   "), .openAI, "blank → OpenAI")
+    /// P11 (feature "coach-claude-default", slice 7, decision 22): unset, empty or blank → the app's default,
+    /// Anthropic (a literal expectation here); `openai` and `anthropic` exactly name their provider.
+    func testGoldenProviderKnob_defaultsToAnthropic_acceptsOpenAI_rejectsAnythingElse() throws {
+        XCTAssertEqual(try Self.goldenProvider(from: nil), .anthropic, "unset → Anthropic")
+        XCTAssertEqual(try Self.goldenProvider(from: ""), .anthropic, "empty → Anthropic")
+        XCTAssertEqual(try Self.goldenProvider(from: "   "), .anthropic, "blank → Anthropic")
         XCTAssertEqual(try Self.goldenProvider(from: "openai"), .openAI)
         XCTAssertEqual(try Self.goldenProvider(from: "anthropic"), .anthropic)
         for word in ["claude", "Anthropic", "OpenAI", "anthropic-api"] {
@@ -291,8 +295,10 @@ final class GoldenHarnessTests: XCTestCase {
     func testGoldenProviderKnob_keyVariableAndDefaultModel_followTheProvider() throws {
         XCTAssertEqual(Self.keyVariable(for: .openAI), "OPENAI_API_KEY")
         XCTAssertEqual(Self.keyVariable(for: .anthropic), "ANTHROPIC_API_KEY")
-        XCTAssertEqual(Self.keyVariable(for: try Self.goldenProvider(from: nil)), "OPENAI_API_KEY",
-                       "unset GOLDEN_PROVIDER reads OPENAI_API_KEY, as before")
+        XCTAssertEqual(Self.keyVariable(for: try Self.goldenProvider(from: nil)), "ANTHROPIC_API_KEY",
+                       "unset GOLDEN_PROVIDER reads ANTHROPIC_API_KEY (the app's default, Anthropic)")
+        XCTAssertEqual(Self.keyVariable(for: try Self.goldenProvider(from: "openai")), "OPENAI_API_KEY",
+                       "GOLDEN_PROVIDER=openai reads OPENAI_API_KEY")
         XCTAssertEqual(AIProvider.openAI.defaultModelId, "gpt-5.6-terra", "GOLDEN_MODEL unset, OpenAI")
         XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-6", "GOLDEN_MODEL unset, Anthropic")
     }

@@ -6,7 +6,9 @@ import XCTest
 ///
 /// `UserDefaultsAgentConsentStore` reads and writes the record of the provider chosen at that moment: OpenAI's under
 /// `fitlog.agent.consent.workout` (the key used before there were two providers), Anthropic's under
-/// `fitlog.agent.consent.workout.anthropic`. A grant or a decline for one never changes the other's record. Every
+/// `fitlog.agent.consent.workout.anthropic`. A grant or a decline for one never changes the other's record. With
+/// nothing chosen the record is Anthropic's, the app's default (feature "coach-claude-default", slice 7, P12), so a
+/// test about OpenAI chooses it explicitly. Every
 /// store here is over its own `UserDefaults(suiteName: "AIProviderConsentStoreTests.<UUID>")`, removed at teardown —
 /// never `.standard` — with an in-memory choice and a fixed clock. The keys are written as literals on purpose.
 @MainActor
@@ -50,7 +52,8 @@ final class AIProviderConsentStoreTests: XCTestCase {
 
     func testOpenAIChosen_grantWritesOnlyTheOldKey() {
         let store = makeStore()
-        XCTAssertEqual(choice.provider, .openAI, "the choice starts at OpenAI")
+        choice.setProvider(.openAI)
+        XCTAssertEqual(choice.provider, .openAI, "OpenAI is chosen explicitly")
 
         store.setDecision(granted: true, scope: .workout)
 
@@ -66,6 +69,7 @@ final class AIProviderConsentStoreTests: XCTestCase {
 
     func testAnthropicChosen_readsNotGranted_declineLeavesOpenAI_grantWritesOnlyAnthropic() {
         let store = makeStore()
+        choice.setProvider(.openAI)
         store.setDecision(granted: true, scope: .workout)
         guard let openAIData = suite.data(forKey: openAIKey) else {
             return XCTFail("a grant under OpenAI writes the old key")
@@ -119,7 +123,11 @@ final class AIProviderConsentStoreTests: XCTestCase {
         suite.set(try JSONEncoder().encode(earlier), forKey: openAIKey)
         let store = makeStore()
 
-        XCTAssertTrue(store.isGranted(.workout), "the earlier grant counts for OpenAI")
+        XCTAssertNil(store.record(for: .workout), "nothing chosen: the earlier grant is not the default's")
+        XCTAssertFalse(store.isGranted(.workout), "nothing chosen: the earlier grant does not count")
+
+        choice.setProvider(.openAI)
+        XCTAssertTrue(store.isGranted(.workout), "the earlier grant counts once OpenAI is chosen")
         XCTAssertEqual(store.record(for: .workout), earlier)
 
         choice.setProvider(.anthropic)
@@ -142,11 +150,40 @@ final class AIProviderConsentStoreTests: XCTestCase {
         XCTAssertEqual(keys(), [anthropicKey], "nothing was copied to the old key")
     }
 
-    func testNoChoiceGiven_inTheUnitTestHost_usesOpenAIsKey() {
+    func testNoChoiceGiven_inTheUnitTestHost_usesAnthropicsKey() {
         let store = UserDefaultsAgentConsentStore(defaults: suite)
         store.setDecision(granted: true, scope: .workout)
-        XCTAssertEqual(keys(), [openAIKey], "the app's choice in a unit-test host is OpenAI, the default")
+        XCTAssertEqual(keys(), [anthropicKey], "the app's choice in a unit-test host is Anthropic, the default")
         XCTAssertTrue(store.isGranted(.workout))
+    }
+
+    /// P12 (feature "coach-claude-default", slice 7): with NOTHING chosen, a workout grant writes only Anthropic's
+    /// record; on a second clean suite, a grant existing only under OpenAI's (old) key does not count for a fresh
+    /// choice, and counts once OpenAI is chosen on that same choice store.
+    func testNothingChosen_workoutGrantWritesOnlyAnthropicsRecord_oldRecordCountsOnlyOnceOpenAIIsChosen() throws {
+        let store = makeStore()
+        store.setDecision(granted: true, scope: .workout)
+        XCTAssertEqual(raw(anthropicKey)?.granted, true, "the grant is Anthropic's record")
+        XCTAssertEqual(raw(anthropicKey)?.decidedAt, fixed)
+        XCTAssertNil(suite.object(forKey: openAIKey), "nothing under OpenAI's key")
+        XCTAssertEqual(keys(), [anthropicKey])
+
+        let secondName = "AIProviderConsentStoreTests.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults(suiteName: secondName)?.removePersistentDomain(forName: secondName) }
+        let second = try XCTUnwrap(UserDefaults(suiteName: secondName))
+        let old = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 1)
+        second.set(try JSONEncoder().encode(old), forKey: openAIKey)
+        let freshChoice = InMemoryAIProviderChoiceStore()
+        let clock = self.fixed
+        let secondStore = UserDefaultsAgentConsentStore(defaults: second, choice: freshChoice, now: { clock })
+
+        XCTAssertFalse(secondStore.isGranted(.workout), "OpenAI's record alone does not count with nothing chosen")
+        XCTAssertNil(secondStore.record(for: .workout))
+
+        freshChoice.setProvider(.openAI)
+        XCTAssertTrue(secondStore.isGranted(.workout), "it counts once OpenAI is chosen")
+        XCTAssertEqual(Set((second.persistentDomain(forName: secondName) ?? [:]).keys), [openAIKey],
+                       "reads write nothing")
     }
 
     // MARK: - P10: the prompt's sentence, exactly

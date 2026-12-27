@@ -1,13 +1,14 @@
 import XCTest
 
 /// P10 on screen — the consent prompt's sentence follows the chosen provider (feature "coach-claude-provider",
-/// slice 5, decision 13). In one launch where consent is not granted, the first send shows "Send workout data to AI?"
-/// with the OpenAI sentence and not the Anthropic one; after Anthropic is picked on Settings → Developer Tools, the
-/// next send shows the Anthropic sentence and not the OpenAI one, with both buttons. Picture: `coach-17`.
+/// slice 5, decision 13; the default per feature "coach-claude-default", slice 7, P14). In one launch where consent is
+/// not granted and nothing was picked, the first send shows "Send workout data to AI?" with the Anthropic sentence and
+/// no text naming OpenAI (picture: `coach-17`, at this first prompt); after OpenAI is picked on Settings → Developer
+/// Tools, the next send shows the OpenAI sentence and no text naming Anthropic, with both buttons.
 ///
 /// Nothing is sent anywhere: `-uitestCoachConsentPrompt` scripts the provider and starts with consent not granted, and
-/// Allow is never tapped. A UI-test launch keeps the provider choice in memory, starting at OpenAI, so nothing here is
-/// left behind.
+/// Allow is never tapped. A UI-test launch keeps the provider choice in memory, starting at the default (Anthropic), so
+/// nothing here is left behind.
 final class AIProviderConsentUITests: XCTestCase {
 
     let app = XCUIApplication()
@@ -42,17 +43,27 @@ final class AIProviderConsentUITests: XCTestCase {
         starter.tap()
         app.buttons["coachSendButton"].tap()
 
-        // 2. The prompt, with OpenAI's sentence.
-        assertPrompt(shows: openAISentence, notShowing: anthropicSentence, noTextContaining: "Anthropic",
-                     "with OpenAI chosen")
+        // 2. The prompt, nothing picked: the app's default, Anthropic's sentence — and nothing names OpenAI.
+        assertPrompt(shows: anthropicSentence, notShowing: openAISentence, noTextContaining: "OpenAI",
+                     "with nothing picked")
 
-        // 3. Not now: the line after it, and the prompt is gone.
+        // 3. The picture: the heading, the sentence and both buttons fully in view.
+        let headingText = app.staticTexts[heading]
+        scrollUntilFullyVisible(headingText, in: app)
+        let sentence = app.staticTexts.matching(NSPredicate(format: "label == %@", anthropicSentence)).firstMatch
+        XCTAssertTrue(isFullyVisible(sentence, in: app), "the Anthropic sentence is fully visible")
+        for id in ["coachConsentDeclineButton", "coachConsentAllowButton"] {
+            XCTAssertTrue(isFullyVisible(app.buttons[id], in: app), "'\(id)' is fully visible")
+        }
+        shot("coach-17-consent-prompt-anthropic-dark")
+
+        // 4. Not now: the line after it, and the prompt is gone.
         app.buttons["coachConsentDeclineButton"].tap()
         let declined = app.staticTexts.matching(NSPredicate(format: "label == %@", declinedLine)).firstMatch
         XCTAssertTrue(declined.appears(within: UITestWait.element), "the line after 'Not now' shows")
         XCTAssertTrue(app.staticTexts[heading].disappears(within: UITestWait.element), "the prompt's heading is gone")
 
-        // 4. Close Coach; Today → Settings → Developer Tools; pick Anthropic.
+        // 5. Close Coach; Today → Settings → Developer Tools; pick OpenAI.
         app.buttons["coachCloseButton"].tap()
         XCTAssertTrue(app.buttons["coachCloseButton"].disappears(within: UITestWait.nav), "Coach closes")
         let today = app.tabBars.buttons["Today"]
@@ -60,11 +71,13 @@ final class AIProviderConsentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "back on Today")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
-        pickSettingsMenuOption("Anthropic", row: "aiProviderPicker", among: providers, in: app)
         XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "Anthropic",
-                       "the Provider row reads Anthropic")
+                       "before the pick the Provider row reads Anthropic")
+        pickSettingsMenuOption("OpenAI", row: "aiProviderPicker", among: providers, in: app)
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: providers, in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
 
-        // 5. Back to Settings, Done, and Coach again.
+        // 6. Back to Settings, Done, and Coach again.
         goBackToSettings(from: "Developer Tools", in: app)
         let done = app.buttons["Done"]
         XCTAssertTrue(done.appears(within: UITestWait.element), "Settings has a Done button")
@@ -72,7 +85,7 @@ final class AIProviderConsentUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closes")
         openCoach()
 
-        // 6. Send — the question is still in the field, or typed again.
+        // 7. Send — the question is still in the field, or typed again.
         let send = app.buttons["coachSendButton"]
         XCTAssertTrue(send.appears(within: UITestWait.element), "the send button exists")
         if !send.isEnabled {
@@ -85,19 +98,9 @@ final class AIProviderConsentUITests: XCTestCase {
         }
         send.tap()
 
-        // 7. The prompt, with Anthropic's sentence.
-        assertPrompt(shows: anthropicSentence, notShowing: openAISentence, noTextContaining: "OpenAI API",
-                     "with Anthropic chosen")
-
-        // 8. The picture: the heading, the sentence and both buttons fully in view.
-        let headingText = app.staticTexts[heading]
-        scrollUntilFullyVisible(headingText, in: app)
-        let sentence = app.staticTexts.matching(NSPredicate(format: "label == %@", anthropicSentence)).firstMatch
-        XCTAssertTrue(isFullyVisible(sentence, in: app), "the Anthropic sentence is fully visible")
-        for id in ["coachConsentDeclineButton", "coachConsentAllowButton"] {
-            XCTAssertTrue(isFullyVisible(app.buttons[id], in: app), "'\(id)' is fully visible")
-        }
-        shot("coach-17-consent-prompt-anthropic-dark")
+        // 8. The prompt, with OpenAI's sentence — and nothing names Anthropic; both buttons are there.
+        assertPrompt(shows: openAISentence, notShowing: anthropicSentence, noTextContaining: "Anthropic",
+                     "with OpenAI picked")
     }
 
     // MARK: - Helpers

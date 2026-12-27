@@ -171,9 +171,10 @@ real regression, so the cases are pinned to the operator's actual history and th
 The comparison makes real, paid API calls, so it runs on the **Mac** (not in the gate — LOCKED #5), with the
 key in the environment (never a file, never committed):
 
-1. Put the key of the provider being run in the environment — `OPENAI_API_KEY` for OpenAI (the default), or
-   `ANTHROPIC_API_KEY` with `GOLDEN_PROVIDER=anthropic` for Claude (the `agent-benchmark` precedent — key from env
-   only, never printed). How it reaches the simulator: "Running the harness (invocation)" below.
+1. Put the key of the provider being run in the environment — `ANTHROPIC_API_KEY` for Claude (the default, with
+   `GOLDEN_PROVIDER` unset), or `OPENAI_API_KEY` with `GOLDEN_PROVIDER=openai` for the OpenAI baseline (the
+   `agent-benchmark` precedent — key from env only, never printed). How it reaches the simulator: "Running the
+   harness (invocation)" below.
 2. Run the harness **once per model** (the current model, then the candidate — e.g. `gpt-5.6-terra`, then
    `claude-sonnet-5-6`), each over the full golden set against the real tools + the data fixture (section 4).
 3. **Record, per case:** the answer; the tools called, in order, with count; tokens split
@@ -206,21 +207,24 @@ RAW results. Prices + the comparison table are **11c-report (the next build)**; 
 read (Q10).
 
 - **Invoke it:** see "Running the harness (invocation)" below — the key must reach the SIMULATOR test process
-  via the `SIMCTL_CHILD_` prefix, NOT a plain `OPENAI_API_KEY=… xcodebuild` (that sets only xcodebuild's own
+  via the `SIMCTL_CHILD_` prefix, NOT a plain `ANTHROPIC_API_KEY=… xcodebuild` (that sets only xcodebuild's own
   process env / a build setting, which the sim child never sees, so the test SKIPS). **No key ⇒ `throw
   XCTSkip`** — so the gate (no key) runs it SKIPPED with ZERO API calls (LOCKED #5 held structurally; proven
   both at build time and on the 2026-08-30 live run).
-- **The provider — `GOLDEN_PROVIDER`.** `openai` (the default, also when unset or blank) or `anthropic`, exactly
-  (the stored raw values); any other word (`claude`, `Anthropic`) FAILS the run — `GOLDEN_PROVIDER '<word>' is
-  neither openai nor anthropic` — before the key check, so a misspelling never runs or skips the other provider.
-  **The key follows the provider:** `OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` for `anthropic`; the other
-  provider's key is never read. The key checked is the chosen provider's; with none, the test throws `XCTSkip`
-  ("`<KEY VARIABLE>` not set — golden harness skipped …"), so the gate still makes zero API calls. The provider
+- **The provider — `GOLDEN_PROVIDER`.** Unset, empty or blank gives the app's default provider,
+  `AIProvider.appDefault` — Anthropic — read from the app's code; otherwise `anthropic` or `openai`, exactly (the
+  stored raw values); any other word (`claude`, `Anthropic`) FAILS the run — `GOLDEN_PROVIDER '<word>' is neither
+  openai nor anthropic` — before the key check, so a misspelling never runs or skips the other provider. The OpenAI
+  baseline is run with `GOLDEN_PROVIDER=openai`.
+  **The key follows the provider:** `ANTHROPIC_API_KEY` for `anthropic` (and so for the default), `OPENAI_API_KEY`
+  for `openai`; the other provider's key is never read. The key checked is the chosen provider's; with none, the test
+  throws `XCTSkip` ("`<KEY VARIABLE>` not set — golden harness skipped …"), so the gate still makes zero API calls —
+  with `GOLDEN_PROVIDER` unset and only `OPENAI_API_KEY` set, the run skips with zero calls. The provider
   is built by the app's own factory, `AIProviderSending.makeProvider(for:keyProvider:)` — `OpenAIResponsesProvider` or `ClaudeMessagesProvider`, the
   adapters Coach uses — with the harness's environment key reader (`EnvKeyProvider`) in place of the Keychain. Order
   in the test: the `GOLDEN_CASE` filter, then the provider, then the key check.
-- **Run knobs (env):** `GOLDEN_MODEL` (default: the provider's default model — `gpt-5.6-terra` or
-  `claude-sonnet-5-6`; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
+- **Run knobs (env):** `GOLDEN_MODEL` (default: the provider's default model — `claude-sonnet-5-6` for Anthropic,
+  so also when `GOLDEN_PROVIDER` is unset, or `gpt-5.6-terra` for OpenAI; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
   can be tried), `GOLDEN_EFFORT` (default: the provider's own effort, `AIProvider.reasoningEffort` — `medium` for
   Anthropic, `low` for OpenAI; a set value wins and is passed through as typed) — passed via `AgentConfiguration`
   with the provider's own endpoint, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default
@@ -272,9 +276,9 @@ Per-case fixture-reset infra: shared GoldenFixtureReset helper copies a checkpoi
 
 Getting the key into the run is the one non-obvious part; recorded so no future session re-derives it.
 
-- **The harness reads its key (`OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` with `GOLDEN_PROVIDER=anthropic`) and
-  every knob from the SIMULATOR test process env, not the Mac shell.** A plain
-  `OPENAI_API_KEY=… xcodebuild` sets it only on xcodebuild's own process (or, as a trailing `NAME=value`
+- **The harness reads its key (`ANTHROPIC_API_KEY` for the default, Anthropic, or `OPENAI_API_KEY` with
+  `GOLDEN_PROVIDER=openai`) and every knob from the SIMULATOR test process env, not the Mac shell.** A plain
+  `ANTHROPIC_API_KEY=… xcodebuild` sets it only on xcodebuild's own process (or, as a trailing `NAME=value`
   argument, a BUILD SETTING) — the simulator child never inherits it, so the test SKIPS despite the key being
   on the command line.
 - **⚠️ The `SIMCTL_CHILD_` passthrough DOES NOT WORK on Xcode 26.6.** The formerly-documented one-liner
@@ -297,11 +301,11 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   xcrun simctl boot "$UDID"
 
   # 2. Inject the key + run knobs into the device's launchd env (the test host inherits these).
-  #    OpenAI (the default):
-  xcrun simctl spawn "$UDID" launchctl setenv OPENAI_API_KEY   "$OPENAI_API_KEY"
-  #    …or Claude instead:
-  xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_PROVIDER  anthropic
+  #    Claude (the default — GOLDEN_PROVIDER unset):
   xcrun simctl spawn "$UDID" launchctl setenv ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
+  #    …or the OpenAI baseline instead:
+  xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_PROVIDER  openai
+  xcrun simctl spawn "$UDID" launchctl setenv OPENAI_API_KEY   "$OPENAI_API_KEY"
   xcrun simctl spawn "$UDID" launchctl setenv SIMULATOR_HOST_HOME "$HOME"   # else output lands in the sim container
   xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_CASE      ambiguity-ask-day   # optional: one case
   xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_RUNS      20                  # optional: N repeats
@@ -310,7 +314,7 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   cd <repo>/FitLog && xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test -scheme FitLog -destination "id=$UDID" -parallel-testing-enabled NO
 
   # 4. Hygiene: clear BOTH keys and the provider from the sim env when done (a GOLDEN_PROVIDER left set makes the
-  #    next run Claude's).
+  #    next run OpenAI's).
   xcrun simctl spawn "$UDID" launchctl unsetenv OPENAI_API_KEY
   xcrun simctl spawn "$UDID" launchctl unsetenv ANTHROPIC_API_KEY
   xcrun simctl spawn "$UDID" launchctl unsetenv GOLDEN_PROVIDER
