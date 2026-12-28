@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-copy-one-card, slice 3: the one-card copy's write](#2026-12-28--coach-copy-one-card-slice-3-the-one-card-copys-write)
 - [2026-12-28 — coach-copy-one-card, slice 2: the one-card copy's words](#2026-12-28--coach-copy-one-card-slice-2-the-one-card-copys-words)
 - [2026-12-27 — Coach copies a workout in one card](#2026-12-27--coach-copies-a-workout-in-one-card)
 - [2026-12-27 — coach-claude-default, slice 7: Anthropic is the default provider in every build](#2026-12-27--coach-claude-default-slice-7-anthropic-is-the-default-provider-in-every-build)
@@ -448,7 +449,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 431 entries -->
+<!-- index: 432 entries -->
+
+---
+
+## 2026-12-28 — coach-copy-one-card, slice 3: the one-card copy's write
+WHY: slice 3 of 6 of the feature "coach-copy-one-card" (its decisions and slice 1 are the 2026-12-27 entry "Coach copies a workout in one card", and slice 2 is the 2026-12-28 entry "coach-copy-one-card, slice 2: the one-card copy's words", both below; neither is changed — this log is append-only, so slice 3's choices are recorded here). This is the write that stores the copy, built and tested before Coach uses it. Built in 55f7b77.
+DECISION:
+- (1) The copy is ONE write behind one confirmation (A35 unchanged): all of it is stored by a single save; a failed save deletes every inserted set and the workout from the context before rethrowing, so neither the store nor a later save of the same context holds any part of it. WHY: a half-stored copy would be a workout with missing sets in the user's history.
+- (2) The copy's day is the local day of the moment it is saved (`finishedAt`), also when the stated duration puts its start on the day before. WHY: the card says it is saved for today.
+- (3) The copy's body weight is the latest weigh-in, never the source's. WHY: the source's body weight belongs to the source's day.
+- (4) The copy calls no notifier (no permission request, no stale-workout alert): it is stored finished, never active.
+- (5) A test-only seam `saveCopyWrite` on `WriteCommandExecutor`'s init stands in for a failing save, since a real SwiftData save error can't be forced.
+BUILT — SLICE 3 (55f7b77): the one-card copy's write, not yet used by Coach. The command `copyWorkout` (now 37 commands: 32 confirmable, 5 blocked) and `WriteCommandExecutor.copyWorkout(session:sets:origin:confirmed:)`, which inserts the new finished workout and all its sets and saves once, takes every inserted object back out and rethrows when the save fails, refuses an `.agent` call without a token, and calls no notifier. The objects come from the new `AgentWorkoutCopyBuilder` (`Agent/AgentWorkoutCopyBuilder.swift`): the workout ends at the given moment, starts the stated minutes before, sits on that moment's local day, and carries the plan's note and the latest weigh-in; one set per row to save, `orderIndex` from 1, logged at the moment, attributes from the key. `docs/features/agent-layer.md` "The command layer" updated. New unit tests `AgentWorkoutCopyWriteTests` and `AgentWorkoutCopyWriteSafetyTests`. No card, tool, prompt or schema changed in this slice, and no picture.
+REVIEW: the review of this slice reported no follow-up.
+ALSO RECORDED:
+- (1) Slice 3 of 6 of the feature "coach-copy-one-card" is done; slices 4 to 6 follow. The copy's write exists, but Coach does not use it yet.
+- (2) No new roadmap follow-up; no roadmap item is closed (the closings belong to later slices).
+- (3) No phone check this slice: it has no screen and nothing calls the write yet, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
