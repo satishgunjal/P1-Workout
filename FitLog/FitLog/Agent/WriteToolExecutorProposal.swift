@@ -3,7 +3,7 @@ import Foundation
 /// A prepared, not-yet-executed agent write awaiting the user's tap (Phase 5.3 write-tools Slice 1;
 /// N-per-turn since Slice 3b-1c). Rides in `CoachModel.Exchange.proposals` — appended on settle, TRANSIENT
 /// (never resurrected on reload). Each proposal carries a STABLE `id` and its OWN lifecycle `state`, so one
-/// card resolving (which may compact the array) never shifts a sibling's identity — Confirm/Cancel key on
+/// card resolving (no card ever leaves the array) never shifts a sibling's identity — Confirm/Cancel key on
 /// `(exchangeID, proposalID)`, never an index.
 struct WriteProposal: Equatable, Identifiable {
     /// The durable args the confirm-tap re-resolves, one case per write tool. Extending the idiom (Slice 1's
@@ -42,6 +42,7 @@ struct WriteProposal: Equatable, Identifiable {
         case confirmed(verb: String) // written; the brief "Logged"/"Updated"/"Deleted" note
         case gone                    // the target set was deleted between propose and tap — nothing written
         case rejected(String)        // could not apply without a mode change (cross-mode) — nothing written
+        case cancelled               // the user tapped Cancel — the card stays, dimmed, with no buttons; nothing written
     }
     let id: UUID                     // stable per-card identity (minted at record); NOT the array index
     let command: WriteCommand

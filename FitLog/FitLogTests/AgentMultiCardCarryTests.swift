@@ -5,7 +5,7 @@ import SwiftData
 /// Deterministic proof for agent write-tools Slice 3b-1c — the N-proposal (multi-card) carry. NO API, NO
 /// network, in the normal suite. Proves: the sink APPENDS (not last-write-wins); each proposal carries its
 /// OWN lifecycle state keyed by a STABLE id; confirm/cancel resolve one card without disturbing siblings; id
-/// targeting survives array compaction; the run() gate still throws per proposal; and the single-proposal
+/// targeting hits only its own card beside a cancelled sibling; the run() gate still throws per proposal; and the single-proposal
 /// path is behaviorally unchanged (parity).
 @MainActor
 final class AgentMultiCardCarryTests: XCTestCase {
@@ -161,7 +161,7 @@ final class AgentMultiCardCarryTests: XCTestCase {
         _ = a
     }
 
-    func testTwoCards_cancelA_removesA_leavesB() throws {
+    func testTwoCards_cancelA_marksACancelled_leavesBPending() throws {
         let (ctx, session) = try freshStore()
         let set1 = try insertSet(ctx, session, loadKg: 60, order: 1)
         let set2 = try insertSet(ctx, session, loadKg: 65, order: 2)
@@ -171,9 +171,9 @@ final class AgentMultiCardCarryTests: XCTestCase {
 
         m.cancelWrite(ex, a)
 
-        XCTAssertFalse(m.thread[0].proposals.contains { $0.id == a }, "A removed on cancel")
-        XCTAssertEqual(m.thread[0].proposals.map(\.id), [b], "B untouched")
-        XCTAssertEqual(m.thread[0].proposals[0].state, .pending, "B still pending")
+        XCTAssertEqual(m.thread[0].proposals.map(\.id), [a, b], "A stays in its place on cancel; B untouched")
+        XCTAssertEqual(m.thread[0].proposals[0].state, .cancelled, "A cancelled")
+        XCTAssertEqual(m.thread[0].proposals[1].state, .pending, "B still pending")
         XCTAssertEqual(set1.externalLoadKg, 60, "cancel wrote nothing")
     }
 
@@ -199,11 +199,11 @@ final class AgentMultiCardCarryTests: XCTestCase {
         XCTAssertEqual(m.thread[0].proposals[1].state, .gone, "B independently shows set-gone")
     }
 
-    // MARK: - 6. Id-not-index — targeting survives array compaction
+    // MARK: - 6. Id-not-index — confirm by id after a sibling was cancelled
 
-    /// Cancel A (which compacts the array so B shifts from index 1 → 0), then confirm B BY ID. An index-based
-    /// confirm would now hit the wrong element; id targeting hits B.
-    func testConfirmByID_survivesSiblingRemovalCompaction() throws {
+    /// Cancel A (no compaction: A stays at index 0 as `.cancelled`, B at index 1), then confirm B BY ID. The id
+    /// targets B alone: B confirms and writes; A stays cancelled and never writes.
+    func testConfirmByID_afterASiblingWasCancelled_writesOnlyItsOwnCard() throws {
         let (ctx, session) = try freshStore()
         let set1 = try insertSet(ctx, session, loadKg: 60, order: 1)
         let set2 = try insertSet(ctx, session, loadKg: 65, order: 2)
@@ -211,13 +211,14 @@ final class AgentMultiCardCarryTests: XCTestCase {
         let ex = m.thread[0].id
         let (a, b) = (m.thread[0].proposals[0].id, m.thread[0].proposals[1].id)
 
-        m.cancelWrite(ex, a)                 // array compacts: [B] — B is now at index 0
-        XCTAssertEqual(m.thread[0].proposals.map(\.id), [b])
+        m.cancelWrite(ex, a)                 // no compaction: [A (cancelled), B]
+        XCTAssertEqual(m.thread[0].proposals.map(\.id), [a, b])
 
-        m.confirmWrite(ex, b)                // by id → still hits B
+        m.confirmWrite(ex, b)                // by id → hits B
 
-        XCTAssertEqual(m.thread[0].proposals[0].state, .confirmed(verb: "Updated"))
-        XCTAssertEqual(set2.externalLoadKg, 66, "B wrote — id targeting hit the right proposal after compaction")
+        XCTAssertEqual(m.thread[0].proposals[1].state, .confirmed(verb: "Updated"), "B confirmed")
+        XCTAssertEqual(set2.externalLoadKg, 66, "B wrote — id targeting hit the right proposal")
+        XCTAssertEqual(m.thread[0].proposals[0].state, .cancelled, "A still cancelled")
         XCTAssertEqual(set1.externalLoadKg, 60, "A (cancelled) never wrote")
     }
 

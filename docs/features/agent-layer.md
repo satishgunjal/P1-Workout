@@ -860,9 +860,11 @@ re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteR
 undated card whose workout has finished → the approved finished-workout line; a `log_set` whose workout no longer
 exists → the approved workout-gone line; a dated `delete_set` card whose set has become its variation's only set →
 the only-set line (`WriteResolveError.onlySetOfVariation`); a dated `log_set` card whose variation has no set left in
-its workout → the add line (`WriteResolveError.variationNotInWorkout`; all four lines: coach.md "Confirmation
-cards"). The one exception is a `log_set` whose
-exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
+its workout → the add line (`WriteResolveError.variationNotInWorkout`); a `log_set` card whose exercise is no longer
+in the library at the tap (a custom exercise deleted while the card waited) → "That exercise no longer exists, so
+nothing was changed." (`WriteResolveError.unknownExercise`'s `confirmRejectionMessage`), with no set stored and no
+toast (all five lines: coach.md "Confirmation cards"). What the model hears at propose for an unknown exercise is
+unchanged (`unknownExercise`'s `description`, an `"unavailable"` result — "Refusals" below). Any other
 thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending; when it is a failed save
 of a set write, nothing is stored (below), so a second Confirm writes once. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
 summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmation cards").
@@ -966,8 +968,11 @@ LAST one stays pending and every other pending copy card in the thread — in an
 same turn — becomes `.rejected` with the out-of-date line and stays in the thread. After a confirmed copy, every
 other pending copy card does the same, before the continuation check. Pending cards of every other kind are never
 touched. A retired card is no longer pending, so Confirm on it writes nothing. A confirmed copy then starts the usual
-continuation (its signal "Copied: " + the card's summary, whose first line is "Copy of …"); Cancel removes the card
-through `cancelWrite`, writes nothing and starts none. Its words are `AgentWorkoutCopyWords`. It is the only copy
+continuation (its signal "Copied: " + the card's summary, whose first line is "Copy of …"). Cancel, like on every
+card, runs `cancelWrite`: a PENDING card becomes `.cancelled` and stays in its exchange, dimmed, with "Cancelled —
+nothing was changed." (coach.md "Confirmation cards"); a card that is not pending is left as it is; Cancel writes
+nothing and starts no turn and no continuation. A cancelled card is not pending, so Confirm on it does nothing and
+the one pending-card rule does not count it. Its words are `AgentWorkoutCopyWords`. It is the only copy
 Coach makes (coach.md C20).
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
@@ -1082,8 +1087,9 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
 - **Continuations.** After a confirmed write, `CoachModel.maybeStartContinuation` runs one continuation turn —
   unless a card is still pending in the latest exchange, a run is in progress, or `continuationDepth` has reached
   `maxConsecutiveContinuations` (2). A confirm and a typed message reset the depth (an Allow tap too, below);
-  firing a continuation increments it. Rejects, gone cards and cancels never continue; cancelling a card removes
-  that card and does nothing else. The continuation goes through `performContinuation`, so it has the same
+  firing a continuation increments it. Rejects, gone cards and cancels never continue; cancelling a pending card
+  turns it `.cancelled` in its place (it stays in its exchange) and does nothing else, and a cancelled card is not
+  pending, so it never blocks the continuation another card's Confirm starts. The continuation goes through `performContinuation`, so it has the same
   consent, spend and turn accounting as a user turn; it persists an empty `userText`. Its signal
   (`CoachModel.continuationSignal(forConfirmed:)`) is the same after every confirmed card: "CONTINUATION — there is
   no new user message. …", then "{verb}: {summary}" for the confirmed card, then the multi-step rule — work ONE step
@@ -1507,9 +1513,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Writes the UI exposes that Coach has no tool for: memory add, update and delete; settings; enabling App Lock;
   deleting a variation; deleting a finished session; deleting a weigh-in. → roadmap: NEXT ("bodyweight read +
   delete") for weigh-ins; (ai) for the rest
-- A `log_set` whose EXERCISE vanished before confirm (a custom exercise deleted while the card waited) throws
-  `unknownExercise`, which has no approved line, so the card stays pending behind a generic "Couldn't save" toast.
-  → roadmap: (ay)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
   its schema says a given mode must equal the current one. → roadmap: (ax)
 - No production path delivers a blocked command's redirect string to the model; Coach's refusal of a blocked

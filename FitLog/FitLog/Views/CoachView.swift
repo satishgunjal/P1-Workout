@@ -247,6 +247,9 @@ struct CoachView: View {
                                                                          summary: proposal.summary))
                 case .gone:                 setGoneNote
                 case .rejected(let reason): rejectNote(reason)
+                case .cancelled:
+                    // Cancel keeps the card, dimmed, with its title and text, no buttons and its line.
+                    CoachWriteCardCancelled(title: CoachCardTitle.title(for: proposal), summary: proposal.summary)
                 }
             }
             // The Health data card (feature "coach-health-readiness"): only on an exchange whose live turn asked for the
@@ -261,48 +264,17 @@ struct CoachView: View {
         }
     }
 
-    /// The card title, keyed off the write kind — a log is an append ("Log this set?"), an existing-set RIR
-    /// change reads as an update ("Update this set's RIR?").
-    private func confirmTitle(_ command: WriteCommand) -> String {
-        switch command {
-        case .updateSetRIR: return "Update this set's RIR?"
-        case .updateSet:    return "Update this set?"
-        case .deleteSet:    return "Delete this set?"
-        case .startSession: return "Start a workout?"
-        case .finishSession: return "Finish this workout?"
-        case .deleteSession: return "Discard this workout?"
-        case .insertNote, .updateNoteText: return "Save this note?"
-        case .deleteNote:   return "Clear this note?"
-        case .logBodyweight: return "Log this weigh-in?"
-        case .createRoutine: return "Create this routine?"
-        case .renameRoutine: return "Rename this routine?"
-        case .deleteRoutine: return "Delete this routine?"
-        case .reorderRoutines: return "Reorder routines?"
-        case .addRoutineEntry: return "Add this exercise?"
-        case .removeRoutineEntry: return "Remove this exercise?"
-        case .reorderRoutineEntries: return "Reorder entries?"
-        case .createCustomExercise: return "Create this exercise?"
-        case .renameCustomExercise: return "Rename this exercise?"
-        case .setCustomExerciseDefaults: return "Update exercise defaults?"
-        case .setCustomExerciseDimensions: return "Change these variations?"
-        case .setCustomExerciseLoadKind: return "Change the load type?"
-        case .deleteCustomExercise: return "Delete this exercise?"
-        case .archiveCustomExercise: return "Archive this exercise?"
-        case .unarchiveCustomExercise: return "Unarchive this exercise?"
-        case .copyWorkout:  return "Copy this workout?"
-        default:            return "Log this set?"
-        }
-    }
-
     /// "Log this set?" / "Update this set's RIR?" — the write the model prepared, summarised by SWIFT in the
-    /// user's unit (the model does not author the confirm text), with Confirm / Cancel. Confirm re-resolves +
-    /// writes DIRECTLY (no LLM round) and only then dismisses; Cancel writes nothing. Mirrors `proposalCard`.
+    /// user's unit (the model does not author the confirm text), with Confirm / Cancel. The title is
+    /// `CoachCardTitle.title(for:)` (one place, shared with the older-identical-card rule). Confirm re-resolves +
+    /// writes DIRECTLY (no LLM round) and only then dismisses; Cancel writes nothing and keeps the card, cancelled
+    /// (`CoachWriteCardCancelled`). Mirrors `proposalCard`.
     private func confirmCard(_ exchange: CoachModel.Exchange, proposal: WriteProposal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.pencil")
                     .foregroundStyle(Color.accentColor)
-                Text(confirmTitle(proposal.command))
+                Text(CoachCardTitle.title(for: proposal))
                     .font(.subheadline.weight(.semibold))
             }
             Text(proposal.summary)

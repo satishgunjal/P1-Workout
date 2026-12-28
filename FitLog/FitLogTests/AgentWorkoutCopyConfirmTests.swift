@@ -403,8 +403,9 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
         XCTAssertTrue(signal.contains("propose ONLY the immediate next step"), signal)
     }
 
-    /// P23b — Cancel removes the copy card, stores nothing and starts no continuation. PLANT: a cancel that writes → RED.
-    func testAfterTap_cancel_removesTheCard_storesNothing_noContinuation() async throws {
+    /// P23b — Cancel keeps the copy card in its place as `.cancelled`, stores nothing and starts no continuation.
+    /// PLANT: a cancel that writes, or that removes the card → RED.
+    func testAfterTap_cancel_marksTheCardCancelled_storesNothing_noContinuation() async throws {
         let ctx = try makeContext()
         let source = try seedSource(ctx)
         let proposal = try await makeCard(ctx, source)
@@ -416,7 +417,8 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
         m.cancelWrite(try XCTUnwrap(m.thread.last).id, proposal.id)
         try? await Task.sleep(nanoseconds: 300_000_000)
 
-        XCTAssertNil(state(m, proposal.id), "the card is removed")
+        XCTAssertEqual(state(m, proposal.id), .cancelled, "the card stays, cancelled")
+        XCTAssertEqual(try XCTUnwrap(m.thread.last).proposals.map(\.id), [proposal.id], "still in its place")
         XCTAssertNotEqual(m.phase, .running, "no run started")
         XCTAssertEqual(provider.requests.count, sent, "no continuation request")
         let after = try counts(ctx)

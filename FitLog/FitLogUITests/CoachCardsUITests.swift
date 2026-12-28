@@ -1,0 +1,81 @@
+import XCTest
+
+/// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3). Each state is
+/// injected with a `-uitestCoach…` launch argument, which selects a SCRIPTED provider via `CoachComposition` — no live
+/// API is reached. Dark via `-uitestDark`. Tabs are addressed BY LABEL, never by index; content is reached with the
+/// shared scroll helpers (`ScreenshotVisibility.swift`), never a fixed swipe count.
+final class CoachCardsUITests: XCTestCase {
+
+    let app = XCUIApplication()
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .dark
+    }
+
+    override func tearDownWithError() throws {
+        XCUIDevice.shared.appearance = .light
+    }
+
+    /// Launch with `stateArg`, then open Coach from its slot. `-uitestClearAgentTurns` on every launch, as
+    /// `CoachScreenshotTests` does, so the suite never depends on test order.
+    @MainActor private func openCoach(_ stateArg: String) {
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
+                      "the Coach cover is presented")
+    }
+
+    /// P3 — after Cancel the card stays: its title and its text are still shown, the line "Cancelled — nothing was
+    /// changed." shows under them (`coachWriteCancelled`), and no Confirm and no Cancel button is left. PLANT: a view
+    /// that shows nothing for a cancelled card, or that keeps its buttons → RED.
+    @MainActor func testCancelledCard_keepsTitleAndText_showsCancelledLine_noButtons() throws {
+        openCoach("-uitestCoachWriteProposal")
+        let title = app.staticTexts["Log this set?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the pending \"Log this set?\" card shows")
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        let text = summary.label
+
+        let cancel = app.buttons["coachWriteCancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: UITestWait.element), "Cancel is offered")
+        scrollUntilHittable(cancel, in: app)
+        cancel.tap()
+
+        let line = app.staticTexts["coachWriteCancelled"]
+        XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element), "the cancelled line shows")
+        XCTAssertEqual(line.label, "Cancelled — nothing was changed.", "the approved line, verbatim")
+        XCTAssertTrue(app.staticTexts["Log this set?"].exists, "the card's title is still shown")
+        XCTAssertTrue(summary.exists, "the card's text is still shown")
+        XCTAssertEqual(summary.label, text, "the card's whole text, unchanged")
+        XCTAssertGreaterThan(line.frame.minY, summary.frame.minY, "the line sits under the card's text")
+        XCTAssertFalse(app.buttons["coachWriteConfirm"].exists, "no Confirm button is left")
+        XCTAssertFalse(app.buttons["coachWriteCancel"].exists, "no Cancel button is left")
+
+        // The whole card in frame: its title at the top, its line at the bottom.
+        scrollUntilFullyVisible(line, in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(line, in: app), "the cancelled line is wholly in frame")
+        shot("coach-26-card-cancelled-dark")
+    }
+
+    // MARK: - Helpers
+
+    /// A screenshot is only taken when no SYSTEM alert (SpringBoard's) is on screen, as in `CoachScreenshotTests`.
+    @MainActor private func assertNoSystemAlert(before name: String) {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertFalse(alert.exists,
+                       "a system alert is on screen, so '\(name)' would show it instead of the app: \(alert.exists ? alert.label : "")")
+    }
+
+    @MainActor private func shot(_ name: String) {
+        assertNoSystemAlert(before: name)
+        let s = XCTAttachment(screenshot: app.screenshot())
+        s.name = name
+        s.lifetime = .keepAlways
+        add(s)
+    }
+}

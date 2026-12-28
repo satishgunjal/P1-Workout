@@ -65,7 +65,7 @@ final class CoachModel {
         /// the order the model proposed them. Appended ONLY on the live settle (from the turn's
         /// `WriteProposalSink`) — the TRANSIENCE invariant holds: `loadThread` never resurrects them, so a
         /// tap-away offer does not return on reopen. Each proposal owns its own lifecycle `state`
-        /// (pending/confirmed/gone/rejected) — the former scalar exchange fields (writeConfirmed / verb /
+        /// (pending/confirmed/gone/rejected/cancelled) — the former scalar exchange fields (writeConfirmed / verb /
         /// gone / rejected) moved ONTO the proposal so one card resolving never disturbs its siblings.
         var proposals: [WriteProposal] = []
 
@@ -557,7 +557,7 @@ final class CoachModel {
         } catch let error as WriteResolveError where error.confirmRejectionMessage != nil {
             // A set write whose target failed its confirm-time re-check — thrown BEFORE any write, so NOTHING was
             // written: a refused variationKey (Issue 1 step 1); an UNDATED card whose workout FINISHED since propose
-            // (log_set and the set tools); a workout that no longer exists (log_set); a dated delete_set card whose set
+            // (log_set and the set tools); a workout or an exercise that no longer exists (log_set); a dated delete_set card whose set
             // is now its variation's only set; or a dated log_set card whose variation has no set left. Each resolves
             // to `.rejected` with its approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
@@ -614,13 +614,7 @@ final class CoachModel {
         """
     }
 
-    /// The user tapped **Cancel** on ONE proposal. Removes just that proposal (its card disappears with no
-    /// trace, as before); siblings are untouched. Nothing is written; nothing is stored, so it does not return
-    /// on reopen (mirrors `dismissProposal`). It does nothing else.
-    func cancelWrite(_ exchangeID: UUID, _ proposalID: UUID) {
-        guard let ei = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
-        thread[ei].proposals.removeAll { $0.id == proposalID }
-    }
+    // `cancelWrite` (Cancel keeps the card, `.cancelled`) lives in `CoachModelCardCancel.swift`.
 
     // MARK: - Run
 
@@ -763,6 +757,7 @@ final class CoachModel {
                                        proposals: settledProposals,
                                        healthCard: askedForHealth ? .pending : nil))
                 retireOlderCopyCards(afterAttaching: turn.id)   // one live copy card (`CoachModelCopyCard.swift`)
+                retireOlderIdenticalCards(afterAttaching: turn.id)   // `CoachModelOlderIdenticalCards.swift`
                 markHealthAnswer(turn)   // A49: the marker the retention trim cannot erase (`CoachModelHealth.swift`)
                 startHealthRecheckIfDue(after: turn, seam: healthSeam)   // decisions 16, 24 (`CoachModelHealthRecheck`)
             }

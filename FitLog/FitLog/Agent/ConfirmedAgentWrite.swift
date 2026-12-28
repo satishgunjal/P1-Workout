@@ -30,14 +30,14 @@ enum WriteResolveError: Error, CustomStringConvertible {
 
     /// The rejected-card text when this error is thrown at CONFIRM (before any write) — so the card resolves to
     /// `.rejected` instead of staying pending behind a generic "Couldn't save" toast whose retry cannot succeed.
-    /// nil = no approved user-facing line exists (`unknownExercise`), so the caller keeps its generic failure path.
+    /// Every case has its approved line; `unknownExercise` (the exercise left the library) is `exerciseGoneMessage`.
     var confirmRejectionMessage: String? {
         switch self {
         case .sessionNotFound: return ConfirmedAgentWrite.workoutGoneMessage
         case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
         case .invalidVariation(let message), .onlySetOfVariation(let message), .variationNotInWorkout(let message):
             return message
-        case .unknownExercise: return nil
+        case .unknownExercise: return ConfirmedAgentWrite.exerciseGoneMessage
         }
     }
 }

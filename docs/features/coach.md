@@ -403,7 +403,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 ### Confirmation cards
 
 A write the model proposes appears as a card under the settled answer: a title, a Swift-built summary in the user's
-unit, and **Confirm** / **Cancel**. Several cards in one turn are independent; Cancel removes only its card. Every
+unit, and **Confirm** / **Cancel**. Several cards in one turn are independent; Cancel ends only its card. Every
 line below is displayed copy, owned here; the summaries and refusal lines are built in `ConfirmedAgentWrite` (and
 `WriteToolExecutor` for a fresh start), the name-rule lines in `RoutineNameRule` / `CustomExerciseNameRule`, the
 variation lines in `VariationKeyValidator`, and the custom-exercise checks in `CustomExerciseCreateValidator`.
@@ -413,7 +413,8 @@ workout's STORED DAY (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. 
 `dayKey`, never the day of `startedAt`); in "Start workout for today (<date>)" it is the phone's day of now; `<set>`
 is the app's set notation with its unit token.
 
-**Titles** (`confirmTitle`): "Log this set?" · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
+**Titles** — one pure function of the card, `CoachCardTitle.title(for:)` (`Agent/CoachCardTitle.swift`), read by the
+view and by the older-identical-card rule below: "Log this set?" · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
 "Start a workout?" · "Finish this workout?" · "Discard this workout?" · "Save this note?" · "Clear this note?" ·
 "Log this weigh-in?" · "Create this routine?" · "Rename this routine?" · "Delete this routine?" · "Reorder
 routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
@@ -472,10 +473,23 @@ one-card copy, `copy_workout`)
   empty line, then the card's blocks, its note line and its "Not copied" lines exactly as the card showed them, in
   the unit the card was built in; never the saved-as line. The card's summary itself is unchanged.
 - the target set gone → "That set no longer exists — nothing was changed."
+- cancelled → the card stays where it stood, drawn dimmed (`CoachWriteCardCancelled`): its icon, its title and its
+  whole summary text, with no Confirm and no Cancel button, and under the text the one line "Cancelled — nothing was
+  changed." (`coachWriteCancelled`; the text keeps `coachWriteSummary`). Cancel writes nothing, stores nothing,
+  starts no turn and no continuation and changes no other card. A cancelled card is not pending: Confirm on it does
+  nothing, and it never blocks a continuation. Cancel on a card that is not pending (confirmed, gone, rejected)
+  changes nothing.
+- out of date → when a new answer offers a pending card with the same title and the same summary text as a card
+  still pending in an EARLIER answer, the earlier card reads "This card is out of date — nothing was changed." and
+  stays in the thread with no buttons; the new one stays pending (`CoachModel.retireOlderIdenticalCards`, at settle).
+  Cards of one answer are never compared with each other, so two identical cards of one answer both stay pending; a
+  card that is not pending is never touched; nothing is written. The one-live-copy-card rule below runs beside it.
 - refused → a rejected card with one of these lines:
   - sets: "That workout has finished, so nothing was changed." (a card with no date, offered while its workout
     was in progress and confirmed after it finished) · "That workout no longer exists, so nothing was changed." (a
-    `log_set` whose workout vanished, a finished workout's dated add card included) · "That is the only <label> set
+    `log_set` whose workout vanished, a finished workout's dated add card included) · "That exercise no longer
+    exists, so nothing was changed." (a `log_set` card whose exercise is no longer in the library at the tap — a
+    custom exercise deleted while the card waited; no set is stored and no toast shows) · "That is the only <label> set
     in that workout, so nothing was changed. You can delete the exercise in History." (a finished workout's delete
     card whose variation has only that set left — the other was deleted in History while the card waited) · "That
     workout has no <label> set, so nothing was changed. A set can only be added to an exercise already in that
@@ -563,7 +577,9 @@ empty — nothing was logged. Finish it anyway, or discard it?"
 
 Cards and confirmed lines are transient: they are never stored, so a relaunched Coach shows none (known issue).
 
-Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentWrite.swift`,
+Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Agent/CoachModel.swift`,
+`Agent/CoachCardTitle.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
+`Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
 `Agent/AgentWorkoutCopyWords.swift`, `Agent/AgentWorkoutCopyRefusal.swift`, `Agent/AgentWorkoutCopyScreen.swift`,
 `Agent/VariationKeyValidator.swift`,
@@ -574,10 +590,12 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
 - After the user confirms a card, Coach may propose the next step on its own — or say the task is done — with no
   nudge. It never acts without a tap: the next step is another card (agent-layer A11).
 - It fires only when no card is pending in the LATEST exchange; a stale card on an older exchange does not block
-  it. Cancel, a gone card and a rejected card never continue.
+  it. Cancel, a gone card and a rejected card never continue. Cancel keeps its card (cancelled, "Confirmation
+  cards") and still starts nothing; a cancelled card is not pending, so it never blocks the continuation another
+  card's Confirm starts.
 - A continuation keeps running if Coach is closed (C9). The mechanics are agent-layer "Continuations and copy
   machinery".
-- File: `Agent/CoachModel.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCardCancel.swift`.
 
 ### The copy flow from the user's side
 
@@ -593,7 +611,7 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
   card, and Coach relays its line ("Confirmation cards", "A one-card copy refused before any card").
 - One Confirm saves the whole copy — a new finished workout for today — or nothing; the card then reads "Copied —
   {date} — {count} · {minutes} min" with its list, and Coach may answer once more on its own (a continuation).
-  Cancel removes the card and saves nothing.
+  Cancel keeps the card, cancelled, and saves nothing.
 - Only one copy card is live at a time: a newer copy card, or a confirmed copy, puts every other waiting copy card
   out of date — it stays in the thread with "This card is out of date — nothing was changed." and no buttons.
 - Starting a workout never copies one: "Start a workout?" always starts an empty workout for today.
@@ -627,9 +645,14 @@ separately, and reuses an exercise's only variation in the current workout. The 
 - `-uitestCoachCopyCard` (with `-uitestSeedHistory`): one one-card copy card for the newest finished workout, built
   by the real plan and words (`copy_workout`'s handler; 65 minutes, the note kept, the set at orderIndex 2 to RIR 0,
   the last set left out) — `Agent/CoachUITestStateCopyCard.swift`.
+- `CoachCardsUITests` (how a card ends on screen) opens `-uitestCoachWriteProposal`'s "Log this set?" card, taps
+  `coachWriteCancel` and reads the cancelled card: the title, `coachWriteSummary` with its text unchanged, and the line
+  `coachWriteCancelled` under it, with no `coachWriteConfirm` or `coachWriteCancel` left. Picture:
+  `coach-26-card-cancelled-dark`.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
   `Utilities/UITestSeed.swift`,
-  `FitLogUITests/CoachScreenshotTests.swift`; screenshots in `screenshots/coach/` and `screenshots/coach-*`.
+  `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`; screenshots in
+  `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
 
@@ -714,8 +737,22 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Starting a workout never copies one: the start card is always the plain one, and its confirm starts an empty
   workout.** → `AgentWorkoutCopyRemovalTests.testStartSession_*`.
 - **A typed message carries no note after it.** → `AgentWorkoutCopyRemovalTests.testTypedMessage_carriesNoStatusNote`.
-- **Confirm/Cancel per card; Cancel removes only its card** (C14). →
-  `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB`, `testMixedOutcomes_oneConfirmedOneGone`.
+- **Confirm/Cancel per card; Cancel ends only its card** (C14). →
+  `AgentMultiCardCarryTests.testTwoCards_cancelA_marksACancelled_leavesBPending`,
+  `testConfirmByID_afterASiblingWasCancelled_writesOnlyItsOwnCard`, `testMixedOutcomes_oneConfirmedOneGone`.
+- **Cancel keeps the card: a pending card becomes cancelled in its place, its sibling unchanged, nothing written, no
+  request; a confirmed card stays confirmed. A cancelled card is not pending: Confirm on it writes nothing, and with
+  one card cancelled and the other confirmed exactly one continuation starts.** → `CoachCardCancelTests`;
+  `AgentWorkoutCopyConfirmTests.testAfterTap_cancel_marksTheCardCancelled_storesNothing_noContinuation`.
+- **The cancelled card on screen: its title and text still shown, the line "Cancelled — nothing was changed." under
+  them, no Confirm and no Cancel.** → UI `CoachCardsUITests.testCancelledCard_keepsTitleAndText_showsCancelledLine_noButtons`
+  (`coach-26`). Its dimming → NO GUARD (the picture shows it).
+- **An older identical card goes out of date at settle: same title and same summary in an EARLIER exchange only;
+  two identical cards of one answer both stay pending; another summary, or a card not pending, is untouched; Confirm
+  on a retired card writes nothing.** → `CoachCardOlderIdenticalTests` (through real typed turns).
+- **The stuck card: a "Log this set?" card whose exercise left the library ends rejected with "That exercise no
+  longer exists, so nothing was changed.", no set, no toast.** → `CoachCardStuckCardTests`.
+- **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
   line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no
@@ -751,13 +788,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The error line is not kept when Coach is reopened. → roadmap: (m)
 - Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved.
   → roadmap: (ba)
-- A cancelled card leaves no row. → roadmap: NEXT sequence, "the cancelled-row summary"
 - Discard and delete cards have no destructive styling. → roadmap: "the destructive-red discard card"
 - A live one-tap ACT starter is deferred. → roadmap: (bb)
 - The model's narration prose around a card is not suppressed. → roadmap: (bc)
 - Copy-time overrides. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)"
-- A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
-  roadmap: (ay)
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd)
