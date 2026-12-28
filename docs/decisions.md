@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-27 — Coach copies a workout in one card](#2026-12-27--coach-copies-a-workout-in-one-card)
 - [2026-12-27 — coach-claude-default, slice 7: Anthropic is the default provider in every build](#2026-12-27--coach-claude-default-slice-7-anthropic-is-the-default-provider-in-every-build)
 - [2026-12-26 — coach-claude-default, slice 6: a bodyweight exercise has no estimated one-rep max in Coach's prompt](#2026-12-26--coach-claude-default-slice-6-a-bodyweight-exercise-has-no-estimated-one-rep-max-in-coachs-prompt)
 - [2026-12-26 — Coach's default is Claude Sonnet 5.6 at effort medium, in every build; OpenAI stays a choice in debug builds](#2026-12-26--coachs-default-is-claude-sonnet-56-at-effort-medium-in-every-build-openai-stays-a-choice-in-debug-builds)
@@ -446,7 +447,35 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 429 entries -->
+<!-- index: 430 entries -->
+
+---
+
+## 2026-12-27 — Coach copies a workout in one card
+WHY: a review of Coach on 2026-12-27 found that a copy of 12 sets took 14 cards, 14 taps and 15 Coach turns, while the app already held every set and dictated each one to the model, and that the copy's plan lived in memory only. This entry records the operator's decisions of 2026-12-27 for the whole feature "coach-copy-one-card", built slice by slice (6 slices); the approved feature file (`features/coach-copy-one-card/feature.md`, section 11, "Record edits that belong to no single slice") assigns it to slice 1, the copy's plan, built in 8d1f598.
+DECISION (the operator's, 2026-12-27):
+- (1) A copy is one card, one Confirm and one write: all or none.
+- (2) Changes to a copied set's reps, load, RIR and kind, and sets left out, are each shown on the card. C19 is rewritten, and the roadmap item "copy-time overrides" is built this way.
+- (3) The final note — kept, changed or none — and the duration are both asked for.
+- (4) The copy is finished at once, stored under the day of the tap with every set at that moment, with the latest weigh-in.
+- (5) Stack and band sets are copied.
+- (6) No copy while a workout is open.
+- (7) The step-by-step copy is removed: C18 is superseded by C20.
+- (8) An exception to A34 for the copy and its stated duration.
+- (9) A35 and the 2026-09-03 rule "one tap = one write" stand, because the copy is one write.
+PREVIOUS WORDING: the example of CLAUDE.md's separator rule (Conventions, "Two separators, two jobs") recorded here as the previous one: `Copy of Mon · Sep 20 — 3 × Dip warmup`. CLAUDE.md is not changed by slice 1.
+BUILT SO FAR — SLICE 1 (8d1f598): the one-card copy's plan, pure and not used by anything yet (`Agent/AgentWorkoutCopyPlanner.swift`, with its types in `Agent/AgentWorkoutCopyRequest.swift`, `AgentWorkoutCopyPlan.swift`, `AgentWorkoutCopyRow.swift`, `AgentWorkoutCopyChange.swift`, `AgentWorkoutCopyOutcome.swift` and `AgentWorkoutCopyRefusal.swift`): one row per source set, in order, stack and band sets included, keys tidied to the canonical key; rows that cannot be copied (an exercise not in the library, a key the validator refuses; an archived custom exercise is still copied); changes shown beside the source's values; sets left out; the duration (1 to 600 minutes, or "same as source"); the note choice (keep, replace, none); the "ask" outcome when the duration or the note is missing; and the source checks with their refusal lines. New unit tests `AgentWorkoutCopyPlanRowsTests`, `AgentWorkoutCopyPlanChangesTests` and `AgentWorkoutCopyPlanDurationNoteTests`. No doc, card, tool, prompt or schema changed in this slice; C18, C19, A34 and the step-by-step copy stand until the later slices change them.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f802) to (f804) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f802) when reading the source workout from the store throws, the planner's `error` carries the raw `error.localizedDescription`, which goes to the AI provider in the tool result and may be repeated to the user; no decision orders this case, and it holds no workout data (score 2); (f803) "no change" (the feature file's decision 3) is decided by exact equality on the stored Double `externalLoadKg`, so a load Coach converted from the user's pounds may differ in its last bits and show as a change that changes nothing visible (score 4); (f804) no test pins the order of the feature file's decision 8 across checks (d) to (f), so a swap of those checks would stay green (score 4).
+ALTERNATIVES REJECTED:
+- (1) Keeping the old copy beside the new one.
+- (2) A copy that stays open as the active workout.
+- (3) A duration of 0 minutes.
+- (4) A "change duration" control on a screen first.
+- (5) Composing the copy from the start, log and finish writes: several saves, so no all-or-none.
+ALSO RECORDED:
+- (1) Slice 1 of 6 of the feature "coach-copy-one-card" is done; slices 2 to 6 follow.
+- (2) New roadmap follow-ups (f802) to (f804), from this slice's reviews; no roadmap item is closed (the closings belong to later slices).
+- (3) No phone check this slice: it is pure code with nothing using it yet, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
