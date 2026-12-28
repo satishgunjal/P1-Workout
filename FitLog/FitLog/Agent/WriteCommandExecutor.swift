@@ -49,6 +49,9 @@ struct WriteCommandExecutor {
     /// The one save `copyWorkout` runs (a real SwiftData save error can't be forced). nil → the context's own `save()`.
     /// Unit tests pass a throwing one.
     private let saveCopyWrite: (() throws -> Void)?
+    /// The one save `createRoutineWithEntries` and `addRoutineEntries` run (a real SwiftData save error can't be
+    /// forced). nil → the context's own `save()`. Unit tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
+    private let saveBatchWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
         repository.audioDirectoryOverride = audioDirectoryOverride
@@ -56,20 +59,26 @@ struct WriteCommandExecutor {
     }
 
     /// `notifier` defaults to the live `NotificationService` calls; only a test passes another — or an
-    /// `audioDirectoryOverride`, or a `saveSetWrite`, or a `saveCopyWrite`.
+    /// `audioDirectoryOverride`, or a `saveSetWrite`, or a `saveCopyWrite`, or a `saveBatchWrite`.
     init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier(),
          audioDirectoryOverride: URL? = nil, saveSetWrite: (() throws -> Void)? = nil,
-         saveCopyWrite: (() throws -> Void)? = nil) {
+         saveCopyWrite: (() throws -> Void)? = nil, saveBatchWrite: (() throws -> Void)? = nil) {
         self.context = context
         self.notifier = notifier
         self.audioDirectoryOverride = audioDirectoryOverride
         self.saveSetWrite = saveSetWrite
         self.saveCopyWrite = saveCopyWrite
+        self.saveBatchWrite = saveBatchWrite
     }
 
     /// The save of a set write: the injected one, else the context's own.
     private func saveSet() throws {
         if let saveSetWrite { try saveSetWrite() } else { try context.save() }
+    }
+
+    /// The one save of a routine card's write: the injected one, else the context's own.
+    private func saveBatch() throws {
+        if let saveBatchWrite { try saveBatchWrite() } else { try context.save() }
     }
 
     /// Follow-up (aw): an ACTIVE workout ended (finish or discard) → cancel both of its alerts. Called only after
@@ -161,6 +170,28 @@ struct WriteCommandExecutor {
 
     func reorderEntries(_ ordered: [RoutineExercise], origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.reorderRoutineEntries, origin: origin, confirmed: confirmed) { try repository.reorderEntries(ordered) }
+    }
+
+    /// The routine card (`create_routine` with its exercises): the routine — its `sortOrder` the highest plus 1, as
+    /// `WorkoutRepository.createRoutine` gives it — and one entry per item, `orderIndex` 0, 1, 2 … in order, in ONE save
+    /// (`saveBatchWrite`). A failed save takes every inserted object back out and rethrows, so nothing is stored.
+    @discardableResult
+    func createRoutineWithEntries(name: String, entries: [AgentRoutineCardKeyedEntry], origin: WriteOrigin,
+                                  confirmed: ConfirmedAgentWrite? = nil) throws -> Routine {
+        try run(.createRoutineWithEntries, origin: origin, confirmed: confirmed) {
+            try WriteCommandExecutorRoutineCards.createRoutine(name: name, entries: entries, in: context, save: saveBatch)
+        }
+    }
+
+    /// The add-exercises card (`add_entries`): one entry per item, `orderIndex` continuing after the routine's highest
+    /// (0 when it has none), in order, in ONE save (`saveBatchWrite`). A failed save takes every inserted entry back out
+    /// and rethrows, so none is stored.
+    @discardableResult
+    func addRoutineEntries(to routine: Routine, entries: [AgentRoutineCardKeyedEntry], origin: WriteOrigin,
+                           confirmed: ConfirmedAgentWrite? = nil) throws -> [RoutineExercise] {
+        try run(.addRoutineEntries, origin: origin, confirmed: confirmed) {
+            try WriteCommandExecutorRoutineCards.addEntries(to: routine, entries: entries, in: context, save: saveBatch)
+        }
     }
 
     /// Set a routine's weekdays (v14, routines linked to weekdays; routines.md RT14) — from the routine's "Days"

@@ -26,6 +26,8 @@ struct WriteProposal: Equatable, Identifiable {
         case addEntry(AddEntryArgs)                // Family 4, B2 — add an exercise+variation entry to a routine
         case removeEntry(RemoveEntryArgs)          // Family 4, B2 — remove one entry (id, cross-routine-scoped)
         case reorderEntries(ReorderEntriesArgs)    // Family 4, B2 — reorder ONE routine's entries (exact-permutation)
+        case createRoutineWithEntries(CreateRoutineWithEntriesArgs) // the routine card — a routine WITH its exercises, one save
+        case addRoutineEntries(AddRoutineEntriesArgs)               // the add-exercises card — 2+ exercises to one routine, one save
         case createCustomExercise(CreateCustomExerciseArgs)          // Family 4, B3 — create a custom exercise (full payload)
         case renameCustomExercise(RenameCustomExerciseArgs)          // Family 4, B3 — rename a custom exercise (free)
         case setCustomExerciseDefaults(SetCustomExerciseDefaultsArgs) // Family 4, B3 — set increment/rest defaults (free)

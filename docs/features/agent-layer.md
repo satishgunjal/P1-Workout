@@ -844,15 +844,24 @@ within 0.10; below 0.55, a miss. Two candidates with the same name are ambiguous
 
 ### Write tools and the command layer
 
-**The command layer.** `WriteCommand` lists every write (38 cases) with its confirm class: 33 confirmable and 5
+**The command layer.** `WriteCommand` lists every write (40 cases) with its confirm class: 35 confirmable and 5
 blocked (`disableAppLock`, `restoreReplaceBackup`, `eraseCoachData`, `restorePreRestoreSnapshot`,
 `raiseSpendCap`), each blocked case with a redirect string. `WriteCommandExecutor` funnels every write through one
 private `run(_:origin:confirmed:_:)`: `.userUI` and `.system` write unchanged (a tap is its own confirmation);
 `.agent` + blocked throws `WriteGateError.blocked`; `.agent` + confirmable without a token throws
 `confirmationRequired`. The one-card copy's write, `copyWorkout(session:sets:origin:confirmed:)` (command
 `copyWorkout`), inserts the new finished workout and all its sets and saves once; a failed save takes every
-inserted object back out and rethrows, so nothing of the copy is stored; it calls no notifier. The token,
-`ConfirmedAgentWrite`, has a private initializer and is minted only inside
+inserted object back out and rethrows, so nothing of the copy is stored; it calls no notifier. The routine cards'
+two writes save once each, through the one injectable save `saveBatchWrite` (an executor init parameter, default nil →
+the context's own `save()`): `createRoutineWithEntries(name:entries:origin:confirmed:)` (command
+`createRoutineWithEntries`) inserts the routine — its `sortOrder` the highest existing plus 1, as
+`WorkoutRepository.createRoutine` gives it — and one `RoutineExercise` per entry (exercise id + canonical key) with
+`orderIndex` 0, 1, 2 … in the card's order; `addRoutineEntries(to:entries:origin:confirmed:)` (command
+`addRoutineEntries`) inserts one `RoutineExercise` per entry, `orderIndex` continuing after the routine's highest (0
+when it has none), in the card's order. When the save throws, each takes every object it inserted back out (deletes
+it from the context) and rethrows, so nothing of the card is stored, then or by a later save; `.agent` without a
+token throws `confirmationRequired` and inserts nothing. Their bodies are `WriteCommandExecutorRoutineCards`, run only
+inside `run`. The token, `ConfirmedAgentWrite`, has a private initializer and is minted only inside
 its own `confirm…` functions. Each re-resolves its target before minting; where there is no target to resolve, it
 re-validates instead (`create_routine`, `create_custom_exercise` — the name rule and the validator run again);
 `confirmStartSession` re-checks the one-active guard. `confirmCopyWorkout` re-checks the day, the one-active guard
@@ -900,6 +909,9 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
 - `edit_set` with an explicit load mode from another family, or a kg load on a stack or band set → `"error"`;
 - `log_bodyweight` with a non-numeric weight → `"error"`;
 - a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder;
+- `create_routine` with `entries` and `add_entries`: an entry without `exerciseId` → `"error"`; the first entry the
+  key builder refuses → `"rejected"` with the builder's message, `entryIndex` (from 1) and `exerciseId`;
+  `add_entries` on a routine that is gone → `"unavailable"` with "That routine is no longer available." (below);
 - `copy_workout`: every answer but its one card — `"unavailable"`, `"ask_user"` and `"error"` (below).
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
@@ -993,6 +1005,39 @@ nothing and starts no turn and no continuation. A cancelled card is not pending,
 the one pending-card rule does not count it. Its words are `AgentWorkoutCopyWords`. It is the only copy
 Coach makes (coach.md C20).
 
+**The routine cards: propose.** `create_routine` takes an optional `entries` — objects of `exerciseId` and
+`attributes` (option by dimension key, as `add_entry` takes them). With `entries` absent or empty the tool is exactly
+as before (its checks; command `createRoutine`, payload `.createRoutine`, "Create routine “{name}”"). With one entry
+or more it answers in this order — the first failure is the answer, and NO card is recorded for any answer but the
+last: a missing `name` → `"error"`; a blank name → the `.rejected` card with "A routine needs a name." as before; a
+taken name → `"rejected"` with `RoutineNameRule.agentCreateTakenMessage`, `existingRoutineId` and
+`existingRoutineName`, no card; an entry without `exerciseId` → `"error"`; each entry in order through
+`RoutineEntryKeyBuilder.build(exerciseID:attributes:)` — the first it refuses → `"rejected"` with its message,
+`entryIndex` and `exerciseId`; otherwise ONE pending card: command `createRoutineWithEntries`, payload
+`.createRoutineWithEntries(CreateRoutineWithEntriesArgs)` (the trimmed name and the entries in order), summary
+`AgentRoutineCardWords.routineCardText`, and `"awaiting_confirmation"` with the same text. `add_entries(routineId,
+entries)` (both required) answers in this order, NO card for any answer but the last two: a missing `routineId`,
+`entries` missing or empty, or an entry without `exerciseId` → `"error"`; the routine gone → `"unavailable"` with the
+routine-gone line and NO card (unlike `add_entry`, which records its refused card); each entry through the key builder
+→ `"rejected"` as above; exactly ONE entry → exactly `add_entry`'s pending card (command `addRoutineEntry`, payload
+`.addEntry`, `summaryForAddEntry`); two or more → ONE pending card: command `addRoutineEntries`, payload
+`.addRoutineEntries(AddRoutineEntriesArgs)` (the routine id and the entries in order), summary
+`AgentRoutineCardWords.addCardText`, and `"awaiting_confirmation"` with that text. Nothing is stored at propose. The
+cards' words are owned by coach.md "Confirmation cards".
+
+**The routine cards: confirm.** `CoachModel.confirmWrite` has one branch per payload, mapping outcomes as the other
+routine branches do, and checks at the tap, writing nothing on a refusal. The routine card
+(`ConfirmedAgentWrite.confirmCreateRoutineWithEntries`): a blank name → `.rejected` with the empty-name line; the name
+taken meanwhile → `.rejected` with the taken line; an entry whose exercise is no longer in the library
+(`ExerciseCatalog.exercise(id:)`, built-in and custom, archived included) or whose key the builder now refuses →
+`.rejected` with "This card is out of date — nothing was changed." (`AgentRoutineCardEntry.keyedAtTap`). The
+add-exercises card (`confirmAddRoutineEntries`): the routine gone → `.rejected` with the routine-gone line; an entry no
+longer valid → the out-of-date line. Otherwise the function mints and calls ONE executor method above, origin
+`.agent`; the verbs are "Created" and "Added", then the usual continuation. A save that throws reaches the generic
+catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored, and a second Confirm
+writes once. `CoachModel` has one production-neutral seam, `batchConfirmSaveFault` (handed to the executor's
+`saveBatchWrite`; production: nil).
+
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
 Coach's `log_set`, `edit_set` and `delete_set` confirms alike: a log takes the new set back out (`context.delete` of
@@ -1017,7 +1062,7 @@ workout cancels the stale-workout and rest-done alerts; a set logged or edited i
 reschedules the stale-workout alert. Each runs only after the save succeeds. The rules are owned by
 `docs/features/notifications.md` (NO2, NO4).
 
-**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 25 in all):
+**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 26 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
   exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
@@ -1064,11 +1109,16 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   recording keeps the recording. The card shows the text verbatim.
 - **`log_bodyweight(weight)`** — weight in the display unit, stored in kg, dated now; only a non-positive or
   non-finite value is refused; below 20 kg or above 120 kg the card adds a caution line.
-- **Routines:** `create_routine`, `rename_routine`, `delete_routine`, `reorder_routines`, `add_entry`,
-  `remove_entry`, `reorder_entries`. Names follow `RoutineNameRule` (case, spaces and punctuation ignored; a blank
-  name refused). `add_entry` builds the key from option values through the shared validator, refusing a missing
-  dimension. Reorders need an exact permutation; `remove_entry` checks the entry belongs to the routine. The
-  `delete_routine` card states the entry count and that it cannot be undone.
+- **Routines:** `create_routine(name, entries?)`, `rename_routine`, `delete_routine`, `reorder_routines`, `add_entry`,
+  `add_entries(routineId, entries)`, `remove_entry`, `reorder_entries`. Names follow `RoutineNameRule` (case, spaces
+  and punctuation ignored; a blank name refused). `add_entry` builds the key from option values through the shared
+  validator, refusing a missing dimension. `create_routine`'s optional `entries` (each `exerciseId` and `attributes`,
+  as `add_entry` takes them) makes ONE card that creates the routine with every exercise; `add_entries` makes ONE card
+  that adds several exercises to one routine (one entry: `add_entry`'s card) — both above ("The routine cards"). Their
+  descriptions tell the model to pass every exercise the user named in one call and to ask ONE question covering every
+  exercise when an option was not given; `add_entry`'s ends by pointing to `add_entries` for two or more. Reorders need
+  an exact permutation; `remove_entry` checks the entry belongs to the routine. The `delete_routine` card states the
+  entry count and that it cannot be undone.
 - **Custom exercises:** `create_custom_exercise` (validated by `CustomExerciseCreateValidator`; the load type is
   derived from the load kind; the model never authors the id or dimension keys), `rename_custom_exercise`,
   `set_custom_exercise_defaults`, `set_custom_exercise_dimensions` and `set_custom_exercise_loadKind`
@@ -1088,8 +1138,12 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   fractional rest is refused, never truncated). Outside them → a `.rejected` card with the exact line, returned to the
   model as `"rejected"`. The cards' wording is owned by coach.md.
 
-Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/WriteToolExecutor.swift`,
-`Agent/WriteToolExecutorProposal.swift` (`WriteProposal`),
+Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`,
+`Agent/WriteCommandExecutorRoutineCards.swift` (the routine cards' one-save bodies), `Agent/WriteToolExecutor.swift`,
+`Agent/WriteToolExecutorRoutines.swift` (`add_entry`, `remove_entry`, `reorder_entries`, the routine card's propose and
+`add_entries`), `Agent/AgentRoutineCardArgs.swift` (the routine cards' payloads, entries and their tap-time keys),
+`Agent/AgentRoutineCardWords.swift` (their words), `Agent/ConfirmedAgentWriteRoutineWords.swift` (the routine-entry
+lookup, lines and summaries), `Agent/WriteToolExecutorProposal.swift` (`WriteProposal`),
 `Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/WriteToolExecutorSink.swift`
 (`WriteProposalSink`), `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
 `Agent/ConfirmedAgentWriteArgs.swift` (the set, session, note and weigh-in args),
@@ -1542,6 +1596,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   nothing; one continuation after the tap, none after Cancel.** → `AgentWorkoutCopyConfirmTests`. **One live copy
   card, other card kinds untouched.** → `AgentWorkoutCopyLiveCardTests`. A key the validator refuses only at confirm
   → NO GUARD.
+- **The routine cards: `create_routine` without entries (absent or empty) is exactly today's card; with entries ONE
+  pending card, its text exact, nothing stored at propose; a taken name, a refused entry (`entryIndex`) and an unknown
+  exercise answer with NO card; `add_entries` with one entry is exactly `add_entry`'s card, with two ONE card, and a
+  routine gone gives NO card and `unavailable`.** → `AgentRoutineCardProposeTests`. **Their Confirm: the routine and
+  its entries stored in the card's order in one save, or the new entries after the old; a second Confirm stores nothing
+  more; a failed save leaves the card pending and stores nothing, also after a later save; a name taken meanwhile, an
+  exercise gone and a routine gone refuse with their lines; both executor methods throw `confirmationRequired` on the
+  `.agent` path without a token and store nothing.** → `AgentRoutineCardConfirmTests`. **Their descriptions (decision
+  17's sentences; `entries` with `exerciseId` and `attributes`, only `name` required; no "weekday").** →
+  `AgentRoutineCardDescriptionTests` (strings only — whether Coach sends every exercise in one call is proven on
+  device). A key the builder refuses only at confirm on the add-exercises card → NO GUARD of its own (the same check as
+  the routine card's).
 - **Variation keys refused, never filled; re-checked on confirm.** →
   `AgentLogSetVariationKeyTests.testRefuse_missingDimension_neverDefaultFilled`,
   `testConfirm_reChecksKey_refusesWithNoWrite`; `AgentRoutineEntryWritesB2Tests`.

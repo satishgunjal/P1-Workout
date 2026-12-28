@@ -209,7 +209,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   (with `-uitestReadinessFixture`).
 - Starter copy is displayed copy: no unit and no invented figure.
 - Writes go through the ordinary conversation: the user asks in plain language and confirms the card.
-- Files: `Agent/CoachModel.swift`, `Agent/CoachModelHealthStarter.swift`.
+- Files: `Agent/CoachModelStarters.swift` (`CoachStarter`, `CoachStarters`), `Agent/CoachModelHealthStarter.swift`.
 
 ### The consent prompt
 
@@ -416,8 +416,9 @@ is the app's set notation with its unit token.
 **Titles** — one pure function of the card, `CoachCardTitle.title(for:)` (`Agent/CoachCardTitle.swift`), read by the
 view and by the older-identical-card rule below: "Log this set?" · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
 "Start a workout?" · "Finish this workout?" · "Discard this workout?" · "Save this note?" · "Clear this note?" ·
-"Log this weigh-in?" · "Create this routine?" · "Rename this routine?" · "Delete this routine?" · "Reorder
-routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
+"Log this weigh-in?" · "Create this routine?" (an empty routine, and the routine card with its exercises) · "Rename
+this routine?" · "Delete this routine?" · "Reorder routines?" · "Add this exercise?" · "Add these exercises?" (the
+add-exercises card) · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
 "Rename this exercise?" · "Update exercise defaults?" · "Change these variations?" · "Change the load type?" ·
 "Delete this exercise?" · "Archive this exercise?" · "Unarchive this exercise?" · "Copy this workout?" (the
 one-card copy, `copy_workout`)
@@ -455,6 +456,15 @@ one-card copy, `copy_workout`)
 - routines: "Create routine “<name>”" · "Rename “<old>” → “<new>”" · "Delete routine “<name>” and its <n>
   entr(y/ies). This cannot be undone." · "New order: 1. <name>  2. <name> …" · "Add to “<routine>”: <label>" ·
   "Remove <label> from “<routine>”" · "New order: 1. <label>  2. <label> …".
+- the routine card (`create_routine` with its exercises; the words are `AgentRoutineCardWords`): "Create routine
+  “{name}” with {count}", an empty line, then "{i}. {label}" per exercise in the order given, {i} from 1, one per line
+  — `{count}` "1 exercise" or "{n} exercises", `{label}` as `<label>` above, of the key the app built. Exactly:
+  "Create routine “Push Day” with 3 exercises", an empty line, "1. Bench Press · Flat · Barbell", "2. Overhead Press ·
+  Standing · Barbell", "3. Dip". The text wraps with no line limit. `create_routine` with no exercises keeps
+  "Create routine “<name>”".
+- the add-exercises card (`add_entries` with two exercises or more): "Add to “{routine}”: {count}", an empty line,
+  then the same numbered lines (e.g. "Add to “Push Day”: 2 exercises", an empty line, "1. Bench Press · Flat ·
+  Barbell", "2. Dip"). With one exercise it is the plain add card, "Add to “<routine>”: <label>".
 - custom exercises: "Create exercise “<name>” (<load kind>)", plus " · Variations: <Label> (<a>/<b>), …", plus — only
   when an increment or a rest was given — " · +<increment>, <n> s rest" with both resulting values · "Rename
   “<old>” → “<new>”" · "Set “<name>” defaults: +<increment>, <n> s rest" — ALWAYS both resulting values, the new one
@@ -472,6 +482,9 @@ one-card copy, `copy_workout`)
   words' `confirmedText`): "Copied — {date} — {count} · {minutes} min" (the head line without its "Copy of "), an
   empty line, then the card's blocks, its note line and its "Not copied" lines exactly as the card showed them, in
   the unit the card was built in; never the saved-as line. The card's summary itself is unchanged.
+- the routine card written → "Created — routine “{name}” with {count}", then the empty line and the numbered lines
+  under it; the add-exercises card written → "Added — to “{routine}”: {count}", the empty line and the numbered lines
+  (the confirmed line above, its leading "Create" / "Add" stripped).
 - the target set gone → "That set no longer exists — nothing was changed."
 - cancelled → the card stays where it stood, drawn dimmed (`CoachWriteCardCancelled`): its icon, its title and its
   whole summary text, with no Confirm and no Cancel button, and under the text the one line "Cancelled — nothing was
@@ -516,6 +529,12 @@ one-card copy, `copy_workout`)
     exactly once." · "A routine called “<name>” already exists. Coach can add exercises to it instead of creating
     another." · "A routine called “<name>” already exists. Choose a different name, or Coach can add exercises to
     that routine instead."
+  - the routine cards, at the tap: the routine card — "A routine needs a name." · "A routine called “<name>” already
+    exists. Coach can add exercises to it instead of creating another." (a routine of that name made since the card)
+    · "This card is out of date — nothing was changed." (an exercise of the card no longer in the library, or one whose
+    variation is no longer valid); the add-exercises card — "That routine is no longer available." · "This card is out
+    of date — nothing was changed." (as above). Nothing is stored. A failed save toasts "Couldn't save — please try
+    again" and leaves the card pending; nothing of it is stored, and a second Confirm saves it once.
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
     of: external, externalAdded, stack, band." · "Variation <n> has a name but no options — give it at least one
@@ -537,6 +556,11 @@ one-card copy, `copy_workout`)
     "<name> needs one choice for each of its variations: <Label> (<a>, <b>, or <c>) and <Label> (…)." or "<name>
     takes no variation choices." (an unknown exercise gets the problem line alone).
 - A save that throws for any other reason toasts "Couldn't save — please try again" and leaves the card pending.
+
+**A routine card refused before any card:** a name already taken, an exercise left without an option for one of its
+variations, or an exercise the app does not know gives no card — Coach relays the line (the taken-name line above, or
+the variation line, naming the exercise); an add-exercises card for a routine that is gone gives no card either, and
+Coach relays "That routine is no longer available."
 
 **A one-card copy refused before any card:** `copy_workout` shows no card when it refuses; Coach relays its line —
 "That workout no longer exists, so nothing was copied." (the workout named is gone) · "Only a finished workout can
@@ -580,7 +604,8 @@ Cards and confirmed lines are transient: they are never stored, so a relaunched 
 Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Agent/CoachModel.swift`,
 `Agent/CoachCardTitle.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
 `Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
-`Agent/WriteToolExecutor.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
+`Agent/ConfirmedAgentWriteRoutineWords.swift`, `Agent/AgentRoutineCardWords.swift`, `Agent/AgentRoutineCardArgs.swift`,
+`Agent/WriteToolExecutor.swift`, `Agent/WriteToolExecutorRoutines.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
 `Agent/AgentWorkoutCopyWords.swift`, `Agent/AgentWorkoutCopyRefusal.swift`, `Agent/AgentWorkoutCopyScreen.swift`,
 `Agent/VariationKeyValidator.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/RoutineNameRule.swift`, `Utilities/CustomExerciseNameRule.swift`.
@@ -654,11 +679,17 @@ separately, and reuses an exercise's only variation in the current workout. The 
 - `-uitestCoachCopyCard` (with `-uitestSeedHistory`): one one-card copy card for the newest finished workout, built
   by the real plan and words (`copy_workout`'s handler; 65 minutes, the note kept, the set at orderIndex 2 to RIR 0,
   the last set left out) — `Agent/CoachUITestStateCopyCard.swift`.
+- `-uitestCoachRoutineCard`: one pending routine card for "Push Day" with Bench Press (Flat, Barbell), Overhead Press
+  (Standing, Barbell) and Dip, recorded by the real `create_routine` handler under a fixture answer —
+  `Agent/CoachUITestStateRoutineCard.swift`. Nothing is seeded: the launch's emptied store holds no routine of that name.
+  `CoachCardsUITests.testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel` reads its title, its head line
+  and the lines beginning "1. ", "2. " and "3. ", with Confirm and Cancel. Picture: `coach-27-routine-card-dark`.
 - `CoachCardsUITests` (how a card ends on screen) opens `-uitestCoachWriteProposal`'s "Log this set?" card, taps
   `coachWriteCancel` and reads the cancelled card: the title, `coachWriteSummary` with its text unchanged, and the line
   `coachWriteCancelled` under it, with no `coachWriteConfirm` or `coachWriteCancel` left. Picture:
   `coach-26-card-cancelled-dark`.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
+  `Agent/CoachUITestStateRoutineCard.swift`,
   `Utilities/UITestSeed.swift`,
   `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`; screenshots in
   `screenshots/coach/` and `screenshots/coach-*`.
@@ -772,7 +803,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   on a retired card writes nothing.** → `CoachCardOlderIdenticalTests` (through real typed turns).
 - **The stuck card: a "Log this set?" card whose exercise left the library ends rejected with "That exercise no
   longer exists, so nothing was changed.", no set, no toast.** → `CoachCardStuckCardTests`.
-- **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`.
+- **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`. The routine cards' two titles →
+  `AgentRoutineCardProposeTests` (P12a, P16b).
+- **The routine cards: one card for a routine with its exercises, one for several exercises added to a routine; the
+  texts exactly ("Create routine “{name}” with {count}" / "Add to “{routine}”: {count}", an empty line, the numbered
+  labels in order; "1 exercise"); the lines after Confirm ("Created — …", "Added — …"); the refusals at the tap (a
+  taken name, an exercise gone, a routine gone) and a failed save, nothing stored.** → `AgentRoutineCardProposeTests`,
+  `AgentRoutineCardConfirmTests` (agent-layer "Rules for changing it"). On screen: the title, the head line and the
+  numbered lines, Confirm and Cancel → UI
+  `CoachCardsUITests.testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel` (`coach-27`). The
+  add-exercises card on screen, and either card's line after Confirm on screen → NO GUARD.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
   line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no

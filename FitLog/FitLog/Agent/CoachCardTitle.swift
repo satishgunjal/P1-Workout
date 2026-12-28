@@ -26,6 +26,8 @@ enum CoachCardTitle {
         case .addRoutineEntry:            return "Add this exercise?"
         case .removeRoutineEntry:         return "Remove this exercise?"
         case .reorderRoutineEntries:      return "Reorder entries?"
+        case .createRoutineWithEntries:   return "Create this routine?"
+        case .addRoutineEntries:          return "Add these exercises?"
         case .createCustomExercise:       return "Create this exercise?"
         case .renameCustomExercise:       return "Rename this exercise?"
         case .setCustomExerciseDefaults:  return "Update exercise defaults?"

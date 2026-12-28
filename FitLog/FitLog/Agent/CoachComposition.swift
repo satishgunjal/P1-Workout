@@ -36,6 +36,10 @@ enum CoachComposition {
                 // real plan and words. Nothing seeded → no card.
                 pendingWrites.append(card)
             }
+            if script.routineCardFromStore, let card = CoachUITestState.routineCardProposal(in: context) {
+                // Slice 3 capture seam (routine cards): ONE routine card, recorded by the real `create_routine` handler.
+                pendingWrites.append(card)
+            }
             return CoachModel(context: context,
                               consent: consent,
                               makeProvider: { script.provider },

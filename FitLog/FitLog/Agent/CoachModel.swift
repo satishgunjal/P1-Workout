@@ -131,6 +131,8 @@ final class CoachModel {
     /// `now`, and a fault handed to `WriteCommandExecutor(…, saveCopyWrite:)`. Production: the clock and nil.
     @ObservationIgnored var copyConfirmClock: () -> Date = { Date() }
     @ObservationIgnored var copyConfirmSaveFault: (() throws -> Void)? = nil
+    /// TEST SEAM for the routine cards' Confirm: a fault handed to `WriteCommandExecutor(…, saveBatchWrite:)`. Production: nil.
+    @ObservationIgnored var batchConfirmSaveFault: (() throws -> Void)? = nil
     private var runTask: Task<Void, Never>?
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
     private var pendingSink: WriteProposalSink?
@@ -377,7 +379,8 @@ final class CoachModel {
               thread[ei].proposals[pi].state == .pending else { return }
         let proposal = thread[ei].proposals[pi]
         do {
-            let executor = WriteCommandExecutor(context: context, audioDirectoryOverride: audioDirectoryOverride)
+            let executor = WriteCommandExecutor(context: context, audioDirectoryOverride: audioDirectoryOverride,
+                                                saveBatchWrite: batchConfirmSaveFault)
             switch proposal.payload {
             case .logSet(let args):
                 // Each refusal throws a `WriteResolveError` BEFORE any write; the catch below maps it to `.rejected`.
@@ -478,6 +481,20 @@ final class CoachModel {
             case .reorderEntries(let args):
                 // Family 4 B2: re-run the per-routine permutation guard on confirm. non-permutation → .rejected, NO write.
                 switch try ConfirmedAgentWrite.confirmReorderEntries(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .createRoutineWithEntries(let args):
+                // The routine card: a blank or taken name, or an entry no longer valid → .rejected, NO write; else ONE save.
+                switch try ConfirmedAgentWrite.confirmCreateRoutineWithEntries(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .addRoutineEntries(let args):
+                // The add-exercises card: the routine gone, or an entry no longer valid → .rejected, NO write; else ONE save.
+                switch try ConfirmedAgentWrite.confirmAddRoutineEntries(args, context: context, executor: executor) {
                 case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .done:            break
@@ -840,59 +857,5 @@ final class CoachModel {
     var isAskingConsent: Bool { phase == .consentPrompt }
 }
 
-/// One tappable prompt starter in the Coach empty state. Every starter is live — tapping it fills the
-/// input field with its prompt. (Through Phase 5.2 an ACT group shipped visible-but-inert with a "LATER"
-/// badge because no write tool existed; write tools shipped in 5.3/5.3b/5.3c, so the inert ACT placeholder
-/// and its "arrives later" copy were removed — L15 amended 2026-09-21. Coach writes flow through the normal
-/// conversation: the user asks in plain language and gets a confirm card. Adding a live ACT starter is a
-/// deferred, separate feature — not reintroduced here.)
-struct CoachStarter: Identifiable, Equatable {
-    /// The starter groups — all live.
-    enum Group: String, CaseIterable, Identifiable {
-        case ask = "ASK"
-        case analyse = "ANALYSE"
-        case plan = "PLAN"
-
-        var id: String { rawValue }
-
-        /// The one-line subtitle under the group label.
-        var caption: String {
-            switch self {
-            case .ask: return "what happened"
-            case .analyse: return "patterns in the data"
-            case .plan: return "what to do next"
-            }
-        }
-    }
-
-    let id: String
-    let group: Group
-    /// The label shown on the chip AND the text placed in the input field when tapped.
-    let prompt: String
-}
-
-/// The starter catalogue — ONE place, as data, never scattered through the view body.
-enum CoachStarters {
-    static let all: [CoachStarter] = [
-        CoachStarter(id: "ask-last-session", group: .ask,
-                     prompt: "How did my last session go?"),
-        CoachStarter(id: "ask-last-week", group: .ask,
-                     prompt: "What did I train last week?"),
-
-        CoachStarter(id: "analyse-squat-trend", group: .analyse,
-                     prompt: "Is my squat getting stronger over the last 3 months?"),
-        CoachStarter(id: "analyse-notes", group: .analyse,
-                     prompt: "Do my session notes match how I actually performed?"),
-
-        CoachStarter(id: "plan-next-session", group: .plan,
-                     prompt: "What should I focus on in my next session?"),
-        CoachStarter(id: "plan-stalled", group: .plan,
-                     prompt: "Which exercises have stalled, and what would you change?"),
-    ]
-
-    static func starters(in group: CoachStarter.Group) -> [CoachStarter] {
-        all.filter { $0.group == group }
-    }
-}
-
+// `CoachStarter` and `CoachStarters` (the empty state's starters) live in `CoachModelStarters.swift`.
 // `CoachUITestState` (the `-uitestCoach…` states) lives in `CoachUITestState.swift`.

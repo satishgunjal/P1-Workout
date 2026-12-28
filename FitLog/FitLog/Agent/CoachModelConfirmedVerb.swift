@@ -19,6 +19,8 @@ extension CoachModel {
         case .addRoutineEntry:         return "Added"
         case .removeRoutineEntry:      return "Removed"
         case .reorderRoutineEntries:   return "Reordered"
+        case .createRoutineWithEntries: return "Created"
+        case .addRoutineEntries:       return "Added"
         case .createCustomExercise:    return "Created"
         case .renameCustomExercise:    return "Renamed"
         case .setCustomExerciseDefaults: return "Updated"

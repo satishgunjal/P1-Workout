@@ -1,6 +1,7 @@
 import XCTest
 
-/// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3). Each state is
+/// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3), and the routine
+/// card (slice 3, P19). Each state is
 /// injected with a `-uitestCoach…` launch argument, which selects a SCRIPTED provider via `CoachComposition` — no live
 /// API is reached. Dark via `-uitestDark`. Tabs are addressed BY LABEL, never by index; content is reached with the
 /// shared scroll helpers (`ScreenshotVisibility.swift`), never a fixed swipe count.
@@ -60,6 +61,34 @@ final class CoachCardsUITests: XCTestCase {
         XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
         XCTAssertTrue(isFullyVisible(line, in: app), "the cancelled line is wholly in frame")
         shot("coach-26-card-cancelled-dark")
+    }
+
+    /// P19 — the pending routine card: the title "Create this routine?", its text beginning "Create routine “Push Day”
+    /// with 3 exercises" with lines beginning "1. ", "2. " and "3. ", and Confirm and Cancel. The card is recorded by the
+    /// real `create_routine` handler (`-uitestCoachRoutineCard`). PLANT: a routine card whose text lost its numbered
+    /// lines → RED.
+    @MainActor func testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel() throws {
+        openCoach("-uitestCoachRoutineCard")
+        let title = app.staticTexts["Create this routine?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the routine card shows its title")
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        let text = summary.label
+        XCTAssertTrue(text.hasPrefix("Create routine “Push Day” with 3 exercises"), "the head line: \(text)")
+        let lines = text.components(separatedBy: "\n")
+        for prefix in ["1. ", "2. ", "3. "] {
+            XCTAssertTrue(lines.contains { $0.hasPrefix(prefix) }, "a line begins \"\(prefix)\": \(text)")
+        }
+        XCTAssertTrue(app.buttons["coachWriteConfirm"].exists, "Confirm is offered")
+        XCTAssertTrue(app.buttons["coachWriteCancel"].exists, "Cancel is offered")
+
+        // The whole card in frame: its title at the top, its buttons at the bottom.
+        scrollUntilFullyVisible(app.buttons["coachWriteCancel"], in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(title, in: app), "the card's title is wholly in frame")
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
+        shot("coach-27-routine-card-dark")
     }
 
     // MARK: - Helpers

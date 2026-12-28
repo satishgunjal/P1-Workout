@@ -50,6 +50,10 @@ enum WriteCommand: String, CaseIterable {
     case addRoutineEntry
     case removeRoutineEntry
     case reorderRoutineEntries
+    /// The routine card: `create_routine` with its exercises — a new routine and all its entries in ONE save.
+    case createRoutineWithEntries
+    /// The add-exercises card: `add_entries` with two exercises or more — all of them added to one routine in ONE save.
+    case addRoutineEntries
     /// A routine's weekdays (v14) — a UI command only: no Coach write tool names it (`WriteToolExecutor.tools`).
     case setRoutineWeekdays
     // Custom exercises

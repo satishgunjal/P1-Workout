@@ -9,8 +9,8 @@ import SwiftData
 /// **Single-sourced tool list** — one descriptor per tool keyed to a `WriteCommand`; no parallel
 /// schema-array-plus-switch (the read-registry shape this deliberately does NOT copy).
 @MainActor struct WriteToolExecutor: ToolExecutor {
-    private let context: ModelContext
-    private let sink: WriteProposalSink
+    let context: ModelContext
+    let sink: WriteProposalSink
     private let displayUnitProvider: DisplayUnitProviding
 
     init(context: ModelContext, sink: WriteProposalSink,
@@ -99,8 +99,8 @@ import SwiftData
             name: "create_routine",
             schema: LLMToolSchema(
                 name: "create_routine",
-                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. Routine names must be UNIQUE (compared ignoring letter case, spaces and punctuation): if a routine with that name already exists this is refused and the reply names it — add exercises to that existing routine (add_entry, using its id from the reply or list_routines) instead of creating another. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
-                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The new routine's name."}},"required":["name"],"additionalProperties":false}"#)),
+                description: "Prepare to CREATE a new workout routine (a reusable template), empty or WITH its exercises. This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. Routine names must be UNIQUE (compared ignoring letter case, spaces and punctuation): if a routine with that name already exists this is refused and the reply names it — add exercises to that existing routine (add_entry, using its id from the reply or list_routines) instead of creating another. WHEN THE USER NAMED THE EXERCISES, pass them all in `entries` — ONE card creates the routine with every exercise; never create it empty and then add them one by one. Each entry follows add_entry's rules for `exerciseId` and `attributes`: resolve each name with resolve_exercise first, and when the user did not give an option for a dimension of ANY exercise, ASK before calling this tool — in ONE question that covers every exercise and lists each dimension separately with its own options; never pick an option yourself. Without `entries` the routine starts with no exercises. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
+                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The new routine's name."},"entries":{"type":"array","description":"Optional. The routine's exercises in the order they should appear, when the user named them — every one in this ONE call. Omit for an empty routine.","items":{"type":"object","properties":{"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value for EVERY variation dimension (e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}); every dimension is required — none is defaulted; {} for no-variation exercises."}},"required":["exerciseId"],"additionalProperties":false}}},"required":["name"],"additionalProperties":false}"#)),
         Descriptor(
             command: .renameRoutine,
             name: "rename_routine",
@@ -127,8 +127,15 @@ import SwiftData
             name: "add_entry",
             schema: LLMToolSchema(
                 name: "add_entry",
-                description: "Prepare to ADD an exercise to a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass the routine's id (from list_routines), the exercise id (resolve a spoken name with resolve_exercise FIRST — never guess an id), and `attributes`: the chosen option value for EVERY variation dimension of the exercise, e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}. Every dimension must be chosen — an omitted dimension is NOT filled with a default; the entry is refused and the reply names the exercise's dimensions and options. Use the dimension keys and options from resolve_exercise's match. Unless the user (or a CONTINUATION note) gave the exact option for every dimension: If the user did not say which option they want for a dimension, ASK before calling this tool — in ONE question that lists EACH dimension separately with its own options (e.g. \"Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?\"); never merge separate dimensions into one list, and never pick an option yourself — the order the options are listed in is not a preference. Do not treat an ordinary word (\"standard\", \"regular\", \"normal\") as a dimension choice unless the user clearly meant that dimension. A routine has no workout to borrow a variation from, so when an option was not given, always ask. Pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). Duplicate entries (same exercise+variation) are allowed. The app validates your option values against the exercise's real options and builds the canonical variation on confirm.",
+                description: "Prepare to ADD an exercise to a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass the routine's id (from list_routines), the exercise id (resolve a spoken name with resolve_exercise FIRST — never guess an id), and `attributes`: the chosen option value for EVERY variation dimension of the exercise, e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}. Every dimension must be chosen — an omitted dimension is NOT filled with a default; the entry is refused and the reply names the exercise's dimensions and options. Use the dimension keys and options from resolve_exercise's match. Unless the user (or a CONTINUATION note) gave the exact option for every dimension: If the user did not say which option they want for a dimension, ASK before calling this tool — in ONE question that lists EACH dimension separately with its own options (e.g. \"Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?\"); never merge separate dimensions into one list, and never pick an option yourself — the order the options are listed in is not a preference. Do not treat an ordinary word (\"standard\", \"regular\", \"normal\") as a dimension choice unless the user clearly meant that dimension. A routine has no workout to borrow a variation from, so when an option was not given, always ask. Pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). Duplicate entries (same exercise+variation) are allowed. The app validates your option values against the exercise's real options and builds the canonical variation on confirm. To add TWO OR MORE exercises to one routine use add_entries (ONE card), never several add_entry calls.",
                 parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value for EVERY variation dimension (e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}); every dimension is required — none is defaulted; {} for no-variation exercises."}},"required":["routineId","exerciseId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .addRoutineEntries,
+            name: "add_entries",
+            schema: LLMToolSchema(
+                name: "add_entries",
+                description: "Prepare to ADD SEVERAL exercises to ONE existing routine. This does NOT write — it shows the user ONE confirmation card that lists every exercise, which they must tap to apply; one tap saves all of them or none. Pass the routine's id (from list_routines) and `entries` in the order they should appear. Each entry follows add_entry's rules for `exerciseId` and `attributes`: resolve each name with resolve_exercise first, and when the user did not give an option for a dimension of ANY exercise, ASK before calling this tool — in ONE question that covers every exercise; never pick an option yourself. Every dimension of every exercise must be chosen — an omitted dimension is NOT filled with a default; the call is refused and the reply names the entry (`entryIndex`, counted from 1) and its exercise. Pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). The new exercises go after the routine's existing ones. To create a NEW routine with its exercises use create_routine with `entries` instead. The app re-reads the routine and re-checks every entry on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"entries":{"type":"array","description":"The exercises to add, in the order they should appear — every one in this ONE call.","items":{"type":"object","properties":{"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value for EVERY variation dimension (e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}); every dimension is required — none is defaulted; {} for no-variation exercises."}},"required":["exerciseId"],"additionalProperties":false}}},"required":["routineId","entries"],"additionalProperties":false}"#)),
         Descriptor(
             command: .removeRoutineEntry,
             name: "remove_entry",
@@ -224,6 +231,7 @@ import SwiftData
         case "delete_routine":  return deleteRoutine(args)
         case "reorder_routines": return reorderRoutines(args)
         case "add_entry":       return addEntry(args)
+        case "add_entries":     return addEntries(args)
         case "remove_entry":    return removeEntry(args)
         case "reorder_entries": return reorderEntries(args)
         case "create_custom_exercise": return createCustomExercise(args)
@@ -405,9 +413,9 @@ import SwiftData
     // MARK: - Routines (Family 4, B1)
 
     /// create_routine (B1) — no target to resolve. Validate the (trimmed) name; empty → a resolved `.rejected`
-    /// card; a TAKEN name (`RoutineNameRule`) → refused to the model, NO card. Else a pending confirm card naming the
-    /// routine. Re-checked on confirm.
-    private func createRoutine(_ args: [String: Any]) -> String {
+    /// card; a TAKEN name (`RoutineNameRule`) → refused to the model, NO card. With `entries`, the routine card
+    /// (`createRoutineWithEntries`, `WriteToolExecutorRoutines.swift`); else a pending card naming the routine.
+    func createRoutine(_ args: [String: Any]) -> String {
         guard let rawName = args["name"] as? String else {
             return Self.json(["status": "error", "message": "create_routine needs name"])
         }
@@ -425,6 +433,7 @@ import SwiftData
                               "message": RoutineNameRule.agentCreateTakenMessage(existing: existing.name),
                               "existingRoutineId": existing.id.uuidString, "existingRoutineName": existing.name])
         }
+        if let withEntries = createRoutineWithEntries(args, name: name) { return withEntries }   // one entry or more
         let summary = ConfirmedAgentWrite.summaryForCreateRoutine(name: name)
         sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
@@ -497,72 +506,7 @@ import SwiftData
         }
     }
 
-    // MARK: - Routine entries (Family 4, B2)
-
-    /// add_entry (B2) — re-resolve the parent routine (gone → `.rejected`), run the attributes→key pipeline
-    /// (`RoutineEntryKeyBuilder` → the shared `VariationKeyValidator`: unknown exercise / unknown or MISSING
-    /// dimension / illegal value → `.rejected` — never default-filled; the model never authors the key), else a
-    /// pending confirm card naming the entry. Re-checked on confirm.
-    private func addEntry(_ args: [String: Any]) -> String {
-        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
-              let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty
-        else { return Self.json(["status": "error", "message": "add_entry needs routineId and exerciseId"]) }
-        let attributes = (args["attributes"] as? [String: String]) ?? [:]
-        let addArgs = AddEntryArgs(routineID: routineID, exerciseID: exerciseID, attributes: attributes)
-        guard let routine = ConfirmedAgentWrite.resolveRoutine(RoutineTargetArgs(routineID: routineID), in: context) else {
-            let msg = ConfirmedAgentWrite.routineGoneMessage
-            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: msg, state: .rejected(msg)))
-            return Self.json(["status": "unavailable", "message": msg])
-        }
-        switch RoutineEntryKeyBuilder.build(exerciseID: exerciseID, attributes: attributes) {
-        case .rejected(let msg):
-            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: msg, state: .rejected(msg)))
-            return Self.json(["status": "rejected", "message": msg])
-        case .built(let variationKey):
-            let summary = ConfirmedAgentWrite.summaryForAddEntry(routine: routine, exerciseID: exerciseID, variationKey: variationKey)
-            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: summary))
-            return Self.json(["status": "awaiting_confirmation", "summary": summary])
-        }
-    }
-
-    /// remove_entry (B2) — re-resolve the entry AND enforce the cross-routine scoping guard (the entry must
-    /// belong to the named routine). Gone / mismatch → `.rejected` card, no write. Re-checked on confirm.
-    private func removeEntry(_ args: [String: Any]) -> String {
-        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
-              let entryID = args["entryId"] as? String, !entryID.isEmpty
-        else { return Self.json(["status": "error", "message": "remove_entry needs routineId and entryId"]) }
-        let rmArgs = RemoveEntryArgs(routineID: routineID, entryID: entryID)
-        guard let entry = ConfirmedAgentWrite.resolveRoutineEntry(entryID, in: context),
-              let routineUUID = UUID(uuidString: routineID), entry.routineID == routineUUID,
-              let routine = ConfirmedAgentWrite.resolveRoutine(RoutineTargetArgs(routineID: routineID), in: context)
-        else {
-            let msg = ConfirmedAgentWrite.routineEntryGoneMessage
-            sink.record(WriteProposal(command: .removeRoutineEntry, payload: .removeEntry(rmArgs), summary: msg, state: .rejected(msg)))
-            return Self.json(["status": "unavailable", "message": msg])
-        }
-        let summary = ConfirmedAgentWrite.summaryForRemoveEntry(routine: routine, entry: entry)
-        sink.record(WriteProposal(command: .removeRoutineEntry, payload: .removeEntry(rmArgs), summary: summary))
-        return Self.json(["status": "awaiting_confirmation", "summary": summary])
-    }
-
-    /// reorder_entries (B2) — the per-routine permutation guard (`ConfirmedAgentWrite.resolveReorderEntries`)
-    /// is enforced up front so the model hears a reject NOW, and re-run on confirm. Gone routine / missing /
-    /// extra / duplicate / foreign id → `.rejected` card, no write. Else the card lists the new order by label.
-    private func reorderEntries(_ args: [String: Any]) -> String {
-        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
-              let ids = args["orderedEntryIds"] as? [String], !ids.isEmpty
-        else { return Self.json(["status": "error", "message": "reorder_entries needs routineId and orderedEntryIds"]) }
-        let reArgs = ReorderEntriesArgs(routineID: routineID, orderedEntryIDs: ids)
-        switch ConfirmedAgentWrite.resolveReorderEntries(reArgs, in: context) {
-        case .rejected(let msg):
-            sink.record(WriteProposal(command: .reorderRoutineEntries, payload: .reorderEntries(reArgs), summary: msg, state: .rejected(msg)))
-            return Self.json(["status": "rejected", "message": msg])
-        case .ordered(let entries):
-            let summary = ConfirmedAgentWrite.summaryForReorderEntries(entries)
-            sink.record(WriteProposal(command: .reorderRoutineEntries, payload: .reorderEntries(reArgs), summary: summary))
-            return Self.json(["status": "awaiting_confirmation", "summary": summary])
-        }
-    }
+    // MARK: - Routine entries (Family 4, B2) and the routine cards: `WriteToolExecutorRoutines.swift`
 
     // MARK: - Custom exercises — FREE edits (Family 4, B3)
 
@@ -974,7 +918,7 @@ import SwiftData
 
     /// A tiny status-JSON helper (the write tools return the same three-state shape as the read `ToolResult`,
     /// plus `awaiting_confirmation`; kept local so the read registry stays untouched).
-    private static func json(_ payload: [String: String]) -> String {
+    static func json(_ payload: [String: String]) -> String {
         (try? String(data: JSONSerialization.data(withJSONObject: payload), encoding: .utf8)) ?? "{}"
     }
 
@@ -988,7 +932,7 @@ import SwiftData
 
     /// The same envelope for a result that carries structured (non-string) fields — e.g. log_set's variation
     /// refusal, whose `dimensions` array lets the model rebuild the key. Sorted keys, so the bytes are stable.
-    private static func jsonObject(_ payload: [String: Any]) -> String {
+    static func jsonObject(_ payload: [String: Any]) -> String {
         (try? String(data: JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), encoding: .utf8)) ?? "{}"
     }
 }

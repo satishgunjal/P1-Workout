@@ -27,6 +27,10 @@ struct CoachUITestState {
     /// `Agent/CoachUITestStateCopyCard.swift`) — resolved by `CoachComposition`, which has the context. False for every
     /// other state.
     var copyCardFromStore = false
+    /// Feature "coach-cards-whole-request", slice 3 (`-uitestCoachRoutineCard`): seed ONE pending routine card, recorded
+    /// by the real `create_routine` handler (`routineCardProposal(in:)`, `Agent/CoachUITestStateRoutineCard.swift`) —
+    /// resolved by `CoachComposition`, which has the context. False for every other state.
+    var routineCardFromStore = false
     /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
     /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
     /// Health consent only through the Health data card's Allow.
@@ -102,6 +106,13 @@ struct CoachUITestState {
             var s = state(.completed, copyCardAnswerDoNotCopy, nil, .text(copyCardContinuationAnswerDoNotCopy),
                           question: "Copy my last workout")
             s.copyCardFromStore = true
+            return s
+        }
+        if args.contains("-uitestCoachRoutineCard") {
+            // Slice 3 (routine cards): the composition seeds ONE pending routine card for "Push Day" with three exercises,
+            // recorded by the real `create_routine` handler. Confirm is not tapped in the test; `.text("")` as the seams.
+            var s = state(.completed, routineCardAnswerDoNotCopy, nil, .text(""), question: "Make a Push Day routine")
+            s.routineCardFromStore = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {
