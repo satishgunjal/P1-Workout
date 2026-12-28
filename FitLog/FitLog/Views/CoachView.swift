@@ -271,7 +271,11 @@ struct CoachView: View {
             ForEach(exchange.proposals) { proposal in
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
-                case .confirmed(let verb):  confirmedNote(verb, summary: proposal.summary, dateLabel: proposal.finishedWorkoutDate)
+                case .confirmed(let verb):
+                    // A one-card copy shows its own line (`AgentWorkoutCopyScreen`); every other card, the usual one.
+                    confirmedNote(AgentWorkoutCopyScreen.confirmedLine(for: proposal)
+                                  ?? AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: proposal.finishedWorkoutDate,
+                                                                         summary: proposal.summary))
                 case .gone:                 setGoneNote
                 case .rejected(let reason): rejectNote(reason)
                 }
@@ -316,6 +320,7 @@ struct CoachView: View {
         case .deleteCustomExercise: return "Delete this exercise?"
         case .archiveCustomExercise: return "Archive this exercise?"
         case .unarchiveCustomExercise: return "Unarchive this exercise?"
+        case .copyWorkout:  return "Copy this workout?"
         default:            return "Log this set?"
         }
     }
@@ -368,10 +373,11 @@ struct CoachView: View {
     /// ("Logged"/"Updated"/"Deleted") matches what happened (Slice 3b-1b), and — follow-up (c), confirmed
     /// half — it now KEEPS the proposal's summary inline ("Logged — Dip: BW × 7 · warmup · RIR 0") so a
     /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks. The join +
-    /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested). Same footnote/
-    /// secondary styling and checkmark; the longer text wraps at the container width (no lineLimit).
-    private func confirmedNote(_ verb: String, summary: String, dateLabel: String?) -> some View {
-        Label(AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: dateLabel, summary: summary), systemImage: "checkmark.circle.fill")
+    /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested); a one-card copy's line is
+    /// `AgentWorkoutCopyScreen.confirmedLine`. Same footnote/secondary styling and checkmark for every card; the
+    /// longer text wraps at the container width (no lineLimit).
+    private func confirmedNote(_ line: String) -> some View {
+        Label(line, systemImage: "checkmark.circle.fill")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteLogged")

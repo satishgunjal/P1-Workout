@@ -29,6 +29,11 @@ struct CoachUITestState {
     /// Slice 2 (`-uitestCoachCopyPaused`): seed a COPY-START card whose source is the newest finished session in the
     /// store — resolved by `CoachComposition`, which has the context. False for every other state.
     var copySourceFromStore = false
+    /// Feature "Coach — copy a workout in one card", slice 5 (`-uitestCoachCopyCard`): seed ONE one-card copy card for
+    /// the newest finished session in the store, built by the real plan and words (`copyCardProposal(in:displayUnit:now:)`,
+    /// `Agent/CoachUITestStateCopyCard.swift`) — resolved by `CoachComposition`, which has the context. False for every
+    /// other state.
+    var copyCardFromStore = false
     /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
     /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
     /// Health consent only through the Health data card's Allow.
@@ -112,6 +117,15 @@ struct CoachUITestState {
             // the REAL settle-time retire (`seedCopySetCardScene`). Confirm is not tapped in the capture.
             var s = state(.idle, "", nil, .silent, question: "continue")
             s.copySetCardScene = true
+            return s
+        }
+        if args.contains("-uitestCoachCopyCard") {
+            // Slice 5 (one-card copy): paired with `-uitestSeedHistory`; the composition seeds ONE copy card for the
+            // newest finished session, built by the real plan and words. The `.text` provider answers the one
+            // continuation a confirmed copy starts.
+            var s = state(.completed, copyCardAnswerDoNotCopy, nil, .text(copyCardContinuationAnswerDoNotCopy),
+                          question: "Copy my last workout")
+            s.copyCardFromStore = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {

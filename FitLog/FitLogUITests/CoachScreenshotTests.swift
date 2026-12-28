@@ -193,6 +193,71 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-16-copy-set-card-dark")
     }
 
+    // 3e-4) The one-card copy (feature "Coach — copy a workout in one card", slice 5, P25) — a copy card built by the
+    //       REAL plan and words (`-uitestCoachCopyCard`) from the seeded history's newest finished workout
+    //       (`-uitestSeedHistory`'s S1): its set at orderIndex 2 changed to RIR 0, its last set left out, its note kept.
+    @MainActor private func openCoachWithCopyCard() {
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedHistory", "-uitestCoachCopyCard"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
+                      "the Coach cover is presented")
+    }
+
+    /// P25 (a) — the pending copy card: its own title, the "Copy of …" first line, a "→" line, a "— left out" line and
+    /// the note line, with Confirm and Cancel. PLANT: a copy card under "Log this set?" → RED.
+    @MainActor func testCopyCard_pending_showsTitleChangeLeftOutAndNote() throws {
+        openCoachWithCopyCard()
+        let title = app.staticTexts["Copy this workout?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the copy card shows its own title")
+        XCTAssertFalse(app.staticTexts["Log this set?"].exists, "a copy card never reads as a set log")
+
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        let text = summary.label
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertTrue(text.hasPrefix("Copy of "), "the first line is the head line: \(text)")
+        XCTAssertTrue(lines.contains { $0.contains(" → ") }, "a line shows the changed set: \(text)")
+        XCTAssertTrue(lines.contains { $0.hasSuffix(" — left out") }, "a line shows the set left out: \(text)")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Note: “") }, "the note line shows: \(text)")
+        XCTAssertTrue(app.buttons["coachWriteConfirm"].exists, "Confirm is offered")
+        XCTAssertTrue(app.buttons["coachWriteCancel"].exists, "Cancel is offered")
+
+        // The whole card in frame: its title at the top, its buttons at the bottom.
+        scrollUntilFullyVisible(app.buttons["coachWriteCancel"], in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteCancel"], in: app), "Cancel is wholly in frame")
+        shot("coach-24-copy-card-dark")
+    }
+
+    /// P25 (b) — after Confirm: the line beginning "Copied — " with the list under it, and no saved-as line anywhere.
+    /// PLANT: a line that reads "Copied — Copy of …" → RED.
+    @MainActor func testCopyCard_afterConfirm_showsCopiedLineWithTheList() throws {
+        openCoachWithCopyCard()
+        let confirm = app.buttons["coachWriteConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: UITestWait.element), "the copy card is offered")
+        scrollUntilHittable(confirm, in: app)
+        confirm.tap()
+
+        let logged = app.staticTexts["coachWriteLogged"]
+        XCTAssertTrue(logged.waitForExistence(timeout: UITestWait.element), "the confirmed line shows")
+        // The continuation a confirmed copy starts answers with the fixture text; let it settle before the checks.
+        _ = staticText(containing: "the copy is in your history", in: app).waitForExistence(timeout: UITestWait.element)
+        let text = logged.label
+        XCTAssertTrue(text.contains("Copied — "), "the line begins \"Copied — \": \(text)")
+        XCTAssertFalse(text.contains("Copied — Copy of"), "the head line's \"Copy of \" is dropped: \(text)")
+        XCTAssertTrue(text.contains(" → "), "the list under the line keeps the changed set: \(text)")
+        XCTAssertTrue(text.contains("Note: “"), "the list under the line keeps the note line: \(text)")
+        XCTAssertFalse(staticText(containing: "Saved as a finished workout", in: app).exists,
+                       "no saved-as line anywhere after Confirm")
+        XCTAssertFalse(app.buttons["coachWriteConfirm"].exists, "the confirmed card has no Confirm left")
+        scrollUntilFullyVisible(logged, in: app)
+        shot("coach-25-copy-confirmed-dark")
+    }
+
     // 3f) Cancelled — partial text the user stopped. Previously uncapturable (no launch argument).
     @MainActor func testCancelled() throws {
         openCoach("-uitestCoachCancelled")

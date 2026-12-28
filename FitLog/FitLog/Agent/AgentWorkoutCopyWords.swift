@@ -3,7 +3,8 @@ import Foundation
 /// The WORDS of a one-card copy (feature "Coach — copy a workout in one card", slice 2): the card's text and the line
 /// after Confirm, built from an `AgentWorkoutCopyPlan`. PURE: no store, no clock, no write — the day is always passed
 /// in. Displayed copy (CLAUDE.md LOCKED): the middle dot · separates elements, the spaced em dash — separates clauses.
-/// `copy_workout` uses `cardText` for the card's summary; nothing uses `confirmedText` yet.
+/// `copy_workout` uses `cardText` for the card's summary; Coach's screen shows `confirmedText` after Confirm
+/// (`AgentWorkoutCopyScreen`).
 ///
 /// The card reads: the head line; the saved-as line; an empty line; the blocks; an empty line; the note line; then the
 /// "Not copied" lines, if any. The line after Confirm reads "Copied — " and the head line's summary, an empty line,

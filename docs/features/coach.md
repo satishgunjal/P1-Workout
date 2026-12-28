@@ -401,7 +401,8 @@ is the app's set notation with its unit token.
 "Log this weigh-in?" · "Create this routine?" · "Rename this routine?" · "Delete this routine?" · "Reorder
 routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
 "Rename this exercise?" · "Update exercise defaults?" · "Change these variations?" · "Change the load type?" ·
-"Delete this exercise?" · "Archive this exercise?" · "Unarchive this exercise?"
+"Delete this exercise?" · "Archive this exercise?" · "Unarchive this exercise?" · "Copy this workout?" (the
+one-card copy, `copy_workout`)
 
 **Summaries:**
 - log a set: "Log <label>: <load> × <reps>", then " · warmup" for a warm-up and " · RIR <n>" when RIR is given
@@ -415,6 +416,21 @@ routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entrie
 - copy-start: "Copy of <date> — <n> × <label>[ warmup], …" (the source's sets, grouped); "Copy of <date> — no sets
   to copy" when the source has no sets; "Copy of an earlier workout" when the source is missing — never a
   fresh-start card. The source's note is appended as ". Note: <note>".
+- copy a workout in one card (`copy_workout`; the words are `AgentWorkoutCopyWords.cardText`), one line each, in
+  this order: the head line "Copy of {date} — {count} · {minutes} min" — `{date}` the source's stored day, `{count}`
+  "1 set" / "{n} sets" (the sets the copy would save: copied and changed, never one left out or not copied),
+  `{minutes}` the copy's duration; the saved-as line "Saved as a finished workout for today ({today})." — `{today}`
+  the date line of the moment the card was made; an empty line; the blocks — one per variation with a copied,
+  changed or left-out set, in the order the variations first appear in the source, an empty line between two
+  blocks: the variation's `<label>` (e.g. "Bench Press · Incline · Barbell", "Dip"), then one line per set in the
+  source's order — "{position}. {set}" (copied), "{position}. {old set} → {new set}" (changed) or "{position}. {set}
+  — left out", `{position}` the set's place among the source's sets of that variation, `{set}` the app's set
+  notation with its unit token, warm-up and RIR included; an empty line; the note line — "Note: “{note}”" (the
+  copy's final note) or "No note."; then, only when the source has sets that can't be copied, "Not copied: 1 set of
+  an exercise that no longer exists." / "Not copied: {n} sets of an exercise that no longer exists." (every set of
+  a missing exercise, one line), and per exercise whose sets' variation is no longer valid "Not copied: 1 {name} set
+  whose variation is no longer valid." / "Not copied: {n} {name} sets whose variation is no longer valid." The card's
+  text wraps with no line limit.
 - finish: "Finish workout for <date> · <n> set(s) logged", plus " — with note: “<note>”" when a note is given.
 - discard: "<date> — <n> set(s) will be permanently deleted. This cannot be undone."
 - save a note: "<label>: “<text>”"; clear a note: "<label>: remove this note", or "<label>: clear the note text · the
@@ -442,6 +458,10 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
 - written → a confirmed line, "<verb> — <summary>", joined by the spaced em dash, with a duplicated leading
   imperative stripped ("Logged — Dip: BW × 7 · warmup", not "Logged — Log …"). The line has no line limit; it wraps
   at the container width.
+- a one-card copy written → its own confirmed line, in the same look (`AgentWorkoutCopyScreen.confirmedLine`, the
+  words' `confirmedText`): "Copied — {date} — {count} · {minutes} min" (the head line without its "Copy of "), an
+  empty line, then the card's blocks, its note line and its "Not copied" lines exactly as the card showed them, in
+  the unit the card was built in; never the saved-as line. The card's summary itself is unchanged.
 - the target set gone → "That set no longer exists — nothing was changed."
 - refused → a rejected card with one of these lines:
   - sets: "That workout has finished, so nothing was changed." (a card with no date, offered while its workout
@@ -463,6 +483,11 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
     log a set first, then I can add the note."
   - copy: "This card is out of date — nothing was changed." (a copy card whose set the copy has passed, or whose
     copy has ended or been replaced — retired in the thread, or refused at the tap).
+  - a one-card copy, at the tap: "This card is out of date — nothing was changed." (a card made on another day, a
+    card with a set whose exercise is no longer in the library or whose variation is no longer valid, and a pending
+    copy card put out of date by a newer copy card or a confirmed copy — it stays in the thread with no buttons) ·
+    "A workout is already active (started <start time>)." (a workout is in progress at the tap). A failed save
+    toasts "Couldn't save — please try again" and leaves the card pending; nothing is stored.
   - weigh-in: "That isn't a weight I can log."
   - routines: "That routine is no longer available." · "That routine entry is no longer available." · "A routine
     needs a name." · "I can only reorder the routines you already have — the new order must list each routine
@@ -491,6 +516,17 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
     "<name> needs one choice for each of its variations: <Label> (<a>, <b>, or <c>) and <Label> (…)." or "<name>
     takes no variation choices." (an unknown exercise gets the problem line alone).
 - A save that throws for any other reason toasts "Couldn't save — please try again" and leaves the card pending.
+
+**A one-card copy refused before any card:** `copy_workout` shows no card when it refuses; Coach relays its line —
+"That workout no longer exists, so nothing was copied." (the workout named is gone) · "Only a finished workout can
+be copied." (it isn't finished, the workout in progress included) · "That workout has no sets to copy." · "That set
+isn't in the workout you're copying, so nothing was copied." (a set named to change or leave out isn't the source's)
+· "Nothing would be left to copy." (every set left out or not copyable) · "The duration must be from 1 to 600
+minutes." (the minutes given, or the source's for "as long as the source") · "This set has no kilogram load; I can't
+set a weight on it here." (a weight asked for a machine-stack or band set) · "A workout is already active (started
+<start time>)." (a workout is in progress). A missing duration or note choice gives no card either: Coach asks the
+user for everything missing in one question. The lines are `AgentWorkoutCopyRefusal` and
+`ConfirmedAgentWrite.alreadyActiveMessage`.
 
 **A finished workout's card names its date.** When Coach changes the RIR of, edits, deletes or adds a set of a
 FINISHED workout, the card's title is today's and its summary is "<date> — <summary>" — the change-RIR, edit,
@@ -527,6 +563,7 @@ transient: they are never stored, so a relaunched Coach shows none (known issue)
 
 Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentWrite.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
+`Agent/AgentWorkoutCopyWords.swift`, `Agent/AgentWorkoutCopyRefusal.swift`, `Agent/AgentWorkoutCopyScreen.swift`,
 `Agent/VariationKeyValidator.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/RoutineNameRule.swift`, `Utilities/CustomExerciseNameRule.swift`.
 
@@ -603,7 +640,11 @@ separately, and reuses an exercise's only variation in the current workout. The 
 - An injected exchange has no `AgentTurn`, so screenshot ratings are seeded on turn rows
   (`-uitestSeedCoachRatings`).
 - UI tests address tabs by label, never by index.
-- Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Utilities/UITestSeed.swift`,
+- `-uitestCoachCopyCard` (with `-uitestSeedHistory`): one one-card copy card for the newest finished workout, built
+  by the real plan and words (`copy_workout`'s handler; 65 minutes, the note kept, the set at orderIndex 2 to RIR 0,
+  the last set left out) — `Agent/CoachUITestStateCopyCard.swift`.
+- Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
+  `Utilities/UITestSeed.swift`,
   `FitLogUITests/CoachScreenshotTests.swift`; screenshots in `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
@@ -717,6 +758,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Confirm/Cancel per card; Cancel removes only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB`, `testMixedOutcomes_oneConfirmedOneGone`.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
+- **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
+  line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no
+  saved-as line, in the unit the card was built in.** → `AgentWorkoutCopyScreenTests` (the line after Confirm; the
+  UI-test state's card built by the real plan and words); UI
+  `testCopyCard_pending_showsTitleChangeLeftOutAndNote` (coach-24), `testCopyCard_afterConfirm_showsCopiedLineWithTheList`
+  (coach-25).
 - **A workout's start time reads local and readable — on the "already active" card and in Coach's active-workout
   block, through one helper.** → `StartTimeLabelTests`; `ActiveSessionContextTests.testFormatter_activeSession_exactBlock`.
 - **A card with no date never changes a finished workout: one confirmed after its workout finished, or a `log_set`

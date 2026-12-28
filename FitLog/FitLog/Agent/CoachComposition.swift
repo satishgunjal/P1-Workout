@@ -43,6 +43,13 @@ enum CoachComposition {
                         summary: ConfirmedAgentWrite.summaryForCopyStart(sourceID: id, in: context)))
                 }
             }
+            if script.copyCardFromStore,
+               let card = CoachUITestState.copyCardProposal(
+                   in: context, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit, now: Date()) {
+                // Slice 5 capture seam (one-card copy): ONE copy card for the newest FINISHED session, built by the
+                // real plan and words. Nothing seeded → no card.
+                pendingWrites.append(card)
+            }
             let model = CoachModel(context: context,
                                    consent: consent,
                                    makeProvider: { script.provider },
