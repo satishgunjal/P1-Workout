@@ -35,6 +35,12 @@ struct CoachUITestState {
     /// by the real words in the app's display unit (`setsCardProposal(displayUnit:)`, `Agent/CoachUITestStateSetsCard.swift`)
     /// — resolved by `CoachComposition`, which reads the unit. False for every other state.
     var setsCard = false
+    /// Feature "coach-cards-whole-request", slice 5 (`-uitestCoachDeleteWorkoutCard`, `-uitestCoachDeleteExerciseCard`,
+    /// each with `-uitestSeedHistory`): seed ONE pending delete card, recorded by the real `delete_workout` /
+    /// `delete_workout_exercise` handler for a seeded finished workout (`Agent/CoachUITestStateDeleteCards.swift`) —
+    /// resolved by `CoachComposition`, which has the context. False for every other state.
+    var deleteWorkoutCardFromStore = false
+    var deleteExerciseCardFromStore = false
     /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
     /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
     /// Health consent only through the Health data card's Allow.
@@ -124,6 +130,20 @@ struct CoachUITestState {
             // text built by the real words. Confirm is not tapped in the test; `.text("")` as the seams.
             var s = state(.completed, setsCardAnswerDoNotCopy, nil, .text(""), question: "Log my bench and dip sets")
             s.setsCard = true
+            return s
+        }
+        if args.contains("-uitestCoachDeleteWorkoutCard") {
+            // Slice 5 (the delete cards): paired with `-uitestSeedHistory`; the composition seeds ONE pending workout delete
+            // card, recorded by the real `delete_workout` handler. Confirm is not tapped in the test; `.text("")` as the seams.
+            var s = state(.completed, deleteCardAnswerDoNotCopy, nil, .text(""), question: "Delete my squat and deadlift workout")
+            s.deleteWorkoutCardFromStore = true
+            return s
+        }
+        if args.contains("-uitestCoachDeleteExerciseCard") {
+            // Slice 5: paired with `-uitestSeedHistory`; ONE pending exercise delete card (the Flat barbell bench of the
+            // newest seeded workout), recorded by the real `delete_workout_exercise` handler.
+            var s = state(.completed, deleteCardAnswerDoNotCopy, nil, .text(""), question: "Delete the flat bench from my last workout")
+            s.deleteExerciseCardFromStore = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {

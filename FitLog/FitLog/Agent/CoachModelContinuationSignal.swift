@@ -11,7 +11,7 @@ extension CoachModel {
     /// The model reads the workout's state from the ACTIVE WORKOUT SESSION block, rebuilt from the store each turn, and
     /// what was tapped from the cards note. The same signal after every confirmed card (the one-card copy's included).
     func continuationSignal(forConfirmed proposal: WriteProposal) -> String {
-        let verb = Self.confirmedVerb(for: proposal.command)
+        let verb = Self.confirmedVerb(for: proposal)
         return "CONTINUATION — there is no new user message. The user just tapped Confirm on a card and the app saved it:\n"
             + "\(verb): \(proposal.summary)\n"
             + "The user's request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION "

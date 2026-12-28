@@ -103,6 +103,15 @@ entry's decisions.md pointer is its heading's date and title.
   exercise keep their own cards. WHY: a request made in one sentence took one card and one tap for each set or
   exercise, with an answer of Coach's between them. · decisions.md: 2026-12-28 — Coach's cards: one card for a
   whole request, and Coach knows what was tapped (new 2026-12-28 by operator decision, wording approved)
+- **C22 — Coach deletes a finished workout, or an exercise from one, only through a red card.** The card names the
+  workout's date and its exercises, says what is deleted — the sets, and the notes and voice recordings when there
+  are any — and says that it cannot be undone. Nothing is deleted before the user taps Confirm; there is no second
+  confirmation. One workout per card. The card deletes only what it showed: a workout that changed since the card
+  was made is refused. Every card whose title begins "Delete" or "Discard" is red — a red trash icon and a red
+  Confirm button — and no other card is. WHY: such a delete takes the notes and recordings with it and cannot be
+  undone, so the user sees exactly what goes before the one tap. · decisions.md: 2026-12-28 — Coach's cards: one
+  card for a whole request, and Coach knows what was tapped (new 2026-12-28 by operator decision, wording
+  approved)
 
 ### Errors
 
@@ -423,13 +432,27 @@ is the app's set notation with its unit token.
 **Titles** — one pure function of the card, `CoachCardTitle.title(for:)` (`Agent/CoachCardTitle.swift`), read by the
 view and by the older-identical-card rule below: "Log this set?" (one set, `log_set` — and `log_sets` with one set) ·
 "Log these sets?" (the sets card, `log_sets` with two sets or more) · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
-"Start a workout?" · "Finish this workout?" · "Discard this workout?" · "Save this note?" · "Clear this note?" ·
+"Start a workout?" · "Finish this workout?" · "Discard this workout?" (the workout in progress, `discard_session`) ·
+"Delete this workout?" (the workout delete card, `delete_workout` — a FINISHED workout; it shares the command
+`deleteSession` with the discard, and its payload tells them apart) · "Delete this exercise from the workout?" (the
+exercise delete card, `delete_workout_exercise`) · "Save this note?" · "Clear this note?" ·
 "Log this weigh-in?" · "Create this routine?" (an empty routine, and the routine card with its exercises) · "Rename
 this routine?" · "Delete this routine?" · "Reorder routines?" · "Add this exercise?" · "Add these exercises?" (the
 add-exercises card) · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
 "Rename this exercise?" · "Update exercise defaults?" · "Change these variations?" · "Change the load type?" ·
 "Delete this exercise?" · "Archive this exercise?" · "Unarchive this exercise?" · "Copy this workout?" (the
 one-card copy, `copy_workout`)
+
+**The red look (C22)** — one pure function of the title, `CoachCardLook.isDestructive(title:)`
+(`Agent/CoachCardLook.swift`): a card is red exactly when its title begins "Delete" or "Discard" — "Delete this set?",
+"Discard this workout?", "Delete this workout?", "Delete this exercise from the workout?", "Delete this routine?" and
+"Delete this exercise?"; no other card ("Remove this exercise?", "Clear this note?" and "Archive this exercise?"
+among them). A pending red card shows the SF Symbol `trash` in red where every other card shows `square.and.pencil`
+in the accent colour, and its Confirm button is tinted red; it still reads "Confirm", Cancel is unchanged and the
+buttons keep their order. The icon is one shared view (`Views/CoachWriteCardIcon.swift`) on the pending card and on
+the cancelled one, and carries the identifier `coachWriteDestructiveIcon` on a red card and `coachWriteIcon` on every
+other — on the icon only, never the card container. A cancelled red card keeps its trash icon, dimmed with the rest
+of the card. The lines after a tap (confirmed, refused, gone) look as on every card.
 
 **Summaries:**
 - log a set: "Log <label>: <load> × <reps>", then " · warmup" for a warm-up and " · RIR <n>" when RIR is given
@@ -466,6 +489,20 @@ one-card copy, `copy_workout`)
   text wraps with no line limit.
 - finish: "Finish workout for <date> · <n> set(s) logged", plus " — with note: “<note>”" when a note is given.
 - discard: "<date> — <n> set(s) will be permanently deleted. This cannot be undone."
+- the workout delete card (`delete_workout`, a FINISHED workout; the words are `AgentWorkoutDeleteWords`, the facts
+  `AgentWorkoutDeleteFacts`), two lines: "{date} — {exercises}" — `{exercises}` the catalog names of the workout's
+  exercises, each once, in order of first appearance by `orderIndex`, joined by ", " and never cut short (a workout
+  with no set: "{date}" alone); then "This workout and its {count} will be permanently deleted. This cannot be
+  undone." — `{count}` "1 set" / "{n} sets"; with no set "This workout will be permanently deleted. This cannot be
+  undone." — with ", with its notes" (a note, no recording), ", with its voice recordings" (a recording, no note) or
+  ", with its notes and voice recordings" (both) before the full stop. A note counts when the workout's own note, or
+  one of its exercise notes, has text that is not blank; a recording counts when the workout's or an exercise note's
+  recording is set. Exactly: "Mon · Dec 21 — Bench Press, Squat, Dip", "This workout and its 14 sets will be
+  permanently deleted. This cannot be undone."
+- the exercise delete card (`delete_workout_exercise`), two lines: "{date} — {label}" (e.g. "Mon · Dec 21 — Bench
+  Press · Flat · Barbell"), then "Its {count} will be permanently deleted. This cannot be undone." — with ", with its
+  note" / ", with its voice recording" / ", with its note and voice recording" before the full stop, counted over the
+  notes of THAT variation only.
 - save a note: "<label>: “<text>”"; clear a note: "<label>: remove this note", or "<label>: clear the note text · the
   voice recording will be kept" when the note has a recording.
 - weigh-in: "Add weigh-in: <weight> · now", plus a second line "This looks unusually low — are you sure?" (under
@@ -505,6 +542,11 @@ one-card copy, `copy_workout`)
 - the sets card written → its own confirmed line, in the same look (`AgentSetsCardWords.confirmedLine`):
   "Logged — {count}" (`{count}` "{n} sets", e.g. "Logged — 4 sets"), an empty line, then the card's text as it showed
   it. The card's summary itself is unchanged.
+- a delete card written → its own confirmed line, in the same look (`AgentWorkoutDeleteWords.confirmedLine`, built
+  when the card is made and carried on it), under the verb "Deleted" — never "Discarded" (the discard of the workout
+  in progress keeps "Discarded"): the workout card "Deleted — {date} — {exercises} · {count}" (e.g. "Deleted — Mon ·
+  Dec 21 — Bench Press, Squat, Dip · 14 sets"), or "Deleted — {date}" for a workout with no set; the exercise card
+  "Deleted — {date} — {label}: {count}" (e.g. "Deleted — Mon · Dec 21 — Bench Press · Flat · Barbell: 4 sets").
 - the target set gone → "That set no longer exists — nothing was changed."
 - cancelled → the card stays where it stood, drawn dimmed (`CoachWriteCardCancelled`): its icon, its title and its
   whole summary text, with no Confirm and no Cancel button, and under the text the one line "Cancelled — nothing was
@@ -523,7 +565,7 @@ one-card copy, `copy_workout`)
     `log_set` whose workout vanished, a finished workout's dated add card included) · "That exercise no longer
     exists, so nothing was changed." (a `log_set` card whose exercise is no longer in the library at the tap — a
     custom exercise deleted while the card waited; no set is stored and no toast shows) · "That is the only <label> set
-    in that workout, so nothing was changed. You can delete the exercise in History." (a finished workout's delete
+    in that workout, so nothing was changed. Ask Coach to delete the exercise instead." (a finished workout's delete
     card whose variation has only that set left — the other was deleted in History while the card waited) · "That
     workout has no <label> set, so nothing was changed. A set can only be added to an exercise already in that
     workout." (a finished workout's add card whose variation has no set left — every one was deleted in History
@@ -561,6 +603,13 @@ one-card copy, `copy_workout`)
     variation line (below; a set's variation no longer valid). On any of them NONE of the card's sets is stored, the
     still valid ones included, and no toast shows. A failed save toasts "Couldn't save — please try again" and leaves
     the card pending; no set of it is stored, and a second Confirm stores each set once.
+  - the delete cards, at the tap, in this order (`AgentWorkoutDeleteCheck`): "That workout no longer exists, so
+    nothing was changed." (the workout was deleted meanwhile) · "This card is out of date — nothing was changed." —
+    THE SNAPSHOT RULE: each delete card holds the ids of every set the workout had when the card was made, and the
+    tap deletes only when the workout's sets are still exactly those (a set added or deleted since, of any exercise of
+    the workout — also when the card's exercise has meanwhile become the workout's only one — refuses it). Nothing is
+    deleted. A delete that throws toasts "Couldn't save — please try again" and leaves the card pending. Cancel is the
+    usual one; there is no second confirmation.
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
     of: external, externalAdded, stack, band." · "Variation <n> has a name but no options — give it at least one
@@ -593,6 +642,14 @@ know, or a set whose variation is missing an option or is not one of the exercis
 one holding the sets that were valid; Coach relays the line or asks for what is missing. A set for a finished
 workout goes through the single card, one at a time ("A finished workout's card names its date").
 
+**A delete card refused before any card:** `delete_workout` and `delete_workout_exercise` show no card when they
+refuse; Coach relays the line — "That workout no longer exists, so nothing was changed." (no workout with that id) ·
+"That workout is still in progress. Coach can discard it, or delete its sets one at a time." (the workout in
+progress) · "That exercise isn't in that workout, so nothing was changed." (`delete_workout_exercise` with a key no
+set of that workout has — the key is matched exactly, never by exercise id). For the workout's ONLY exercise,
+`delete_workout_exercise` shows the workout delete card itself, word for word, and tells Coach so. Nothing is deleted
+when a card is offered.
+
 **A one-card copy refused before any card:** `copy_workout` shows no card when it refuses; Coach relays its line —
 "That workout no longer exists, so nothing was copied." (the workout named is gone) · "Only a finished workout can
 be copied." (it isn't finished, the workout in progress included) · "That workout has no sets to copy." · "That set
@@ -619,22 +676,34 @@ the summary, with the leading imperative stripped as above — "Updated — <dat
 whose set is gone at the tap reads "That set no longer exists — nothing was changed."; a dated add card whose
 workout is gone reads "That workout no longer exists, so nothing was changed."; a failed save toasts "Couldn't save
 — please try again" and leaves it pending.
-**The only set of a variation** in a finished workout is never deleted through Coach: no card is offered, and Coach
-relays "That is the only <label> set in that workout, so nothing was changed. You can delete the exercise in
-History." (the same line rejects a waiting delete card whose other set went meanwhile — above). **A set is added
+**The only set of a variation** in a finished workout is never deleted by `delete_set`: no card is offered, and Coach
+relays "That is the only <label> set in that workout, so nothing was changed. Ask Coach to delete the exercise
+instead." (the same line rejects a waiting delete card whose other set went meanwhile — above); the exercise goes
+with the exercise delete card. **A set is added
 only to a variation already in that workout:** for any other variation no card is offered, and Coach relays "That
 workout has no <label> set, so nothing was changed. A set can only be added to an exercise already in that
 workout." (the same line rejects a waiting add card whose variation lost every set meanwhile — above). The words are
 `AgentPastWorkoutWords`.
+
+**Deleting a finished workout, or an exercise from one (C22).** `delete_workout` offers ONE red card for one
+finished workout ("Delete this workout?"), `delete_workout_exercise` ONE red card for one variation of one
+("Delete this exercise from the workout?"); their texts, lines and refusals are above. Nothing is deleted before
+Confirm. Confirm deletes through the same executor methods as History's session detail (`deleteSession`,
+`deleteVariation`; docs/features/history.md "Deleting"): one all-or-nothing save, the recordings removed after it;
+the exercise card deletes that variation's sets and notes and leaves the workout, its times and its other
+variations as they were. Both cards carry the workout's `<date>` (`WriteProposal.finishedWorkoutDate`).
 
 **An empty workout's finish** offers two cards — finish anyway and discard — and Coach relays "This workout is
 empty — nothing was logged. Finish it anyway, or discard it?"
 
 Cards and confirmed lines are transient: they are never stored, so a relaunched Coach shows none (known issue).
 
-Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Agent/CoachModel.swift`,
-`Agent/CoachCardTitle.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
-`Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
+Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/CoachWriteCardIcon.swift`,
+`Agent/CoachModel.swift`, `Agent/CoachCardTitle.swift`, `Agent/CoachCardLook.swift`,
+`Agent/CoachModelConfirmedVerb.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
+`Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteResolveError.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
+`Agent/AgentWorkoutDeleteWords.swift`, `Agent/AgentWorkoutDeleteFacts.swift`, `Agent/AgentWorkoutDeleteCheck.swift`,
+`Agent/AgentWorkoutDeleteArgs.swift`, `Agent/WriteToolExecutorWorkoutDelete.swift`,
 `Agent/ConfirmedAgentWriteRoutineWords.swift`, `Agent/AgentRoutineCardWords.swift`, `Agent/AgentRoutineCardArgs.swift`,
 `Agent/AgentSetsCardWords.swift`, `Agent/AgentSetsCardArgs.swift`, `Agent/ConfirmedAgentWriteSetsCard.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/WriteToolExecutorRoutines.swift`, `Agent/WriteToolExecutorSetsCard.swift`,
@@ -725,13 +794,28 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `CoachCardsUITests.testSetsCard_showsTitle_twoHeadings_warmupAndRIRLines_confirmAndCancel` reads the title
   "Log these sets?" (and no "Log this set?"), the headings "Bench Press · Flat · Barbell" and "Dip", a line ending
   " · warmup" and a line holding " · RIR ", with Confirm and Cancel. Picture: `coach-28-sets-card-dark`.
+- `-uitestCoachDeleteWorkoutCard` (with `-uitestSeedHistory`): one pending workout delete card under a fixture answer,
+  recorded by the real `delete_workout` handler for the newest seeded finished workout with two exercises or more —
+  S2, Squat and Deadlift. `-uitestCoachDeleteExerciseCard` (with `-uitestSeedHistory`): one pending exercise delete
+  card, recorded by the real `delete_workout_exercise` handler for the Flat barbell bench
+  (`bench_press|angle=flat|equipment=barbell`) of the newest seeded workout, S1, which also has the incline bench —
+  `Agent/CoachUITestStateDeleteCards.swift`. The tests never tap Confirm.
+  `CoachCardsUITests.testDeleteWorkoutCard_isRed_trashIcon_permanentText_confirmAndCancel` reads the title "Delete this
+  workout?", a `coachWriteSummary` holding "will be permanently deleted" and "This cannot be undone.", the icon
+  `coachWriteDestructiveIcon` and no `coachWriteIcon`, with Confirm and Cancel; picture
+  `coach-29-delete-workout-card-dark`. `testDeleteExerciseCard_isRed_trashIcon` reads the title "Delete this exercise
+  from the workout?" and the red icon, no ordinary one; picture `coach-30-delete-exercise-card-dark`.
+  `testLogSetCard_ordinaryIcon_noTrash` reads `-uitestCoachWriteProposal`'s "Log this set?" card with `coachWriteIcon`
+  and no `coachWriteDestructiveIcon` (no picture). The icons are found by identifier among elements of any type.
+- The discard card is red too, so `coach-proposal-02-discard-card-dark` and `coach-proposal-04-empty-finish-offer-dark`
+  (`EmptyFinishDiscardScreenshotTests`) are retaken with the red trash icon and the red Confirm.
 - `CoachCardsUITests` (how a card ends on screen) opens `-uitestCoachWriteProposal`'s "Log this set?" card, taps
   `coachWriteCancel` and reads the cancelled card: the title, `coachWriteSummary` with its text unchanged, and the line
   `coachWriteCancelled` under it, with no `coachWriteConfirm` or `coachWriteCancel` left. Picture:
   `coach-26-card-cancelled-dark`.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
   `Agent/CoachUITestStateRoutineCard.swift`, `Agent/CoachUITestStateSetsCard.swift`,
-  `Utilities/UITestSeed.swift`,
+  `Agent/CoachUITestStateDeleteCards.swift`, `Utilities/UITestSeed.swift`,
   `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`; screenshots in
   `screenshots/coach/` and `screenshots/coach-*`.
 
@@ -864,6 +948,24 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   warm-up and RIR lines, Confirm and Cancel → UI
   `CoachCardsUITests.testSetsCard_showsTitle_twoHeadings_warmupAndRIRLines_confirmAndCancel` (`coach-28`). The line
   after Confirm on screen → NO GUARD.
+- **The delete cards (C22): `delete_workout` offers ONE red card for a finished workout ("Delete this workout?",
+  command `deleteSession`, payload `deleteWorkout`), `delete_workout_exercise` ONE for one variation of one ("Delete
+  this exercise from the workout?", command `deleteVariation`) — or, for the workout's only exercise, the workout card
+  itself with its `note`; their texts exactly (the exercise names once each in order, never cut short; "1 set"; the
+  notes and recordings words, an exercise card counting only its own variation's notes; the stored day); nothing
+  deleted at propose; an unknown workout, the workout in progress and a key not in that workout give no card.** →
+  `AgentWorkoutDeleteProposeTests` (P26, P27, P29). **Confirm deletes what the card showed and nothing else, under the
+  verb "Deleted" (never "Discarded"), with its line after Confirm exactly; Cancel deletes nothing; a set added or
+  deleted since the card was made, or the workout gone, is refused with its line and nothing is deleted; the
+  executor's `deleteVariation` refuses `.agent` without a token.** → `AgentWorkoutDeleteConfirmTests` (P28, P30). The
+  tools' words → `AgentWorkoutDeleteToolTextTests` (P32, string-level; model behaviour is proven on device). A failed
+  delete's toast → NO GUARD of its own (the generic catch every card shares).
+- **Which cards are red: exactly the titles beginning "Delete" or "Discard".** → `CoachCardDestructiveTests` (P33).
+  On screen: the red trash icon (`coachWriteDestructiveIcon`) on both delete cards and never the ordinary one, the
+  ordinary icon (`coachWriteIcon`) on the "Log this set?" card and never the trash → UI
+  `CoachCardsUITests.testDeleteWorkoutCard_isRed_trashIcon_permanentText_confirmAndCancel` (`coach-29`),
+  `testDeleteExerciseCard_isRed_trashIcon` (`coach-30`), `testLogSetCard_ordinaryIcon_noTrash`. The red of the icon
+  and of Confirm, and the cancelled red card's icon → NO GUARD (the pictures show them).
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
   line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no
@@ -876,7 +978,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **A card with no date never changes a finished workout: one confirmed after its workout finished, or a `log_set`
   whose workout was deleted, gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
 - **A finished workout's set card names its date, before and after the tap; the only set of a variation is never
-  deleted through Coach.** → `AgentPastWorkoutSetCardsTests`; `AgentPastWorkoutWordsTests` (the words).
+  deleted by `delete_set`, whose line names the exercise delete ("Ask Coach to delete the exercise instead.").** →
+  `AgentPastWorkoutSetCardsTests`; `AgentPastWorkoutWordsTests` (the words); `AgentWorkoutDeleteOnlySetTests` (P31).
 - **The finish and discard cards and a finished workout's card name the workout's stored day, never the day of its
   `startedAt`.** → `AgentFinishSessionTests.testFinishSummary_showsFormattedDateAndSetCount`,
   `AgentDiscardSessionTests.testDiscard_summary_namesCountAndIrreversibility`;
@@ -900,7 +1003,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved,
   and Coach is no longer told of those cards (the cards note, A50, holds only the cards the app still has).
   → roadmap: (ba)
-- Discard and delete cards have no destructive styling. → roadmap: "the destructive-red discard card"
 - A live one-tap ACT starter is deferred. → roadmap: (bb)
 - The model's narration prose around a card is not suppressed. → roadmap: (bc)
 - Copy-time overrides. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)"

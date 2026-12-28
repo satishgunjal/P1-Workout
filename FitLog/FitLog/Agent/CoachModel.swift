@@ -559,8 +559,19 @@ final class CoachModel {
             case .copyWorkout(let card):
                 // The one-card copy (`CoachModelCopyCard.swift`): out of date / already active → .rejected, NO write.
                 if case .refused(let m) = try confirmCopyWorkout(card) { thread[ei].proposals[pi].state = .rejected(m); return }
+            case .deleteWorkout(let args):
+                // The workout delete card (C22): the workout gone, or its sets not the card's snapshot → .rejected, NO delete.
+                if let m = try ConfirmedAgentWrite.confirmDeleteWorkout(args, context: context, executor: executor) {
+                    thread[ei].proposals[pi].state = .rejected(m); return
+                }
+            case .deleteWorkoutExercise(let args):
+                // The exercise delete card (C22): the same checks → .rejected, NO delete; else that variation only.
+                if let m = try ConfirmedAgentWrite.confirmDeleteWorkoutExercise(args, context: context, executor: executor) {
+                    thread[ei].proposals[pi].state = .rejected(m); return
+                }
             }
-            thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
+            // The card's verb: "Deleted" for a delete card, never "Discarded" (`CoachModelConfirmedVerb.swift`).
+            thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal))
             if proposal.command == .copyWorkout { retirePendingCopyCards(except: proposal.id) }   // one live copy card
             // Phase 5.3c — a human confirm just landed and the write was APPLIED. Reset the continuation
             // chain (D5), then, if this confirm cleared the LAST pending card (D1), auto-continue so the

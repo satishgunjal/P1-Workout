@@ -191,7 +191,7 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
         let startedLine = SessionFormatting.dateLabel(started)
         let datePrefix = line + " — "
         let onlySetLine = "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was changed. "
-            + "You can delete the exercise in History."
+            + "Ask Coach to delete the exercise instead."
 
         for call in setToolCalls(set) {
             let sink = WriteProposalSink()

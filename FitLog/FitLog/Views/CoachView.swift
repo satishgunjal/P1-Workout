@@ -241,10 +241,10 @@ struct CoachView: View {
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
                 case .confirmed(let verb):
-                    // A one-card copy shows its own line (`AgentWorkoutCopyScreen`), and so does the sets card
-                    // (`AgentSetsCardWords`); every other card, the usual one.
+                    // The one-card copy, the sets card and the two delete cards show their own line; others, the usual one.
                     confirmedNote(AgentWorkoutCopyScreen.confirmedLine(for: proposal)
                                   ?? AgentSetsCardWords.confirmedLine(for: proposal)
+                                  ?? AgentWorkoutDeleteWords.confirmedLine(for: proposal)
                                   ?? AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: proposal.finishedWorkoutDate,
                                                                          summary: proposal.summary))
                 case .gone:                 setGoneNote
@@ -270,13 +270,15 @@ struct CoachView: View {
     /// user's unit (the model does not author the confirm text), with Confirm / Cancel. The title is
     /// `CoachCardTitle.title(for:)` (one place, shared with the older-identical-card rule). Confirm re-resolves +
     /// writes DIRECTLY (no LLM round) and only then dismisses; Cancel writes nothing and keeps the card, cancelled
-    /// (`CoachWriteCardCancelled`). Mirrors `proposalCard`.
+    /// (`CoachWriteCardCancelled`). Mirrors `proposalCard`. A destructive card (`CoachCardLook`) is red: the trash icon
+    /// (`CoachWriteCardIcon`) and a red Confirm; its words, its Cancel and the button order are unchanged.
     private func confirmCard(_ exchange: CoachModel.Exchange, proposal: WriteProposal) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let title = CoachCardTitle.title(for: proposal)
+        let destructive = CoachCardLook.isDestructive(title: title)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil")
-                    .foregroundStyle(Color.accentColor)
-                Text(CoachCardTitle.title(for: proposal))
+                CoachWriteCardIcon(destructive: destructive)
+                Text(title)
                     .font(.subheadline.weight(.semibold))
             }
             Text(proposal.summary)
@@ -287,6 +289,7 @@ struct CoachView: View {
             HStack(spacing: 12) {
                 Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
                     .buttonStyle(.borderedProminent)
+                    .tint(destructive ? Color.red : nil)
                     .accessibilityIdentifier("coachWriteConfirm")
                 Button("Cancel") { model.cancelWrite(exchange.id, proposal.id) }
                     .buttonStyle(.bordered)

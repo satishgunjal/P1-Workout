@@ -44,6 +44,14 @@ enum CoachComposition {
                 // Slice 4 capture seam (the sets card): ONE sets card, its text built by the real words in the app's unit.
                 pendingWrites.append(CoachUITestState.setsCardProposal(displayUnit: UserDefaultsDisplayUnitProvider().displayUnit))
             }
+            // Slice 5 capture seams (the delete cards): ONE delete card, recorded by the real handler for a seeded
+            // finished workout. Nothing seeded → no card.
+            if script.deleteWorkoutCardFromStore, let card = CoachUITestState.deleteWorkoutCardProposal(in: context) {
+                pendingWrites.append(card)
+            }
+            if script.deleteExerciseCardFromStore, let card = CoachUITestState.deleteExerciseCardProposal(in: context) {
+                pendingWrites.append(card)
+            }
             return CoachModel(context: context,
                               consent: consent,
                               makeProvider: { script.provider },

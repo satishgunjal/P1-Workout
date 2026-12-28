@@ -251,15 +251,25 @@ entry's decisions.md pointer is its heading's date and title.
 - **A37 — A blocked write's refusal names a general UI destination, never a pixel path.** Each blocked command
   carries a one-line redirect. WHY: a general destination survives UI changes. (formerly W4) · decisions.md:
   2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED
-- **A38 — The confirmable writes with an agent tool today:** sets (log, change RIR, edit, delete); start a
-  session, finish one (with an optional note), discard the active one; the copy of a finished workout as a new
-  finished workout (one card: its sets, the changes the user named, the final note, the duration); an exercise
-  note's text in the active workout; a weigh-in at now; routine writes (create, rename, delete, reorder; add,
-  remove and reorder entries); custom-exercise writes (create, rename, set defaults, set dimensions, set load
-  kind, delete, archive, unarchive). Each confirmation names its target; note text is shown verbatim, and a
-  discard states it cannot be undone. (formerly W5, trimmed to what exists) · decisions.md: 2026-08-31 — Q6
-  RESOLVED + Job 3 write classification LOCKED; 2026-12-27 — Coach copies a workout in one card (Amended
-  2026-12-27, operator-approved; original kept below.)
+- **A38 — The confirmable writes with an agent tool today:** sets (log one, log several of the workout in progress
+  in one card, change RIR, edit, delete); start a session, finish one (with an optional note), discard the active
+  one; the copy of a finished workout as a new finished workout (one card: its sets, the changes the user named,
+  the final note, the duration); the delete of a finished workout, and of an exercise from a finished workout
+  (coach.md C22); an exercise note's text in the active workout; a weigh-in at now; routine writes (create, empty
+  or with its exercises in one card; rename, delete, reorder; add one entry, or several in one card; remove and
+  reorder entries); custom-exercise writes (create, rename, set defaults, set dimensions, set load kind, delete,
+  archive, unarchive). Each confirmation names its target; note text is shown verbatim, and a discard or a delete
+  states it cannot be undone. (formerly W5, trimmed to what exists) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job
+  3 write classification LOCKED; 2026-12-27 — Coach copies a workout in one card; 2026-12-28 — Coach's cards: one
+  card for a whole request, and Coach knows what was tapped (Amended 2026-12-27 and 2026-12-28,
+  operator-approved; the previous wording and the original kept below.)
+  Previous wording (as amended 2026-12-27), verbatim: “The confirmable writes with an agent tool today: sets (log,
+  change RIR, edit, delete); start a session, finish one (with an optional note), discard the active one; the copy
+  of a finished workout as a new finished workout (one card: its sets, the changes the user named, the final note,
+  the duration); an exercise note's text in the active workout; a weigh-in at now; routine writes (create, rename,
+  delete, reorder; add, remove and reorder entries); custom-exercise writes (create, rename, set defaults, set
+  dimensions, set load kind, delete, archive, unarchive). Each confirmation names its target; note text is shown
+  verbatim, and a discard states it cannot be undone.”
   Original, verbatim: “The confirmable writes with an agent tool today: sets (log, change RIR, edit, delete);
   start a session, finish one (with an optional note), discard the active one; an exercise note's text in the
   active workout; a weigh-in at now; routine writes (create, rename, delete, reorder; add, remove and reorder
@@ -868,7 +878,12 @@ only, as `logSet`), and saves; when the save throws it takes every inserted set 
 worked it reschedules the stale-workout alert ONCE (`notifier.scheduleStaleWorkoutAlert()`, an active session, as
 `logSet` does for one set); after a failed save it calls no notifier; it runs no rest timer. `.agent` without a token
 throws `confirmationRequired(.logSets)` and inserts nothing. Its body is `WriteCommandExecutorSetsCard`, run only
-inside `run`. The token, `ConfirmedAgentWrite`, has a private initializer and is minted only inside
+inside `run`. The two delete cards (coach.md C22) add no command: the workout card uses `deleteSession` and the
+exercise card `deleteVariation`, told apart from a discard (also `deleteSession`) by their payloads (`deleteWorkout`,
+`deleteWorkoutExercise`). `deleteVariation(variationKey:from:origin:confirmed:)` takes the token as
+`deleteSession` does — `confirmed: ConfirmedAgentWrite? = nil`, passed to `run` — so the session detail's `.userUI`
+call is unchanged and `.agent` without a token throws `confirmationRequired(.deleteVariation)` and deletes nothing.
+The token, `ConfirmedAgentWrite`, has a private initializer and is minted only inside
 its own `confirm…` functions. Each re-resolves its target before minting; where there is no target to resolve, it
 re-validates instead (`create_routine`, `create_custom_exercise` — the name rule and the validator run again);
 `confirmStartSession` re-checks the one-active guard. `confirmCopyWorkout` re-checks the day, the one-active guard
@@ -883,7 +898,7 @@ both written in `ActiveWorkoutView`.
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
 A `WriteProposal` also has `finishedWorkoutDate: String?` — the stored-day line of the FINISHED workout a set card is
 offered for (`AgentPastWorkoutWords.dateLabel(for:)`), fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
-set of a finished workout, and `log_set` for a set added to one (below). The pure words of such a card (its dated summary, the
+set of a finished workout, `log_set` for a set added to one, and the two delete cards for theirs (below). The pure words of such a card (its dated summary, the
 dated line after the tap, two refusal lines) are in `AgentPastWorkoutWords`, and their wording is owned by coach.md
 "Confirmation cards".
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
@@ -926,7 +941,13 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
   with `log_set`'s message and `setIndex` (from 1), a key the validator refuses → `"rejected"` with its message,
   `exerciseId`, `dimensions` and `setIndex`. No card is recorded for any of them, not even one holding the valid sets
   (below);
-- `copy_workout`: every answer but its one card — `"unavailable"`, `"ask_user"` and `"error"` (below).
+- `copy_workout`: every answer but its one card — `"unavailable"`, `"ask_user"` and `"error"` (below);
+- `delete_workout` and `delete_workout_exercise`: a missing parameter → `"error"`; no workout with that id →
+  `"unavailable"` with "That workout no longer exists, so nothing was changed."; the workout in progress →
+  `"unavailable"` with "That workout is still in progress. Coach can discard it, or delete its sets one at a time.";
+  `delete_workout_exercise` with a key no set of that workout has (matched EXACTLY against the stored
+  `variationKey`, never by `exerciseID`) → `"unavailable"` with "That exercise isn't in that workout, so nothing was
+  changed." (below).
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
 
@@ -947,9 +968,36 @@ token minted in the same confirm function as before — so the workout never mov
 scheduled or cancelled, a deleted set takes nothing else). An undated card always writes only into the ACTIVE
 workout: one that finished while it waited → `.rejected` with the approved finished-workout line. WHY: a card that
 changes a finished workout must say WHICH workout, so it names the date; a card without the date was offered for the
-workout in progress and never changes a finished one. Coach never deletes an exercise or a whole finished workout —
-the only set of a variation is refused and History named — because those deletes take the note and recording too
-(`docs/features/history.md` HI3, HI4).
+workout in progress and never changes a finished one. A set card never deletes an exercise or a whole finished
+workout — the only set of a variation is refused and the exercise delete named ("Ask Coach to delete the exercise
+instead.") — because those deletes take the note and recording too (`docs/features/history.md` HI3, HI4): only the
+red delete cards below delete them.
+
+**The delete cards: a finished workout, or one exercise of it (coach.md C22).** `delete_workout(sessionId)` and
+`delete_workout_exercise(sessionId, variationKey)` (`WriteToolExecutorWorkoutDelete.swift`) re-read the workout by its
+id at propose and answer the refusals above with NO card. Otherwise `AgentWorkoutDeleteFacts` reads the workout's
+sets (by ascending `orderIndex`) and notes STRICTLY — a fetch that fails gives NO card and `"error"` ("The app could
+not read that workout, so no card was shown. Try again."), never a card whose words could leave out notes or
+recordings that Confirm would still delete (the tap's snapshot holds set ids only) — and builds ONE pending card: the
+workout card — command `deleteSession`,
+payload `deleteWorkout(DeleteWorkoutArgs)` — or the exercise card — command `deleteVariation`, payload
+`deleteWorkoutExercise(DeleteWorkoutExerciseArgs)`, its sets those whose stored `variationKey` is exactly the one
+given. When EVERY set of the workout has that key, `delete_workout_exercise` records exactly the workout card
+`delete_workout` would (same command, payload and summary) and adds `"note": "This is that workout's only exercise,
+so the card deletes the whole workout."` to its `awaiting_confirmation` result. Each payload carries the session id,
+THE SNAPSHOT — the ids of every set of the workout at propose (all variations, for the exercise card too) — and the
+line after Confirm, built at propose; the proposal's `finishedWorkoutDate` is the workout's date line. The words are
+`AgentWorkoutDeleteWords` (wording owned by coach.md "Confirmation cards"). Nothing is deleted at propose. At confirm,
+`CoachModel.confirmWrite` calls `ConfirmedAgentWrite.confirmDeleteWorkout` / `confirmDeleteWorkoutExercise`, which
+first run `AgentWorkoutDeleteCheck.check` — the workout gone → `.rejected` with the workout-gone line; its set ids now
+not exactly the snapshot (a set added or deleted since, also one that made the card's exercise the only one) →
+`.rejected` with "This card is out of date — nothing was changed."; it reads strictly, a failed fetch throwing — and
+only then mint the token and delete through `WriteCommandExecutor.deleteSession` / `deleteVariation`, origin `.agent`:
+History's own deletes, one all-or-nothing save, the recordings removed after it (`docs/features/history.md`
+"Deleting"). Because the snapshot still holds the other variations' sets, the exercise card never cascades into the
+whole workout. The card ends `.confirmed(verb: "Deleted")` — `CoachModel.confirmedVerb(for: WriteProposal)` gives
+"Deleted" for the two delete payloads and the command's verb otherwise, so a discard still reads "Discarded"; the
+continuation signal uses the same verb. A delete that throws goes to the generic catch (toast, card pending).
 
 **A set added to a finished workout.** `log_set` resolves the session and the exercise and validates and
 canonicalises the `variationKey` exactly as for the active workout (a missing session, an unknown exercise and a
@@ -1104,7 +1152,7 @@ reschedules the stale-workout alert. A confirmed sets card (`logSets`) reschedul
 runs only after the save succeeds. The rules are owned by
 `docs/features/notifications.md` (NO2, NO4).
 
-**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 27 in all):
+**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 29 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
   exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
@@ -1126,7 +1174,8 @@ runs only after the save succeeds. The rules are owned by
   **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm: for the workout in
   progress, the `id:` in the ACTIVE WORKOUT SESSION context; for a FINISHED workout, the `id` in
   `get_session_detail`'s `setRefs`, and the card names the workout's date (above). The descriptions say both, and
-  `delete_set`'s that a finished workout's only set of a variation is refused and History named. `edit_set`
+  `delete_set`'s that a finished workout's only set of a variation cannot be deleted there and that
+  `delete_workout_exercise` takes it, with a card for the whole exercise. `edit_set`
   changes only the fields supplied, leaves the rest unchanged and never
   touches RIR (that is `change_set_rir`'s job). It keeps the set's load family: a kg change re-derives the mode within the family (a dip or pull-up's added weight is in
   family); an explicit mode from another family, or kg on a stack or band set, is refused. A same-family mode that
@@ -1151,7 +1200,17 @@ runs only after the save succeeds. The rules are owned by
   cards, finish anyway and discard; the empty check is the shared `WorkoutRepository.isSessionEmpty`, which the
   two UI finish paths (`TodayView`, `FinishWorkoutSheet`) also use.
 - **`discard_session(sessionId)`** — active only; a hard delete through the UI's cascade; the card says it cannot
-  be undone.
+  be undone. Its description says a FINISHED workout is deleted with `delete_workout`, never with this tool.
+- **`delete_workout(sessionId)`** — ONE red card for ONE FINISHED workout; its checks, card and Confirm: above ("The
+  delete cards"). Its description says it never deletes but shows one red card naming the workout and saying it
+  cannot be undone; to use it only when the user asked to delete a past workout and it is clear which (its session id
+  from `get_training_summary` or `get_session_detail`), to ASK when more than one could be meant, one workout per
+  call; and that the workout in progress goes through `discard_session`. Parameters: `sessionId` only, required.
+- **`delete_workout_exercise(sessionId, variationKey)`** — ONE red card for one exercise variation of a FINISHED
+  workout (its only exercise: the workout card); both parameters required. Its description says it never deletes but
+  shows one red card; to pass the `variationKey` exactly as `get_session_detail` shows it, deleting only the variation
+  the user named (flat and incline bench are two) and ASKING when unclear; and that for the workout's only exercise
+  the card deletes the whole workout and says so.
 - **`write_exercise_note(sessionId, exerciseId, variationKey, text)`** — active session only. The key is snapped
   to the session's logged variations: an exact match is used; with one logged variation any other key snaps to
   it; with several it refuses; with none it refuses (a note needs a logged set). Empty text clears; empty text
@@ -1195,6 +1254,11 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`,
 custom-exercise tools' number readers), `Agent/AgentSetsCardArgs.swift` (the sets card's payload and its `sets`
 argument), `Agent/AgentSetsCardWords.swift` (its words), `Agent/ConfirmedAgentWriteSetsCard.swift` (its sets, built at
 the tap), `Agent/ConfirmedAgentWriteGateErrors.swift` (`WriteGateError`, `BlockedWriteError`),
+`Agent/ConfirmedAgentWriteResolveError.swift` (`WriteResolveError`), `Agent/WriteToolExecutorWorkoutDelete.swift`
+(`delete_workout`, `delete_workout_exercise`), `Agent/AgentWorkoutDeleteArgs.swift` (the delete cards' payloads),
+`Agent/AgentWorkoutDeleteFacts.swift` (what a delete card reads, and the cards it builds),
+`Agent/AgentWorkoutDeleteWords.swift` (their words), `Agent/AgentWorkoutDeleteCheck.swift` (their checks at the tap),
+`Agent/CoachModelConfirmedVerb.swift` (the confirmed verbs),
 `Agent/WriteToolExecutorRoutines.swift` (`add_entry`, `remove_entry`, `reorder_entries`, the routine card's propose and
 `add_entries`), `Agent/AgentRoutineCardArgs.swift` (the routine cards' payloads, entries and their tap-time keys),
 `Agent/AgentRoutineCardWords.swift` (their words), `Agent/ConfirmedAgentWriteRoutineWords.swift` (the routine-entry
@@ -1619,8 +1683,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **A dated card's confirm writes through the same executor method: the new reps or RIR stored, or exactly that set
   deleted; the set's `loggedAt`, the session's `startedAt`, `finishedAt`, `dayKey`, `lastInteractionAt` and `status`,
   the note and the other set's `orderIndex` unchanged.** → `AgentPastWorkoutSetCardsTests.testConfirm_finished*`.
-- **Coach never deletes the only set of a variation in a finished workout: no card at propose; `.rejected` with
-  the only-set line at confirm when the other set went meanwhile; a dated card whose set is gone ends `.gone`.** →
+- **`delete_set` never deletes the only set of a variation in a finished workout: no card at propose; `.rejected` with
+  the only-set line ("… Ask Coach to delete the exercise instead.") at confirm when the other set went meanwhile; a
+  dated card whose set is gone ends `.gone`.** → `AgentWorkoutDeleteOnlySetTests`;
   `AgentPastWorkoutSetCardsTests.testProposeDelete_*`, `testConfirm_finishedDelete_otherSetDeletedMeanwhile_*`,
   `testConfirm_finishedSetCards_setDeletedBeforeConfirm_*`. A dated card whose workout is ACTIVE at confirm ending
   `.gone` → NO GUARD.
@@ -1676,6 +1741,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   every other word of it unchanged; `log_sets`' three sentences; its parameters).** → `AgentSetsCardDescriptionTests`
   (strings only — whether Coach sends every set in one call is proven on device). A set's key refused only at the tap
   → NO GUARD of its own (the same check and line as `log_set`'s, `AgentLogSetVariationKeyTests`).
+- **The delete cards: `delete_workout` on a finished workout records ONE pending card (command `deleteSession`,
+  payload `deleteWorkout`, the snapshot of every set), its text exact; `delete_workout_exercise` ONE card (command
+  `deleteVariation`) for the sets whose stored key is exactly the one given, its note words counted over that key's
+  notes only — for the workout's only exercise exactly `delete_workout`'s card and the `note`; an unknown workout,
+  the workout in progress and a key not in that workout answer with NO card; nothing deleted at propose.** →
+  `AgentWorkoutDeleteProposeTests`. **Their Confirm: the workout with every set and note, or that variation's sets and
+  notes only, the workout's times unchanged and another workout untouched; "Deleted", never "Discarded"; the line
+  after Confirm exact; Cancel deletes nothing; a set added or deleted since the card, or the workout gone, refuses with
+  its line and deletes nothing; `deleteVariation` throws `confirmationRequired` on the `.agent` path without a token.**
+  → `AgentWorkoutDeleteConfirmTests`. **Their descriptions, and `delete_set`'s and `discard_session`'s new
+  sentences.** → `AgentWorkoutDeleteToolTextTests` (strings only — whether Coach asks which workout is meant is proven
+  on device). A delete that throws at the tap → NO GUARD of its own (the generic catch). A fetch that fails in the
+  tap's check → NO GUARD (it throws to the same catch).
 - **Variation keys refused, never filled; re-checked on confirm.** →
   `AgentLogSetVariationKeyTests.testRefuse_missingDimension_neverDefaultFilled`,
   `testConfirm_reChecksKey_refusesWithNoWrite`; `AgentRoutineEntryWritesB2Tests`.

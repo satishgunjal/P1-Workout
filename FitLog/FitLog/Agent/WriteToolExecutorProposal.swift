@@ -38,6 +38,8 @@ struct WriteProposal: Equatable, Identifiable {
         case archiveCustomExercise(CustomExerciseTargetArgs)            // Family 4, B4 — archive (any ref count)
         case unarchiveCustomExercise(CustomExerciseTargetArgs)          // Family 4, B4 — unarchive (any ref count)
         case copyWorkout(AgentWorkoutCopyCard)     // one-card copy — a finished workout as a new finished one (its plan)
+        case deleteWorkout(DeleteWorkoutArgs)      // the workout delete card — a FINISHED workout, whole (command deleteSession)
+        case deleteWorkoutExercise(DeleteWorkoutExerciseArgs) // the exercise delete card — one variation of a FINISHED workout
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -57,7 +59,7 @@ struct WriteProposal: Equatable, Identifiable {
     /// workout a set card was offered for — fixed at propose and never recomputed. `nil` for every other
     /// card. A card with it may write only into a finished workout; a card without it never changes one. Set by
     /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`), and by log_set
-    /// for a set added to one (`AgentPastWorkoutAdds`).
+    /// for a set added to one (`AgentPastWorkoutAdds`), and by the two delete cards (`AgentWorkoutDeleteFacts`).
     /// The words are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
     let finishedWorkoutDate: String?
 

@@ -11,6 +11,7 @@ extension CoachModel {
         case .finishSession:           return "Finished"
         case .copyWorkout:             return "Copied"
         case .deleteSession:           return "Discarded"
+        case .deleteVariation:         return "Deleted"
         case .insertNote, .updateNoteText: return "Saved"
         case .deleteNote:              return "Cleared"
         case .createRoutine:           return "Created"
@@ -31,5 +32,14 @@ extension CoachModel {
         case .unarchiveCustomExercise: return "Unarchived"
         default:                       return "Logged"
         }
+    }
+
+    /// The confirmed verb of a CARD: "Deleted" for the two delete cards (`deleteWorkout`, `deleteWorkoutExercise` — the
+    /// workout delete card shares the command `deleteSession` with a discard, so the payload decides and it never reads
+    /// "Discarded"); every other card, its command's verb (`confirmedVerb(for: WriteCommand)`).
+    static func confirmedVerb(for proposal: WriteProposal) -> String {
+        if case .deleteWorkout = proposal.payload { return "Deleted" }
+        if case .deleteWorkoutExercise = proposal.payload { return "Deleted" }
+        return confirmedVerb(for: proposal.command)
     }
 }

@@ -6,8 +6,9 @@ import SwiftData
 /// `ConfirmedAgentWrite` mint and write; this only reads.
 ///
 /// WHY: a card that changes a finished workout must name that workout's date (`WriteProposal.finishedWorkoutDate`),
-/// and Coach never deletes an exercise or a whole finished workout, so the only set of a variation is refused and
-/// History named instead (docs/features/coach.md "Confirmation cards"; docs/features/history.md HI9).
+/// and a set card never deletes an exercise or a whole finished workout — only the red delete cards do
+/// (`delete_workout_exercise`, `delete_workout`; docs/features/coach.md C22) — so the only set of a variation is refused
+/// and the exercise delete named instead (docs/features/coach.md "Confirmation cards"; docs/features/history.md HI8).
 enum AgentPastWorkoutSets {
 
     /// The set by its id and the workout it belongs to; nil when either no longer exists. No status check — each

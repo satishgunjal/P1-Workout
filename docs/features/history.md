@@ -38,8 +38,9 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   *formerly "Ordering" — History CARD order · decisions.md: none — v1*
 - **HI2** — Discard DELETES outright (session + sets + notes via repo.deleteSession). No "discarded" status retained.
   *formerly "Delete & Discard" bullet 1 · decisions.md: none — v1*
-- **HI3** — Whole-session delete lives ONLY in History detail via last-variation cascade. No delete control on History list rows.
-  *formerly "Delete & Discard" bullet 2 · decisions.md: none — v1*
+- **HI3** — Whole-session delete lives in two places: History detail, via last-variation cascade, and a Coach card the user confirms (`docs/features/coach.md` C22). No delete control on History list rows. *(Amended 2026-12-28, operator-approved; original kept below.)*
+  Original, verbatim: “Whole-session delete lives ONLY in History detail via last-variation cascade. No delete control on History list rows.”
+  *formerly "Delete & Discard" bullet 2 · decisions.md: none — v1 · amended 2026-12-28 by operator decision (wording approved): a Coach card the user confirms is the second place a whole workout is deleted — decisions.md: 2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped; the original is kept above*
 - **HI4** — Variation delete removes that variation's sets AND its ExerciseNote (no orphan notes).
   *formerly "Delete & Discard" bullet 3 · decisions.md: none — v1*
 - **HI5** — No SwiftData cascade — sessions/sets/notes are flat tables linked by sessionID. Every delete must be EXPLICIT (sets, notes, then session).
@@ -50,9 +51,10 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   Previous wording (the first amendment, 2026-10-18), verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   Original, verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved) · amended 2026-11-02 by operator decision (wording approved): each exercise in the exercise line is followed by the variation parts all its sets in that session share, read from the variationKey — Home, History and the finish sheet's chips alike; the previous wording and the original are kept above*
-- **HI8** — A finished workout changes only in two places: the session detail's edit mode, entered with "Edit" and left with "Done", and a Coach card the user confirms, which names the workout's date. Outside edit mode the session detail has no control that changes anything. In edit mode: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted, after a confirmation; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted (HI3, HI4). Each change saves on its own. Not editable: a set's exercise or variation, the workout's date and times, and its notes (`docs/features/voice-notes.md` VN21). Through Coach: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted while another set of its variation remains; a set can be added to a variation already in the workout. Coach never deletes an exercise or a whole finished workout. *(Amended 2026-12-01, operator-approved; original kept below.)*
+- **HI8** — A finished workout changes only in two places: the session detail's edit mode, entered with "Edit" and left with "Done", and a Coach card the user confirms, which names the workout's date. Outside edit mode the session detail has no control that changes anything. In edit mode: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted, after a confirmation; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted (HI3, HI4). Each change saves on its own. Not editable: a set's exercise or variation, the workout's date and times, and its notes (`docs/features/voice-notes.md` VN21). Through Coach: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted while another set of its variation remains; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted, each through a card that names what is deleted and says it cannot be undone (`docs/features/coach.md` C22). *(Amended 2026-12-01 and 2026-12-28, operator-approved; the previous wording and the original kept below.)*
+  Previous wording (as amended 2026-12-01), verbatim: “A finished workout changes only in two places: the session detail's edit mode, entered with "Edit" and left with "Done", and a Coach card the user confirms, which names the workout's date. Outside edit mode the session detail has no control that changes anything. In edit mode: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted, after a confirmation; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted (HI3, HI4). Each change saves on its own. Not editable: a set's exercise or variation, the workout's date and times, and its notes (`docs/features/voice-notes.md` VN21). Through Coach: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted while another set of its variation remains; a set can be added to a variation already in the workout. Coach never deletes an exercise or a whole finished workout.”
   Original, verbatim: “A finished workout changes only in the session detail's edit mode, entered with "Edit" and left with "Done". Outside edit mode the session detail has no control that changes anything. In edit mode: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted, after a confirmation; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted (HI3, HI4). Each change saves on its own. Not editable: a set's exercise or variation, the workout's date and times, and its notes (`docs/features/voice-notes.md` VN21).”
-  *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved) · amended 2026-12-01 by operator decision (wording approved): a Coach card the user confirms is the second place a finished workout changes, with Coach's limits — decisions.md: 2026-12-01 — Coach edits a finished workout: a card that names the workout's date; the original is kept above*
+  *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved) · amended 2026-12-01 by operator decision (wording approved): a Coach card the user confirms is the second place a finished workout changes, with Coach's limits — decisions.md: 2026-12-01 — Coach edits a finished workout: a card that names the workout's date · amended 2026-12-28 by operator decision (wording approved): through a Coach card an exercise or the whole workout can be deleted — decisions.md: 2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped; the previous wording and the original are kept above*
 - **HI9** — An edit never moves a finished workout in time. An edited set keeps its `loggedAt`. An added set takes the `loggedAt` of the last set of its variation in that workout and goes last (`orderIndex` = the session's highest + 1). The session's `startedAt`, `finishedAt`, `dayKey` and `lastInteractionAt` never change. WHY: charts, PRs and rest times read `loggedAt`; a correction made today must count on the day the set was done.
   *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved)*
 
@@ -270,9 +272,9 @@ Barbell: …"; the words: `docs/features/coach.md` "Confirmation cards"). The Co
 `dayKey`, `lastInteractionAt` and status stay, and a deleted set takes nothing else (the note and recording stay, no
 other set's `orderIndex` changes). An added set is built by the same `FinishedWorkoutEdit.addedSet` as Add — its
 variation's identity, attributes and `loggedAt` from that variation's last set, `orderIndex` after the workout's
-highest — and starts no rest timer and schedules no notification. Coach never deletes the only set of a variation —
-that is "Delete Exercise?" or "Delete Workout?" here — so it refuses and names History; and it adds a set only to a
-variation the workout already has, refusing any other. How it works: `docs/features/agent-layer.md` ("A set of a
+highest — and starts no rest timer and schedules no notification. Coach's set delete never deletes the only set of a
+variation — that is "Delete Exercise?" or "Delete Workout?" here — so it refuses and names Coach's exercise delete
+card instead (see "Deleting"); and it adds a set only to a variation the workout already has, refusing any other. How it works: `docs/features/agent-layer.md` ("A set of a
 finished workout: a card that names its date", "A set added to a finished workout").
 
 ### Deleting
@@ -286,6 +288,14 @@ finished workout: a card that names its date", "A set added to a finished workou
 - **The whole workout (HI3):** the trash button on the LAST remaining card asks "Delete Workout?" instead, and
   deletes through `WriteCommandExecutor.deleteSession` → `WorkoutRepository.deleteSession`: sets, then notes, then
   the session (HI5); then their audio and the session's own voice note. The screen then closes.
+- **Through Coach (HI3, HI8; `docs/features/coach.md` C22):** Coach's two red delete cards, for a FINISHED workout
+  only and each confirmed by the user, delete through the same executor methods as the session detail, origin
+  `.agent` with the confirmation token: the workout card ("Delete this workout?") through
+  `WriteCommandExecutor.deleteSession`, the exercise card ("Delete this exercise from the workout?") through
+  `WriteCommandExecutor.deleteVariation` — so the same one all-or-nothing save below, the recordings removed after
+  it. The exercise card is refused at the tap when the workout's sets are no longer the ones the card showed, so it
+  never cascades into the whole workout; a workout's only exercise is offered as the workout card instead. The words
+  and checks: `docs/features/coach.md` "Confirmation cards".
 - **Discard (HI2):** discarding the active workout — from the logger's finish sheet, Today's empty-finish choice,
   or Coach — goes through the same `deleteSession`. Nothing keeps a "discarded" status; `FitLogApp`'s one-time
   ghost cleanup removes any such rows left from before this rule.
@@ -310,7 +320,8 @@ finished workout: a card that names its date", "A set added to a finished workou
   Workout" in the session detail likewise leaves the screen open, and a failed set delete leaves the set and its row.
   The ghost cleanup has no user behind it, so its failure is only logged, and it runs again at the next launch.
 Files: `Views/SessionDetailView.swift`, `Views/SessionDetailSetDelete.swift`, `Agent/WriteCommandExecutor.swift`,
-`Repository/WorkoutRepository.swift`.
+`Repository/WorkoutRepository.swift`; Coach's delete cards: `Agent/WriteToolExecutorWorkoutDelete.swift`,
+`Agent/AgentWorkoutDeleteCheck.swift`, `Agent/ConfirmedAgentWrite.swift`.
 
 ### Finished-only scoping (HI6)
 `BackupService` exports only `status == "finished"` sessions, with sets and notes filtered to those session IDs.
@@ -349,6 +360,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (HI3, HI4). → `WorkoutRepositoryTests.testDeleteVariation_removesSetsAndNoteLeavesSiblings`,
   `testDeleteLastVariation_removesSession`, `testDeleteSession_removesAllSetsAndNotes`.
 - **No delete control on History list rows** (HI3). → NO GUARD (ui-reviewer checks it).
+- **Coach deletes a finished workout, or one exercise of it, only through a confirmed card, through the same
+  `deleteSession` / `deleteVariation`; the exercise card leaves the workout, its times and its other variation as they
+  were; a workout changed since the card was made is refused** (HI3, HI8). → `AgentWorkoutDeleteConfirmTests`;
+  the card itself → `AgentWorkoutDeleteProposeTests` (`docs/features/coach.md` "Rules for changing it").
 - **The session detail's plain view has no control that changes anything; "Edit" enters edit mode and "Done" leaves
   it; a card's trash button shows in edit mode only and still asks "Delete Exercise?"; edit mode ends when the screen
   is left.** → UI `SessionDetailEditModeUITests`: the plain view from a History row shows "Edit" (tappable), no

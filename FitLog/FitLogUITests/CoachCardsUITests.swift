@@ -1,7 +1,7 @@
 import XCTest
 
 /// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3), the routine
-/// card (slice 3, P19) and the sets card (slice 4, P25). Each state is
+/// card (slice 3, P19), the sets card (slice 4, P25) and the red delete cards (slice 5, P34). Each state is
 /// injected with a `-uitestCoach…` launch argument, which selects a SCRIPTED provider via `CoachComposition` — no live
 /// API is reached. Dark via `-uitestDark`. Tabs are addressed BY LABEL, never by index; content is reached with the
 /// shared scroll helpers (`ScreenshotVisibility.swift`), never a fixed swipe count.
@@ -18,10 +18,10 @@ final class CoachCardsUITests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    /// Launch with `stateArg`, then open Coach from its slot. `-uitestClearAgentTurns` on every launch, as
-    /// `CoachScreenshotTests` does, so the suite never depends on test order.
-    @MainActor private func openCoach(_ stateArg: String) {
-        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg]
+    /// Launch with `stateArg` (and any `extraArgs`, e.g. `-uitestSeedHistory`), then open Coach from its slot.
+    /// `-uitestClearAgentTurns` on every launch, as `CoachScreenshotTests` does, so the suite never depends on test order.
+    @MainActor private func openCoach(_ stateArg: String, _ extraArgs: String...) {
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg] + extraArgs
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
@@ -118,6 +118,71 @@ final class CoachCardsUITests: XCTestCase {
         XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
         XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
         shot("coach-28-sets-card-dark")
+    }
+
+    /// An element of any type with `identifier` — so an SF Symbol image (the card's icon) is found too.
+    @MainActor private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// P34a — the workout delete card (`-uitestCoachDeleteWorkoutCard` with `-uitestSeedHistory`, recorded by the real
+    /// `delete_workout` handler): the title "Delete this workout?", text that holds "will be permanently deleted" and
+    /// "This cannot be undone.", the red trash icon (`coachWriteDestructiveIcon`) and no ordinary icon
+    /// (`coachWriteIcon`), Confirm and Cancel. PLANT: a delete card drawn with the ordinary icon → RED.
+    @MainActor func testDeleteWorkoutCard_isRed_trashIcon_permanentText_confirmAndCancel() throws {
+        openCoach("-uitestCoachDeleteWorkoutCard", "-uitestSeedHistory")
+        let title = app.staticTexts["Delete this workout?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the workout delete card shows its title")
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        let text = summary.label
+        XCTAssertTrue(text.contains("will be permanently deleted"), "the card says what goes: \(text)")
+        XCTAssertTrue(text.contains("This cannot be undone."), "the card says it cannot be undone: \(text)")
+        XCTAssertTrue(element("coachWriteDestructiveIcon").waitForExistence(timeout: UITestWait.element),
+                      "the red trash icon shows")
+        XCTAssertFalse(element("coachWriteIcon").exists, "no ordinary icon on a delete card")
+        XCTAssertTrue(app.buttons["coachWriteConfirm"].exists, "Confirm is offered")
+        XCTAssertTrue(app.buttons["coachWriteCancel"].exists, "Cancel is offered")
+
+        // The whole card in frame: its title at the top, its buttons at the bottom.
+        scrollUntilFullyVisible(app.buttons["coachWriteCancel"], in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(title, in: app), "the card's title is wholly in frame")
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
+        shot("coach-29-delete-workout-card-dark")
+    }
+
+    /// P34b — the exercise delete card (`-uitestCoachDeleteExerciseCard` with `-uitestSeedHistory`, recorded by the real
+    /// `delete_workout_exercise` handler for the Flat barbell bench): the title "Delete this exercise from the
+    /// workout?", the red trash icon and no ordinary icon. PLANT: the ordinary icon on a delete card → RED.
+    @MainActor func testDeleteExerciseCard_isRed_trashIcon() throws {
+        openCoach("-uitestCoachDeleteExerciseCard", "-uitestSeedHistory")
+        let title = app.staticTexts["Delete this exercise from the workout?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the exercise delete card shows its title")
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        XCTAssertTrue(element("coachWriteDestructiveIcon").waitForExistence(timeout: UITestWait.element),
+                      "the red trash icon shows")
+        XCTAssertFalse(element("coachWriteIcon").exists, "no ordinary icon on a delete card")
+
+        // The whole card in frame: its title at the top, its buttons at the bottom.
+        scrollUntilFullyVisible(app.buttons["coachWriteCancel"], in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(title, in: app), "the card's title is wholly in frame")
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
+        shot("coach-30-delete-exercise-card-dark")
+    }
+
+    /// P34c — the "Log this set?" card (`-uitestCoachWriteProposal`) shows the ordinary icon (`coachWriteIcon`) and no
+    /// trash (`coachWriteDestructiveIcon`). PLANT: a log card drawn with the trash → RED.
+    @MainActor func testLogSetCard_ordinaryIcon_noTrash() throws {
+        openCoach("-uitestCoachWriteProposal")
+        XCTAssertTrue(app.staticTexts["Log this set?"].waitForExistence(timeout: UITestWait.element),
+                      "the pending \"Log this set?\" card shows")
+        XCTAssertTrue(element("coachWriteIcon").waitForExistence(timeout: UITestWait.element), "the ordinary icon shows")
+        XCTAssertFalse(element("coachWriteDestructiveIcon").exists, "no trash on a log card")
     }
 
     // MARK: - Helpers

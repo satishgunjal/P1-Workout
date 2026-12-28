@@ -16,7 +16,12 @@ enum CoachCardTitle {
         case .deleteSet:                  return "Delete this set?"
         case .startSession:               return "Start a workout?"
         case .finishSession:              return "Finish this workout?"
-        case .deleteSession:              return "Discard this workout?"
+        case .deleteSession:
+            // One command, two cards: the workout delete card (a FINISHED workout, `delete_workout`) by its payload;
+            // every other — the discard of the workout in progress — keeps its title.
+            if case .deleteWorkout = proposal.payload { return "Delete this workout?" }
+            return "Discard this workout?"
+        case .deleteVariation:            return "Delete this exercise from the workout?"
         case .insertNote, .updateNoteText: return "Save this note?"
         case .deleteNote:                 return "Clear this note?"
         case .logBodyweight:              return "Log this weigh-in?"
@@ -40,7 +45,7 @@ enum CoachCardTitle {
         case .copyWorkout:                return "Copy this workout?"
         // No card is ever made for these (no Coach write tool names them, or they are blocked); they keep the
         // fallback title the view always gave them.
-        case .setRoutineWeekdays, .addMemory, .updateMemory, .deleteMemory, .deleteVariation,
+        case .setRoutineWeekdays, .addMemory, .updateMemory, .deleteMemory,
              .deleteBodyweightEntries, .disableAppLock, .restoreReplaceBackup, .eraseCoachData,
              .restorePreRestoreSnapshot, .raiseSpendCap:
             return "Log this set?"

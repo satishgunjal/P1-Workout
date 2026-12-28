@@ -64,7 +64,7 @@ import SwiftData
             name: "delete_set",
             schema: LLMToolSchema(
                 name: "delete_set",
-                description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id — for the workout in progress, the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn); for a FINISHED workout, the `id` of that set in get_session_detail's `setRefs` (read that workout first; never guess an id or reuse one from memory). A FINISHED workout's card names the workout's date. In a FINISHED workout the only set of an exercise variation cannot be deleted here; the app refuses it and names History. The app re-reads the set on confirm; if it was already deleted nothing happens.",
+                description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id — for the workout in progress, the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn); for a FINISHED workout, the `id` of that set in get_session_detail's `setRefs` (read that workout first; never guess an id or reuse one from memory). A FINISHED workout's card names the workout's date. In a FINISHED workout the only set of an exercise variation cannot be deleted here; use delete_workout_exercise for it, which shows the user a card for the whole exercise. The app re-reads the set on confirm; if it was already deleted nothing happens.",
                 parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context, or, for a FINISHED workout, the `id` in get_session_detail's `setRefs`."}},"required":["setId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .startSession,
@@ -85,8 +85,22 @@ import SwiftData
             name: "discard_session",
             schema: LLMToolSchema(
                 name: "discard_session",
-                description: "Prepare to DISCARD (permanently delete) the user's ACTIVE workout session — its sets, notes, and voice recordings are erased and CANNOT be recovered. This does NOT delete immediately — it shows the user a confirmation card naming the session (its date and how many sets will be deleted) which they must tap to apply. Use this ONLY to THROW AWAY the ACTIVE workout; to KEEP a workout, use finish_session instead. Finished/past workouts cannot be discarded from chat. Pass the active session's id (e.g. from the active-session context). The app re-reads the session on confirm: if it was already deleted or finished, nothing happens.",
+                description: "Prepare to DISCARD (permanently delete) the user's ACTIVE workout session — its sets, notes, and voice recordings are erased and CANNOT be recovered. This does NOT delete immediately — it shows the user a confirmation card naming the session (its date and how many sets will be deleted) which they must tap to apply. Use this ONLY to THROW AWAY the ACTIVE workout; to KEEP a workout, use finish_session instead. A FINISHED workout is deleted with delete_workout, never with this tool. Pass the active session's id (e.g. from the active-session context). The app re-reads the session on confirm: if it was already deleted or finished, nothing happens.",
                 parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The ACTIVE WorkoutSession id (UUID) to discard."}},"required":["sessionId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteSession,
+            name: "delete_workout",
+            schema: LLMToolSchema(
+                name: "delete_workout",
+                description: "Prepare to DELETE ONE FINISHED workout — all its sets, its notes and its voice recordings — for good. This does NOT delete — it shows the user ONE red confirmation card that names the workout and says it cannot be undone, which they must tap to apply. Use it ONLY when the user asked to delete a past workout and it is clear which one: pass its session id from get_training_summary or get_session_detail. When more than one workout could be meant, ASK which one first. ONE workout per call; never call it for several workouts at once. The workout in progress is not deleted here: use discard_session. To delete only one exercise of a finished workout use delete_workout_exercise. The app re-reads the workout on confirm: if it was deleted, or a set was added to it or deleted from it meanwhile, nothing is deleted.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The FINISHED WorkoutSession id (UUID) to delete, from get_training_summary or get_session_detail."}},"required":["sessionId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteVariation,
+            name: "delete_workout_exercise",
+            schema: LLMToolSchema(
+                name: "delete_workout_exercise",
+                description: "Prepare to DELETE ONE EXERCISE from a FINISHED workout — every set of one exercise variation, with its note and voice recording — for good. This does NOT delete — it shows the user ONE red confirmation card, which they must tap to apply. Pass the workout's session id and the variationKey exactly as get_session_detail shows it for that workout. Flat and incline bench are two variations: delete only the one the user named, and ASK when it is not clear. When it is the workout's only exercise, the card deletes the whole workout and says so. The workout in progress is not changed here: delete its sets with delete_set. The app re-reads the workout on confirm: if it was deleted, or a set was added to it or deleted from it meanwhile, nothing is deleted.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The FINISHED WorkoutSession id (UUID), from get_training_summary or get_session_detail."},"variationKey":{"type":"string","description":"The exercise variation's key exactly as get_session_detail shows it for that workout (e.g. bench_press|angle=flat|equipment=barbell)."}},"required":["sessionId","variationKey"],"additionalProperties":false}"#)),
         Descriptor(
             command: .updateNoteText,
             name: "write_exercise_note",
@@ -232,6 +246,8 @@ import SwiftData
         case "start_session":  return startSession(args)
         case "finish_session": return finishSession(args)
         case "discard_session": return discardSession(args)
+        case "delete_workout":  return deleteWorkout(args)              // `WriteToolExecutorWorkoutDelete.swift`
+        case "delete_workout_exercise": return deleteWorkoutExercise(args)
         case "write_exercise_note": return writeExerciseNote(args)
         case "log_bodyweight": return logBodyweight(args)
         case "create_routine":  return createRoutine(args)

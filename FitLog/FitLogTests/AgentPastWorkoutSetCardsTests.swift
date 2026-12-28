@@ -14,9 +14,9 @@ final class AgentPastWorkoutSetCardsTests: XCTestCase {
     private let flatKey = "bench_press|angle=flat|equipment=barbell"
     private let inclineKey = "bench_press|angle=incline|equipment=barbell"
     private let flatOnlySetLine = "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was "
-        + "changed. You can delete the exercise in History."
+        + "changed. Ask Coach to delete the exercise instead."
     private let dipOnlySetLine = "That is the only Dip set in that workout, so nothing was changed. "
-        + "You can delete the exercise in History."
+        + "Ask Coach to delete the exercise instead."
     private let startedAt = Date(timeIntervalSince1970: 1_763_900_000)
 
     // MARK: - Harness

@@ -295,7 +295,8 @@ struct WriteCommandExecutor {
     // MARK: - Entity deletes
 
     /// Discard (HARD delete) a session and its cascade. `confirmed` is honored ONLY on the `.agent` path
-    /// (discard_session, Family 2); `.userUI` callers (the UI discard) omit it (default nil) and are unchanged.
+    /// (discard_session, Family 2; Coach's workout delete card, coach.md C22); `.userUI` callers (the UI discard,
+    /// History's workout delete) omit it (default nil) and are unchanged.
     func deleteSession(_ session: WorkoutSession, origin: WriteOrigin,
                        confirmed: ConfirmedAgentWrite? = nil) throws {
         let wasActive = session.status == "active"   // read BEFORE the row is deleted
@@ -303,9 +304,15 @@ struct WriteCommandExecutor {
         cancelWorkoutAlerts(ifWasActive: wasActive)
     }
 
+    /// Delete one variation's sets and notes from a session (and the session with them when no other set remains).
+    /// `confirmed` is honored ONLY on the `.agent` path (Coach's exercise delete card, coach.md C22); `.userUI` callers
+    /// (History's exercise delete) omit it (default nil) and are unchanged.
     @discardableResult
-    func deleteVariation(variationKey vk: String, from session: WorkoutSession, origin: WriteOrigin) throws -> Bool {
-        try run(.deleteVariation, origin: origin) { try repository.deleteVariation(variationKey: vk, from: session) }
+    func deleteVariation(variationKey vk: String, from session: WorkoutSession, origin: WriteOrigin,
+                         confirmed: ConfirmedAgentWrite? = nil) throws -> Bool {
+        try run(.deleteVariation, origin: origin, confirmed: confirmed) {
+            try repository.deleteVariation(variationKey: vk, from: session)
+        }
     }
 
     // MARK: - Sets (Slice 2 — inline view-writes)

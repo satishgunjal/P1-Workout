@@ -5,7 +5,8 @@ import SwiftUI
 /// NO Cancel button, and under the text the one line "Cancelled — nothing was changed." The pending card itself is
 /// drawn by `CoachView.confirmCard` and is unchanged.
 ///
-/// Children carry the identifiers (`coachWriteSummary`, `coachWriteCancelled`); the card container gets none (a
+/// Children carry the identifiers (`coachWriteSummary`, `coachWriteCancelled`, and the icon's own, `CoachWriteCardIcon`:
+/// `coachWriteDestructiveIcon` or `coachWriteIcon`); the card container gets none (a
 /// container id propagates to and shadows its children's ids — the Build 9b lesson).
 struct CoachWriteCardCancelled: View {
     let title: String
@@ -20,8 +21,8 @@ struct CoachWriteCardCancelled: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Image(systemName: "square.and.pencil")
-                        .foregroundStyle(Color.accentColor)
+                    // A destructive card keeps its red trash icon, dimmed with the rest (`CoachCardLook`).
+                    CoachWriteCardIcon(destructive: CoachCardLook.isDestructive(title: title))
                     Text(title)
                         .font(.subheadline.weight(.semibold))
                 }

@@ -125,7 +125,7 @@ final class AgentPastWorkoutWordsTests: XCTestCase {
     /// lines swapped turns this RED.
     func testRefusalLines_benchPress_exact() {
         XCTAssertEqual(AgentPastWorkoutWords.onlySetLine(label: "Bench Press · Flat · Barbell"),
-                       "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was changed. You can delete the exercise in History.")
+                       "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was changed. Ask Coach to delete the exercise instead.")
         XCTAssertEqual(AgentPastWorkoutWords.notInWorkoutLine(label: "Bench Press · Incline · Barbell"),
                        "That workout has no Bench Press · Incline · Barbell set, so nothing was changed. A set can only be added to an exercise already in that workout.")
     }
@@ -146,7 +146,7 @@ final class AgentPastWorkoutWordsTests: XCTestCase {
         let label = AgentPastWorkoutWords.label(exerciseID: dip.id, variationKey: dipKey)
         XCTAssertEqual(label, "Dip")
         XCTAssertEqual(AgentPastWorkoutWords.onlySetLine(label: label),
-                       "That is the only Dip set in that workout, so nothing was changed. You can delete the exercise in History.")
+                       "That is the only Dip set in that workout, so nothing was changed. Ask Coach to delete the exercise instead.")
         XCTAssertEqual(AgentPastWorkoutWords.notInWorkoutLine(label: label),
                        "That workout has no Dip set, so nothing was changed. A set can only be added to an exercise already in that workout.")
     }

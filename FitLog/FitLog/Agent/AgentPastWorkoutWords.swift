@@ -48,9 +48,10 @@ enum AgentPastWorkoutWords {
         VariationFormatting.entryLabel(exerciseID: exerciseID, variationKey: variationKey)
     }
 
-    /// The refusal when deleting the set would leave its variation with no set in that workout.
+    /// The refusal when deleting the set would leave its variation with no set in that workout. It names the way that
+    /// does exist: Coach's exercise delete card (`delete_workout_exercise`, docs/features/coach.md C22).
     static func onlySetLine(label: String) -> String {
-        "That is the only \(label) set in that workout, so nothing was changed. You can delete the exercise in History."
+        "That is the only \(label) set in that workout, so nothing was changed. Ask Coach to delete the exercise instead."
     }
 
     /// The refusal when a set is to be added to a variation that workout does not have.
