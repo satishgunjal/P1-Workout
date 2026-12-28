@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-cards-whole-request, slice 3: the routine card and the add-exercises card](#2026-12-28--coach-cards-whole-request-slice-3-the-routine-card-and-the-add-exercises-card)
 - [2026-12-28 — coach-cards-whole-request, slice 2: Coach is told what happened to every card](#2026-12-28--coach-cards-whole-request-slice-2-coach-is-told-what-happened-to-every-card)
 - [2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped](#2026-12-28--coachs-cards-one-card-for-a-whole-request-and-coach-knows-what-was-tapped)
 - [2026-12-28 — coach-copy-one-card, slice 6: the step-by-step copy is removed](#2026-12-28--coach-copy-one-card-slice-6-the-step-by-step-copy-is-removed)
@@ -454,7 +455,19 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 437 entries -->
+<!-- index: 438 entries -->
+
+---
+
+## 2026-12-28 — coach-cards-whole-request, slice 3: the routine card and the add-exercises card
+WHY: slice 3 of 5 of the feature "coach-cards-whole-request" (its decisions and slice 1 are the 2026-12-28 entry "Coach's cards: one card for a whole request, and Coach knows what was tapped", and slice 2 is the 2026-12-28 entry "coach-cards-whole-request, slice 2: Coach is told what happened to every card", both below; neither is changed — this log is append-only, so slice 3's facts are recorded here, as a dated addition to the feature's entry). This slice builds the routine card and the add-exercises card of that entry's DECISION (3). Built in 6bb56ef.
+BUILT — SLICE 3 (6bb56ef): the routine cards. `create_routine` takes its exercises in `entries` and offers ONE card, "Create this routine?" ("Create routine “{name}” with {count}", an empty line and the numbered exercises); a new tool `add_entries` offers ONE card for several exercises of one routine, "Add these exercises?" (one exercise keeps `add_entry`'s card). A taken name, an unknown exercise or a missing option is refused before any card, with `entryIndex`. Confirm re-checks the name, the routine and every entry, and stores everything in ONE save behind the executor's gate, through two new one-save executor methods, `createRoutineWithEntries` and `addRoutineEntries` — all or nothing; a failed save shows "Couldn't save — please try again". The out-of-date line at the tap of a routine card, "This card is out of date — nothing was changed.", reuses the existing constant `CoachModel.copyCardOutOfDateLine`; no second copy of the line is written. The routine tools' descriptions updated. Room in the three big files was made by moving existing code word for word: `CoachStarter`/`CoachStarters` → `Agent/CoachModelStarters.swift`; the `add_entry`, `remove_entry` and `reorder_entries` handlers → `Agent/WriteToolExecutorRoutines.swift`; the routine-entry words and checks → `Agent/ConfirmedAgentWriteRoutineWords.swift`. `Agent/ConfirmedAgentWrite.swift`'s ceiling lowered 1,233 → 1,217 in `scripts/file-size-ceilings.txt`. New files `Agent/AgentRoutineCardArgs.swift`, `Agent/AgentRoutineCardWords.swift`, `Agent/WriteCommandExecutorRoutineCards.swift` and `Agent/CoachUITestStateRoutineCard.swift`. New unit tests `AgentRoutineCardProposeTests`, `AgentRoutineCardConfirmTests` and `AgentRoutineCardDescriptionTests`; the UI-test state `-uitestCoachRoutineCard`, the UI test `CoachCardsUITests.testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel` and the picture `coach-27-routine-card-dark`. `docs/features/agent-layer.md` and `docs/features/coach.md` updated. C21 is not pasted yet (slice 4). No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f822) and (f823) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f822) `FitLog/FitLog/Agent/WriteToolExecutorRoutines.swift` — the new propose handlers for the routine cards (`createRoutineWithEntries`, `addEntries`, `keyAtPropose`) sit beside the moved `add_entry`, `remove_entry` and `reorder_entries` code, not in an `AgentRoutineCard*.swift` file, and the new one-save bodies are in `WriteCommandExecutorRoutineCards.swift`, a name not on decision 30's list; only the layout departs (score 1); (f823) `FitLog/FitLogTests/AgentRoutineCardConfirmTests.swift` — no test checks the add-exercises card's own refusal at the tap when an entry is no longer valid; the code does it through the same `keyedAtTap` call the routine card uses, and `docs/features/agent-layer.md` records it as NO GUARD, but if `confirmAddRoutineEntries` lost that guard nothing would fail (score 3).
+ALSO RECORDED:
+- (1) Slice 3 of 5 of the feature "coach-cards-whole-request" is done; slices 4 and 5 follow.
+- (2) No roadmap item is closed at this slice.
+- (3) New roadmap follow-ups: (f822) and (f823), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
