@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-copy-one-card, slice 6: the step-by-step copy is removed](#2026-12-28--coach-copy-one-card-slice-6-the-step-by-step-copy-is-removed)
 - [2026-12-28 — coach-copy-one-card, slice 5: the copy card on Coach's screen](#2026-12-28--coach-copy-one-card-slice-5-the-copy-card-on-coachs-screen)
 - [2026-12-28 — coach-copy-one-card, slice 4: the tool, the card and Confirm](#2026-12-28--coach-copy-one-card-slice-4-the-tool-the-card-and-confirm)
 - [2026-12-28 — coach-copy-one-card, slice 3: the one-card copy's write](#2026-12-28--coach-copy-one-card-slice-3-the-one-card-copys-write)
@@ -451,7 +452,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 434 entries -->
+<!-- index: 435 entries -->
+
+---
+
+## 2026-12-28 — coach-copy-one-card, slice 6: the step-by-step copy is removed
+WHY: slice 6 of 6, the last, of the feature "coach-copy-one-card" (its decisions and slice 1 are the 2026-12-27 entry "Coach copies a workout in one card", and slices 2 to 5 are the 2026-12-28 entries "coach-copy-one-card, slice 2: the one-card copy's words", "coach-copy-one-card, slice 3: the one-card copy's write", "coach-copy-one-card, slice 4: the tool, the card and Confirm" and "coach-copy-one-card, slice 5: the copy card on Coach's screen", all below; none is changed — this log is append-only, so slice 6's facts are recorded here, as a dated addition to the feature's entry of 2026-12-27). With the one-card copy live and on Coach's screen, the old step-by-step copy is removed, as the 2026-12-27 entry's DECISION (7) orders. Built in 594e8fd.
+DECISION (as approved 2026-12-27, applied in this slice):
+- (1) The step-by-step copy is gone. C18 is superseded by C20 and C19 is rewritten in `docs/features/coach.md`; A11 and A31 are amended in `docs/features/agent-layer.md`; CLAUDE.md's separator line (Conventions, "Two separators, two jobs") is amended — all as approved 2026-12-27 (the previous example of the separator line is in the 2026-12-27 entry, its PREVIOUS WORDING).
+- (2) `AgentLoop`'s status-note carrier stays, with no caller (the feature's decision 19), for the next Coach feature; it is removed if that feature does not use it (roadmap follow-up (f810)).
+- (3) The file-size ceilings went down by the removal: `Agent/CoachModel.swift` 1,551 → entry removed (now 917 lines); `Agent/WriteToolExecutor.swift` 1,004 → entry removed (now 994 lines); `Agent/ConfirmedAgentWrite.swift` 1,292 → 1,233. `scripts/file-size-ceilings.txt` matches.
+- (4) The unit test count fell from 2,280 to 2,189: the removals the approved feature file lists (96 unit tests removed, new tests added). The gate of 2026-12-28 failed on the lower count alone, and the operator accepted the drop; the gate then ran again on the same code and passed.
+BUILT — SLICE 6 (594e8fd): the step-by-step copy is removed — the ledger, the copy tie, the one-per-turn cap, copy-target correction, the copy signals and the typed turn's status note, the paused line with Continue copy and Skip this set, the "Set N of M" line, `Agent/AgentPastWorkoutCopyTurn.swift`, `start_session`'s `sourceSessionId` (a call that still passes one records the plain card "Start workout for today ({date})") and the copy-start summary. A confirmed card's continuation always carries the generic multi-step signal; `log_set`'s description loses its "CONTINUATION note" words. The two old UI-test states, their two UI tests and their pictures coach-15 and coach-16 are removed; 96 old unit tests and 2 UI tests are removed, as the feature file's section 5 lists; new unit tests `AgentWorkoutCopyRemovalTests`. `docs/features/coach.md` and `docs/features/agent-layer.md` updated.
+REVIEW: the review's findings were all below 8, so the code was left alone; its four follow-ups are (f812) to (f815) in `docs/roadmap.md`, recorded there word for word as the review gave them (R6-1:F1 to R6-1:F4); in short: (f812) `docs/features/coach.md`'s Known issues still lists "Copy-time overrides. → roadmap: DEFERRED — Copy-time overrides (Fix 2)", now false (score 4); (f813) the renamed continuation-failure tests in `AgentCopyContinuationTests` dropped `XCTAssertNil(m.reasonFollowUp)`, so no test checks that a failed continuation shows no second line under the error (score 2); (f814) the new test class `AgentWorkoutCopyRemovalTests` does not arm the real-state tripwire and passes no TestSandbox audio folder to `CoachModel`, as `TestIsolation.swift` asks — a gap in the guard, not a seen leak (score 3); (f815) comments still name the deleted coach-15 copy UI test, and a test name names a copy half it no longer has (score 1).
+ALSO RECORDED:
+- (1) Slice 6 of 6 of the feature "coach-copy-one-card" is done; the feature's build is complete (slices 1 to 6 committed), and it waits for the phone test.
+- (2) Roadmap items closed, as the approved feature file orders for slice 6: NEXT item 10 "Copy-time overrides", "DEFERRED — Copy-time overrides (Fix 2)" and "Make the copy overrideGuard CONDITIONAL" (built as changes on the copy card); the copy residual "a copy step can still burn its rounds and end 'Stopped before finishing'" (a copy has no steps); follow-ups (bi), (bj), (wx), (wy), (ws), (wv), (wd) and (gn) (the code or test each names is removed); (au)'s part on the ledger clearing (the rest stays). Follow-up (wz) reworded; NEXT item 5 noted as folded by the operator into the next Coach feature, "one card for a whole request".
+- (3) New roadmap follow-ups: (f810), `AgentLoop`'s status-note carrier with no caller; (f811), test classes and comments that still name the old copy (score 1); (f812) to (f815), from this slice's review.
+- (4) The feature's ten phone checks (its section 12) added, unticked, to `docs/device-signoff.md`.
 
 ---
 
