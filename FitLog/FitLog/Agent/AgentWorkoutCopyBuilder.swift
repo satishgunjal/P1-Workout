@@ -9,7 +9,7 @@ struct AgentWorkoutCopyObjects {
 
 /// Builds the objects of a one-card copy from its plan (feature "Coach — copy a workout in one card", slice 3), for
 /// `WriteCommandExecutor.copyWorkout` to store. PURE apart from READING the latest weigh-in: it inserts and saves
-/// nothing. Nothing calls it from Coach yet.
+/// nothing. `ConfirmedAgentWrite.confirmCopyWorkout` calls it at Confirm.
 enum AgentWorkoutCopyBuilder {
 
     /// A new FINISHED workout that ended at `now` and lasted `plan.durationMinutes`, on the local day of NOW (also when

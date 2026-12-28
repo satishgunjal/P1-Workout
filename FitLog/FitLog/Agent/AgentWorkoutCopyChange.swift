@@ -11,7 +11,7 @@ enum AgentWorkoutCopyRIRChange: Equatable {
 /// NOT changed. `loadKg` is kilograms, as in `edit_set`; a new kg load derives the load mode from the set's own
 /// load family exactly as `ConfirmedAgentWrite.confirmSetEdit` does (+20 kg on a dip → "added", −10 kg →
 /// "assisted", 0 → "bodyweight"). No check is added to `reps`, `setKind` or the RIR: `edit_set` and
-/// `change_set_rir` apply none to those values at propose. Pure value; nothing uses it yet.
+/// `change_set_rir` apply none to those values at propose. Pure value; `copy_workout` builds it from `changes`.
 struct AgentWorkoutCopyChange: Equatable {
     let setID: String
     var reps: Int? = nil

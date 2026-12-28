@@ -4,7 +4,7 @@ import SwiftData
 /// Builds the plan for copying ONE finished workout in one card (feature "Coach — copy a workout in one card",
 /// slice 1): the source's rows, the user's changes, the sets left out, the duration and the note — or the "ask"
 /// outcome, or a refusal. PURE apart from READING the store: it fetches the source and its sets and never inserts,
-/// saves or reads the clock. Nothing calls it yet.
+/// saves or reads the clock. `copy_workout` (`AgentWorkoutCopyTool`) calls it.
 ///
 /// The checks run in this order; the first that fails is the outcome:
 /// (a) the id names no workout → refused; (b) the workout is not finished → refused; (c) it has no set → refused;

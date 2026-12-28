@@ -128,6 +128,10 @@ final class CoachModel {
     /// `WriteCommandExecutor`: unit tests run inside the app, so the default is the app's real
     /// `Application Support/VoiceNotes/` — on a phone, the user's. nil in production → the real folder.
     private let audioDirectoryOverride: URL?
+    /// TEST SEAMS for a one-card copy's Confirm (`CoachModelCopyCard.swift`): the moment of the tap, used as the copy's
+    /// `now`, and a fault handed to `WriteCommandExecutor(…, saveCopyWrite:)`. Production: the clock and nil.
+    @ObservationIgnored var copyConfirmClock: () -> Date = { Date() }
+    @ObservationIgnored var copyConfirmSaveFault: (() throws -> Void)? = nil
     private var runTask: Task<Void, Never>?
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
     private var pendingSink: WriteProposalSink?
@@ -926,8 +930,12 @@ final class CoachModel {
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .done:            break
                 }
+            case .copyWorkout(let card):
+                // The one-card copy (`CoachModelCopyCard.swift`): out of date / already active → .rejected, NO write.
+                if case .refused(let m) = try confirmCopyWorkout(card) { thread[ei].proposals[pi].state = .rejected(m); return }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
+            if proposal.command == .copyWorkout { retirePendingCopyCards(except: proposal.id) }   // one live copy card
             // Phase 5.3c — a human confirm just landed and the write was APPLIED. Reset the continuation
             // chain (D5), then, if this confirm cleared the LAST pending card (D1), auto-continue so the
             // model proposes the next step or stops. Only the SUCCESS path reaches here — every
@@ -1154,40 +1162,6 @@ final class CoachModel {
         if isCopyActive { clearCopyLedger() }
     }
 
-    /// The confirmed-row line: the past-tense verb PLUS the same summary the pending card showed, so a
-    /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks (follow-up c,
-    /// confirmed half). Applied at the SINGLE shared render site — every write type benefits, no special-casing.
-    ///
-    /// **Duplication guard.** Several summaries LEAD with an imperative that is the present tense of `verb`
-    /// ("Log …" under "Logged", "Delete …" under "Deleted", "Start workout …" under "Started", "Edit …" under
-    /// "Updated"), so a naive "verb — summary" would stutter ("Logged — Log …"). We strip that duplicate
-    /// leading imperative; every summary that does NOT lead with the verb ("Copy of …", "Pull-up: … RIR 1 → 2",
-    /// "New order: …", "Add weigh-in: …") is appended verbatim.
-    ///
-    /// **Joiner.** The spaced em-dash `—` (U+2014) — the SAME clause separator the summaries already use
-    /// internally ("Copy of Sep 20 — …"). NOT the middle-dot `·`: that is the in-line element separator
-    /// (`BW × 8 · +25 × 5`) and between verb and summary it would read as one more set field.
-    static func confirmedLine(verb: String, summary: String) -> String {
-        let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = stripLeadingImperative(matching: verb, from: trimmed)
-        return body.isEmpty ? verb : "\(verb) — \(body)"
-    }
-
-    /// The present-tense imperative each confirmed verb would duplicate at the FRONT of a summary, keyed by the
-    /// exact `confirmedVerb` output. Only these summaries lead with their action word; every other verb has no
-    /// entry and its summary is appended unchanged.
-    private static let leadingImperativeToStrip: [String: String] = [
-        "Logged": "Log", "Deleted": "Delete", "Started": "Start", "Finished": "Finish",
-        "Updated": "Edit", "Created": "Create", "Renamed": "Rename", "Added": "Add", "Removed": "Remove"
-    ]
-
-    private static func stripLeadingImperative(matching verb: String, from summary: String) -> String {
-        guard let imperative = Self.leadingImperativeToStrip[verb] else { return summary }
-        let prefix = imperative + " "
-        guard summary.lowercased().hasPrefix(prefix.lowercased()) else { return summary }
-        return String(summary.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-    }
-
     // MARK: - Run
 
     private func startTurn() {
@@ -1364,6 +1338,7 @@ final class CoachModel {
                                        healthCard: askedForHealth ? .pending : nil))
                 // Follow-up (y): a new copy card is born done, or retires the older cards for its set.
                 settleCopyTies(inExchange: turn.id)
+                retireOlderCopyCards(afterAttaching: turn.id)   // one live copy card (`CoachModelCopyCard.swift`)
                 markHealthAnswer(turn)   // A49: the marker the retention trim cannot erase (`CoachModelHealth.swift`)
                 startHealthRecheckIfDue(after: turn, seam: healthSeam)   // decisions 16, 24 (`CoachModelHealthRecheck`)
             }

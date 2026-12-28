@@ -1,7 +1,7 @@
 import Foundation
 
 /// A copy plan: everything a one-card copy of one finished workout would save — built by
-/// `AgentWorkoutCopyPlanner`, pure, with no clock and no write. Nothing uses it yet.
+/// `AgentWorkoutCopyPlanner`, pure, with no clock and no write. A copy card carries it (`AgentWorkoutCopyCard`).
 struct AgentWorkoutCopyPlan: Equatable {
     let sourceSessionID: UUID
     /// The source workout's stored day (`WorkoutDay(source)`).

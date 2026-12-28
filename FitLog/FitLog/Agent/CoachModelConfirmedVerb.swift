@@ -8,6 +8,7 @@ extension CoachModel {
         case .updateSet, .updateSetRIR: return "Updated"
         case .startSession:            return "Started"
         case .finishSession:           return "Finished"
+        case .copyWorkout:             return "Copied"
         case .deleteSession:           return "Discarded"
         case .insertNote, .updateNoteText: return "Saved"
         case .deleteNote:              return "Cleared"

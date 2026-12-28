@@ -19,7 +19,7 @@ enum AgentWorkoutCopyNoteChoice: Equatable {
 
 /// Everything the user asked for when copying one finished workout in one card: the changes (by source set id),
 /// the sets left out (by source set id), the duration and the note choice. A nil duration or note means "not
-/// given" — the planner asks, it never fills one in. Pure value; nothing uses it yet.
+/// given" — the planner asks, it never fills one in. Pure value; `copy_workout` builds it from its arguments.
 struct AgentWorkoutCopyRequest: Equatable {
     var changes: [AgentWorkoutCopyChange] = []
     var leaveOut: [String] = []

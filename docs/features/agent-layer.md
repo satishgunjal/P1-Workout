@@ -202,8 +202,15 @@ entry's decisions.md pointer is its heading's date and title.
 
 ### Write safety and the command layer
 
-- **A34 — Symmetry: the agent gets no write the UI does not expose.** (formerly W1) · decisions.md: 2026-08-31 —
-  Q6 RESOLVED + Job 3 write classification LOCKED
+- **A34 — Symmetry: the agent gets no write the UI does not expose.** One exception: the copy of a finished
+  workout (coach.md C20), which no screen offers. Coach writes it as one confirmed change — a new finished workout
+  with the source's sets, the changes the user named, the final note, and the duration the user stated, from which
+  the app sets its start time. Nothing changes the times of a workout that already exists, neither Coach nor a
+  screen. WHY the exception: a workout's times come only from the clock, so a workout copied afterwards would
+  always be 0 minutes long. (formerly W1) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job 3 write classification
+  LOCKED; 2026-12-27 — Coach copies a workout in one card (Amended 2026-12-27, operator-approved; original kept
+  below.)
+  Original, verbatim: “Symmetry: the agent gets no write the UI does not expose.”
 - **A35 — Every write confirms; there is no safe (no-confirm) class.** (formerly W2) · decisions.md:
   2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED
 - **A36 — The blocked writes, enforced in Swift:** disable App Lock, restore or replace from a backup, erase
@@ -216,12 +223,20 @@ entry's decisions.md pointer is its heading's date and title.
   carries a one-line redirect. WHY: a general destination survives UI changes. (formerly W4) · decisions.md:
   2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED
 - **A38 — The confirmable writes with an agent tool today:** sets (log, change RIR, edit, delete); start a
-  session, finish one (with an optional note), discard the active one; an exercise note's text in the active
-  workout; a weigh-in at now; routine writes (create, rename, delete, reorder; add, remove and reorder entries);
-  custom-exercise writes (create, rename, set defaults, set dimensions, set load kind, delete, archive,
+  session, finish one (with an optional note), discard the active one; the copy of a finished workout as a new
+  finished workout (one card: its sets, the changes the user named, the final note, the duration); an exercise
+  note's text in the active workout; a weigh-in at now; routine writes (create, rename, delete, reorder; add,
+  remove and reorder entries); custom-exercise writes (create, rename, set defaults, set dimensions, set load
+  kind, delete, archive, unarchive). Each confirmation names its target; note text is shown verbatim, and a
+  discard states it cannot be undone. (formerly W5, trimmed to what exists) · decisions.md: 2026-08-31 — Q6
+  RESOLVED + Job 3 write classification LOCKED; 2026-12-27 — Coach copies a workout in one card (Amended
+  2026-12-27, operator-approved; original kept below.)
+  Original, verbatim: “The confirmable writes with an agent tool today: sets (log, change RIR, edit, delete);
+  start a session, finish one (with an optional note), discard the active one; an exercise note's text in the
+  active workout; a weigh-in at now; routine writes (create, rename, delete, reorder; add, remove and reorder
+  entries); custom-exercise writes (create, rename, set defaults, set dimensions, set load kind, delete, archive,
   unarchive). Each confirmation names its target; note text is shown verbatim, and a discard states it cannot be
-  undone. (formerly W5, trimmed to what exists) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job 3 write
-  classification LOCKED
+  undone.”
 - **A39 — Writes the UI does not expose are out of scope.** For example: editing a set's exercise or
   variation, backdating a weigh-in, un-finishing a session, setting a PR directly, editing a built-in exercise,
   bulk deletes. If the UI adds one of these later, classify it then — not pre-emptively. (formerly W6) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED
@@ -794,7 +809,7 @@ within 0.10; below 0.55, a miss. Two candidates with the same name are ambiguous
 
 ### Write tools and the command layer
 
-**The command layer.** `WriteCommand` lists every write (37 cases) with its confirm class: 32 confirmable and 5
+**The command layer.** `WriteCommand` lists every write (38 cases) with its confirm class: 33 confirmable and 5
 blocked (`disableAppLock`, `restoreReplaceBackup`, `eraseCoachData`, `restorePreRestoreSnapshot`,
 `raiseSpendCap`), each blocked case with a redirect string. `WriteCommandExecutor` funnels every write through one
 private `run(_:origin:confirmed:_:)`: `.userUI` and `.system` write unchanged (a tap is its own confirmation);
@@ -805,8 +820,9 @@ inserted object back out and rethrows, so nothing of the copy is stored; it call
 `ConfirmedAgentWrite`, has a private initializer and is minted only inside
 its own `confirm…` functions. Each re-resolves its target before minting; where there is no target to resolve, it
 re-validates instead (`create_routine`, `create_custom_exercise` — the name rule and the validator run again);
-`confirmStartSession` re-checks the one-active guard. `confirmLogBodyweight` re-validates nothing: the weight was
-checked at propose. `origin` is required at every call site. The blocked commands have no agent tool and no
+`confirmStartSession` re-checks the one-active guard. `confirmCopyWorkout` re-checks the day, the one-active guard
+and the card's exercises and keys, and never reads the source again (below). `confirmLogBodyweight` re-validates
+nothing: the weight was checked at propose. `origin` is required at every call site. The blocked commands have no agent tool and no
 executor body: `runBlocked` refuses an `.agent` caller with the redirect, and any other caller hits
 `BlockedWriteError.hasNoExecutorBody` — only tests call it. Two kinds of write bypass the executor: voice-note
 capture (attaching audio, inserting a voice-only note, applying a transcript) and the rest timer's `restEndsAt`,
@@ -846,7 +862,8 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
   gets a dated card — below);
 - `edit_set` with an explicit load mode from another family, or a kg load on a stack or band set → `"error"`;
 - `log_bodyweight` with a non-numeric weight → `"error"`;
-- a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder.
+- a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder;
+- `copy_workout`: every answer but its one card — `"unavailable"`, `"ask_user"` and `"error"` (below).
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
 
@@ -893,6 +910,50 @@ in no field (HI9); no rest timer runs. A failed save behaves as for every set wr
 stored). Such a card is never part of a copy, and on a copy continuation turn it is not offered at all (below).
 `AgentPastWorkoutAdds` reads and builds only: no token, no clock, no write.
 
+**The one-card copy: propose.** `copy_workout` (`AgentWorkoutCopyTool`; its schema `AgentWorkoutCopyToolSchema`)
+parses its call into an `AgentWorkoutCopyRequest`: `durationMinutes` → those minutes, `durationSameAsSource` true →
+the source's whole minutes, both → `"error"`, neither → not given; `noteMode` `keep` / `replace` (with `noteText`,
+empty when absent) / `none`, absent → not given, any other value → `"error"`; a change without `setId` → `"error"`; a
+change's `rir` as JSON null → cleared, an integer → that RIR, absent → unchanged; a missing or blank
+`sourceSessionId` → `"error"`. It plans with `AgentWorkoutCopyPlanner` and answers in this order — the first that
+fails is the answer, and NO proposal is recorded for any answer but the card:
+1. the planner's source refusals — no such workout, not finished (the workout in progress named as the source is
+   answered here), no set → `"unavailable"` with the planner's line;
+2. a workout in progress (`ConfirmedAgentWrite.activeSession`) → `"unavailable"` with `alreadyActiveMessage`;
+3. the planner's other answers, in its own order: a refusal → `"unavailable"` with its line; an error → `"error"`;
+   an ask → `"ask_user"` with `missing` (`"duration"` and/or `"note"`, duration first), `sourceNote` (the source's
+   trimmed text note, delimited exactly as `get_session_detail` delimits a note — "⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧" —
+   or null), `sourceDurationMinutes` (whole minutes, or null) and a model-facing `message` to ask the user in ONE
+   question for everything missing;
+4. a plan → ONE pending card: command `copyWorkout`, payload `.copyWorkout(AgentWorkoutCopyCard)` — the plan and
+   `madeAt`, the moment the card was made — and summary `AgentWorkoutCopyWords.cardText(for:today:displayUnit:)` for
+   `madeAt` in the user's unit; the result is `"awaiting_confirmation"` with the same text. Nothing is stored at
+   propose.
+
+**The one-card copy: confirm.** `CoachModel.confirmWrite` (through `CoachModelCopyCard.swift`) calls
+`ConfirmedAgentWrite.confirmCopyWorkout` — the only mint site for the copy — with the card, the moment of the tap,
+the context and an executor. It checks in this order, writing nothing on a refusal: the local day of `madeAt`
+differs from the local day of the tap (`DateFormatter.localDayKey`) → `.rejected` with the out-of-date line; a
+workout is in progress → `.rejected` with the already-active line; a row to save whose exercise is no longer in the
+library (`ExerciseCatalog.exercise(id:)`, built-in and custom, archived included) or whose key
+`VariationKeyValidator` now refuses → `.rejected` with the out-of-date line. Otherwise it builds the objects from the
+card's plan at the moment of the tap (`AgentWorkoutCopyBuilder.build(plan:now:in:)`), mints the token and calls
+`WriteCommandExecutor.copyWorkout(session:sets:origin: .agent, confirmed:)`. Confirm never reads the source workout
+again: what the card carries is what is saved. The confirmed verb is "Copied". A save that throws reaches the
+generic catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored (the executor
+takes its inserts back out), and a second Confirm writes once. `CoachModel` has two test seams, both
+production-neutral: `copyConfirmClock` (the moment of the tap; production: the clock) and `copyConfirmSaveFault`
+(handed to the executor's `saveCopyWrite`; production: nil).
+
+**One live copy card.** At settle, right after a new exchange is attached, when it holds a pending copy card its
+LAST one stays pending and every other pending copy card in the thread — in an earlier exchange, or earlier in the
+same turn — becomes `.rejected` with the out-of-date line and stays in the thread. After a confirmed copy, every
+other pending copy card does the same, before the continuation check. Pending cards of every other kind are never
+touched. A retired card is no longer pending, so Confirm on it writes nothing. A confirmed copy then starts the usual
+continuation (its signal "Copied: " + the card's summary, whose first line is "Copy of …"); Cancel removes the card
+through `cancelWrite`, writes nothing and starts none. A copy card has no `copyTie` and never moves the step-by-step
+copy's ledger. Its words are `AgentWorkoutCopyWords`.
+
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
 Coach's `log_set`, `edit_set` and `delete_set` confirms alike: a log takes the new set back out (`context.delete` of
@@ -917,7 +978,7 @@ workout cancels the stale-workout and rest-done alerts; a set logged or edited i
 reschedules the stale-workout alert. Each runs only after the save succeeds. The rules are owned by
 `docs/features/notifications.md` (NO2, NO4).
 
-**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 24 in all):
+**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 25 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
   exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
@@ -940,6 +1001,14 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
 - **`start_session(sourceSessionId?)`** — one active session at most, checked at propose and confirm; built by
   `SessionFactory`, as the UI does. With no source it is a plain fresh start (no ledger); with a source it is
   a copy, and the card summarises the source's sets.
+- **`copy_workout(sourceSessionId, durationMinutes?, durationSameAsSource?, noteMode?, noteText?, changes?,
+  leaveOut?)`** — only `sourceSessionId` is required; `noteMode` is one of `keep`, `replace`, `none`; each change is
+  `{setId, reps?, loadKg?, setKind?, rir?}` (`loadKg` in kilograms as in `edit_set`, `rir` null clears it);
+  `leaveOut` lists set ids; the ids come from `get_session_detail`'s `setRefs`. Its description says the duration and
+  the final note are the user's — passed only when the user said them, never chosen or assumed; called without a
+  missing one, then the user asked for everything missing in ONE question — that a copy cannot add a set or change a
+  set's exercise or variation, and never to say a change was made unless the card shows it. One card, its answers
+  and their order: above.
 - **`finish_session(sessionId, note?)`** — active only; the card names date and set count, and the note verbatim.
   The note is text only (no recording) and is added only when the user asks for one. An empty workout gets two
   cards, finish anyway and discard; the empty check is the shared `WorkoutRepository.isSessionEmpty`, which the
@@ -978,9 +1047,14 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   model as `"rejected"`. The cards' wording is owned by coach.md.
 
 Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/WriteToolExecutor.swift`,
+`Agent/WriteToolExecutorProposal.swift` (`WriteProposal`),
 `Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/WriteToolExecutorSink.swift`
 (`WriteProposalSink`), `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
+`Agent/ConfirmedAgentWriteArgs.swift` (the set, session, note and weigh-in args),
 `Agent/ConfirmedAgentWriteCustomExerciseArgs.swift` (the custom-exercise args),
+`Agent/AgentWorkoutCopyTool.swift` (`copy_workout`'s schema and handler), `Agent/AgentWorkoutCopyCard.swift` (the
+card's payload and the confirm outcome), `Agent/CoachModelCopyCard.swift` (the copy's confirm and one live copy
+card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.swift`),
 `Agent/ConfirmedAgentWrite.swift`, `Agent/VariationKeyValidator.swift`, `Agent/RoutineEntryKeyBuilder.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/NameRule.swift`, `Utilities/SessionFactory.swift`.
 
@@ -1431,6 +1505,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentStartSessionTests.testConfirm_whenAlreadyActive_writesNothing_reportsAlreadyActive`,
   `AgentSetEditDeleteTests`, `AgentDiscardSessionTests`, `AgentRoutineUniqueNameTests`,
   `AgentCustomExerciseUniqueNameTests`. The one-active check at propose → NO GUARD.
+- **The one-card copy: one card carrying its plan, nothing stored at propose; the ask with exactly what is missing;
+  each refusal with its line and no card, in decision 8's order; the description's four sentences and the schema.**
+  → `AgentWorkoutCopyToolTests`. **Its Confirm: the card's rows stored once, never the source re-read; out of date
+  on another local day or with an exercise gone; already active; a failed save leaves the card pending and stores
+  nothing; one continuation after the tap, none after Cancel.** → `AgentWorkoutCopyConfirmTests`. **One live copy
+  card, other card kinds untouched.** → `AgentWorkoutCopyLiveCardTests`. A key the validator refuses only at confirm
+  → NO GUARD.
 - **Variation keys refused, never filled; re-checked on confirm.** →
   `AgentLogSetVariationKeyTests.testRefuse_missingDimension_neverDefaultFilled`,
   `testConfirm_reChecksKey_refusesWithNoWrite`; `AgentRoutineEntryWritesB2Tests`.
