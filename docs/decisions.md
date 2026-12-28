@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-copy-one-card, slice 2: the one-card copy's words](#2026-12-28--coach-copy-one-card-slice-2-the-one-card-copys-words)
 - [2026-12-27 — Coach copies a workout in one card](#2026-12-27--coach-copies-a-workout-in-one-card)
 - [2026-12-27 — coach-claude-default, slice 7: Anthropic is the default provider in every build](#2026-12-27--coach-claude-default-slice-7-anthropic-is-the-default-provider-in-every-build)
 - [2026-12-26 — coach-claude-default, slice 6: a bodyweight exercise has no estimated one-rep max in Coach's prompt](#2026-12-26--coach-claude-default-slice-6-a-bodyweight-exercise-has-no-estimated-one-rep-max-in-coachs-prompt)
@@ -447,7 +448,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 430 entries -->
+<!-- index: 431 entries -->
+
+---
+
+## 2026-12-28 — coach-copy-one-card, slice 2: the one-card copy's words
+WHY: slice 2 of 6 of the feature "coach-copy-one-card" (its decisions and slice 1 are the 2026-12-27 entry "Coach copies a workout in one card", directly below; that entry is not changed — this log is append-only, so slice 2's choices are recorded here). These are the words the copy's one card and its line after Confirm will show, fixed and tested before any tool or card uses them. Built in 0c75f4d.
+DECISION:
+- (1) The set lines on the card are made by `SetFormatting.agentSetLine` on a transient `WorkoutSet` that is never inserted, so every load mode (bodyweight, added, assisted, stack, band) reads as it does everywhere else in Coach. WHY: no second formatter.
+- (2) The line after Confirm is built from the same pieces as the card, and it never holds the saved-as line.
+- (3) A row's number is its position within its variation in the source, not its position across the whole workout.
+- (4) This slice's code and tests were taken over unchanged from the aborted run's gated slice 2 (commit a5387d0); this is the operator's own exception for this run. The review and the gate ran again here.
+BUILT — SLICE 2 (0c75f4d): `AgentWorkoutCopyWords` (`Agent/AgentWorkoutCopyWords.swift`), pure and not yet called, builds two texts from slice 1's `AgentWorkoutCopyPlan`. The card's text: the head line "Copy of {date} — {count} · {minutes} min", with the source's stored day and the count of sets to save (copied and changed rows only); the saved-as line; one block per variation, in the order the variations first appear, with an old → new line for each changed row and a "— left out" line for each set left out; the note line; and the "Not copied" lines. The line after Confirm: "Copied — {date} — {count} · {minutes} min", then the card's text from its first block to its end, without the saved-as line. New unit tests `AgentWorkoutCopyWordsCardTests` and `AgentWorkoutCopyWordsLinesTests` prove those words and the six refusal lines character for character. No doc, card, tool, prompt or schema changed in this slice, and no picture.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f805) and (f806) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f805) every words test passes the display unit "lbs", so no test builds the card or the line after Confirm in kilograms; the code passes the unit through correctly today, so this is a gap in the tests only (score 6); (f806) no test proves that a NOT COPIED row with a refused key stays out of the blocks — only a missing exercise's row is checked — so a narrowed filter would show a block for a set that will not be saved, and every test would stay green (score 6).
+ALSO RECORDED:
+- (1) Slice 2 of 6 of the feature "coach-copy-one-card" is done; slices 3 to 6 follow.
+- (2) New roadmap follow-ups (f805) and (f806), from this slice's reviews; no roadmap item is closed (the closings belong to later slices).
+- (3) No phone check this slice: these are pure words with no screen and nothing calls them yet, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
