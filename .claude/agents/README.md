@@ -349,7 +349,7 @@ a `-uitest…` launch or a unit-test host, so no test raises the real notificati
 physical device, or in Release, all of it is compiled out, so test data can never touch real data and the
 Face ID lock always applies. WHY: the builds Xcode installs on the operator's phone for device testing are
 DEBUG builds, and that phone holds real training data — every UI-test launch empties the store, several flags
-delete on their own, and `-uitestCoachCopyPaused` offers a copy card that starts a real workout. A device DEBUG
+delete on their own, and `-uitestCoachCopyCard` offers a copy card whose Confirm saves a real workout. A device DEBUG
 build launched with a `-uitest…` argument logs one warning line (`UI-test launch arguments are ignored on
 devices`) and does nothing else — that prefix check is the ONLY `-uitest` string a device build keeps; a
 Release build has none. Unit tests that reference these types (`UITestLaunchIsolationTests`, one test each in
@@ -359,7 +359,8 @@ under the same condition. Never pass `-uitest…` arguments to a physical device
 **UI-test isolation rule (2026-10-04): every UI-test launch starts from an EMPTY store; seeds add to it.**
 Any launch with a `-uitest…` argument first purges every model in `fitLogModels`
 (`UITestSeed.purgeAllModels`), THEN applies the seed / composing flags it was given — so no test can
-depend on what an earlier test left behind. WHY: the coach-15 copy test leaves an ACTIVE workout, and
+depend on what an earlier test left behind. WHY: the coach-15 copy test of that time left an ACTIVE
+workout (the step-by-step copy and its test were removed on 2026-12-28), and
 `-uitestSeedRoutines` only replaces routines, so `RoutinesScreenshotTests.testStartFromRoutineMenu`
 failed deterministically whenever it ran after coach-15 on the same simulator (passed alone ×2;
 coach-15 → routines failed). **`-uitestKeepStore` is the ONLY exception** — pass it on a relaunch
