@@ -195,9 +195,11 @@ final class AgentCopyContinuationTests: XCTestCase {
 
     // MARK: - coach-scope-12 (2026-09-29): the multi-step rule lives in the SIGNAL, not the base prompt
 
-    /// The continuation signal carries the multi-step rule that used to live in the base prompt — so nothing is lost
-    /// when the base-prompt paragraph is removed. PLANT: revert the signal's wording → RED.
-    func testNonCopyContinuationSignal_carriesMultiStepRule() throws {
+    /// The continuation signal carries the rule for what the request still needs (feature "coach-cards-whole-request",
+    /// decision 11): propose ALL of it, in one card wherever a tool takes several items, never again what a card shows
+    /// as SAVED or WAITING. RENAMED from `testNonCopyContinuationSignal_carriesMultiStepRule`: its premise reversed —
+    /// the one-step rule it pinned is gone. PLANT: bring the one-step rule back, or drop a clause of the new one → RED.
+    func testContinuationSignal_carriesTheRemainingWorkRule() throws {
         let ctx = try makeContext()
         let m = model(ctx, QueueProvider())
         let p = WriteProposal(command: .logSet,
@@ -205,10 +207,15 @@ final class AgentCopyContinuationTests: XCTestCase {
                                                           variationKey: "dip", reps: 5, rir: nil, setKind: "working", loadKg: 0)),
                               summary: "Log Dip: BW × 5")
         let sig = m.continuationSignal(forConfirmed: p)
-        XCTAssertTrue(sig.contains("ONE step at a time"), "carries the one-step rule — got \(sig)")
-        XCTAssertTrue(sig.contains("propose ONLY the immediate next step"), "propose only the next step")
-        XCTAssertTrue(sig.contains("never more than one step at once"), "explicit no-batching guard preserved")
+        XCTAssertTrue(sig.contains("propose ALL of it now"), "propose all that remains — got \(sig)")
+        XCTAssertTrue(sig.contains("in ONE card wherever a tool takes several items, never one card for each item"),
+                      "one card for a tool's several items")
+        XCTAssertTrue(sig.contains("never proposing again what a card shows as SAVED or WAITING"), "no repeat of a card")
         XCTAssertTrue(sig.contains("never starting a new workout while one is active"), "no-new-workout guard preserved")
+        XCTAssertTrue(sig.contains("CARDS note below"), "points to the cards note")
+        XCTAssertFalse(sig.contains("ONE step at a time"), "the one-step rule is gone")
+        XCTAssertFalse(sig.contains("propose ONLY the immediate next step"), "the one-step rule is gone")
+        XCTAssertFalse(sig.contains("never more than one step at once"), "the one-step rule is gone")
     }
 
     // MARK: - Layer placement (STRING) — the multi-step rule lives in the SIGNAL now (coach-scope-12), not the

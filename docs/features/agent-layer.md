@@ -124,6 +124,14 @@ entry's decisions.md pointer is its heading's date and title.
   than training data; memory is in FitLog's backup and iCloud, where Health data must not go; and an earlier
   answer can hold a Health figure. (new lock 2026-12-14, operator-approved) · decisions.md: 2026-12-14 — Coach
   reads readiness and Apple Health behind its own consent
+- **A50 — Coach is told what the user did with every card.** On every turn the app writes a note that lists the
+  confirmation cards of the exchanges still in the window, each with its title, its text and its state: waiting,
+  saved, cancelled, refused (with the line shown) or out of date. The note is built fresh each turn from what the
+  app holds; it is never stored and never shown, and it ends when the app is restarted, as the cards do. A typed
+  message never confirms a card (coach.md C14). WHY: a confirmation comes after Coach's turn has ended, so Coach
+  did not know of it and offered the same write twice — on device a second set and a second "Push Day" routine.
+  (new lock 2026-12-28, operator-approved) · decisions.md: 2026-12-28 — Coach's cards: one card for a whole
+  request, and Coach knows what was tapped
 
 ### Conversation context
 
@@ -132,8 +140,14 @@ entry's decisions.md pointer is its heading's date and title.
   identity. (formerly L9) · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
 - **A13 — Window and promote, never summarise.** The last 10 exchanges are sent; past exchanges carry text only,
   never their tool calls or results; the current turn threads its tool results; a backstop drops the oldest
-  first. WHY: a past tool result is a stale figure the model cannot tell from a fresh one. (formerly L10) ·
-  decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
+  first. The cards note (A50) is not a past result: the app writes it fresh each turn from the cards it holds.
+  WHY: a past tool result is a stale figure the model cannot tell from a fresh one. (formerly L10) ·
+  decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED; 2026-12-28 — Coach's cards: one
+  card for a whole request, and Coach knows what was tapped (Amended 2026-12-28, operator-approved; original
+  kept below.)
+  Original, verbatim: “Window and promote, never summarise. The last 10 exchanges are sent; past exchanges carry
+  text only, never their tool calls or results; the current turn threads its tool results; a backstop drops the
+  oldest first. WHY: a past tool result is a stale figure the model cannot tell from a fresh one.”
 - **A14 — No chat summariser.** WHY: facts come from tools and can be re-queried; a summary competes with the
   store (A5). (formerly L11) · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
 - **A15 — No retrieval or embeddings over old turns.** WHY: it would recover possibly-stale model-written numbers;
@@ -457,8 +471,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 ### The loop
 
-- **Entries.** `AgentLoop.perform(userText:statusNote:)` for a user turn and `performContinuation(signal:)` for a
-  continuation. Both go through one private pre-flight, `run(input:)`: the consent gate first, then the spend
+- **Entries.** `AgentLoop.perform(userText:statusNote:)` for a user turn (Coach passes the cards note as
+  `statusNote`, A50) and `performContinuation(signal:)` for a continuation. Both go through one private pre-flight, `run(input:)`: the consent gate first, then the spend
   cap; then the private core `executeTurn(input:)`. The core is `private`, so no in-module code — test or
   production — reaches the provider without the gate.
 - **Tool schemas are defined once** — the read schemas in `AgentToolRegistry.schemas`, the write schemas in
@@ -602,20 +616,24 @@ All code paths are under `FitLog/FitLog/` unless stated.
 3. **The date anchor** — `Today is <yyyy-MM-dd> (<Weekday>).`, from the injectable clock, in the same date
    format the tools use. The rule for using it lives in the base prompt.
 4. **The conversation window** (below).
-5. **The input** — the user's message, LAST: Coach sends a typed message with no system note after it
-   (`perform(userText:)`); or, for a continuation, the signal as a system message. Nothing fabricated enters as a
-   user message. The loop still carries an optional note after a user message (`perform(userText:statusNote:)`,
-   `AgentTurnInput.user(_, statusNote:)`), with no caller.
+5. **The input** — the user's message; or, for a continuation, the signal as a system message. Nothing fabricated
+   enters as a user message. **The cards note** (A50, "Continuations and copy machinery") rides every Coach turn
+   whose window holds a write card: after a typed message it is the ONE system message after the user's message,
+   through the loop's optional note (`perform(userText:statusNote:)`, `AgentTurnInput.user(_, statusNote:)`, whose
+   one caller is Coach); on a continuation it follows the signal in the same system message, after an empty line.
+   With no write card in the window no note is sent, and a typed message ends the request. The note rides that
+   request only and is never stored — the turn's `userText` is the typed text alone.
 
 **On Claude** (`ClaudeRequestBody`, "Provider" above): the leading system messages (1 to 3 above) go to the request's
 top-level `system`, the first one alone marked for caching; the rest go to `messages`, where a continuation's signal
-(and a note after a user message, were one sent) stays a system message. Where a system message would not follow a user message, or the
+(and the cards note after a user message) stays a system message. Where a system message would not follow a user message, or the
 list would not start with one, the fixed marker line "(FitLog: no new message from the user. The app's note
 follows.)" goes in the user role (A11). The marker is never saved and never shown, and OpenAI's request never
 holds it.
 
-Files: `Agent/AgentLoop.swift`, `Agent/ActiveSessionContext.swift`, `Agent/CoachModel.swift` (the note and
-signals), `Agent/ClaudeRequestBody.swift`.
+Files: `Agent/AgentLoop.swift`, `Agent/ActiveSessionContext.swift`, `Agent/CoachModel.swift` (`beginRun`, where the
+note is read and sent), `Agent/CoachCardsNote.swift` (the note's text), `Agent/CoachModelCardsNote.swift` (when it is
+sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed card), `Agent/ClaudeRequestBody.swift`.
 
 ### System prompt and memory injection
 
@@ -1091,11 +1109,36 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
   turns it `.cancelled` in its place (it stays in its exchange) and does nothing else, and a cancelled card is not
   pending, so it never blocks the continuation another card's Confirm starts. The continuation goes through `performContinuation`, so it has the same
   consent, spend and turn accounting as a user turn; it persists an empty `userText`. Its signal
-  (`CoachModel.continuationSignal(forConfirmed:)`) is the same after every confirmed card: "CONTINUATION — there is
-  no new user message. …", then "{verb}: {summary}" for the confirmed card, then the multi-step rule — work ONE step
-  at a time, check the ACTIVE WORKOUT SESSION context, propose ONLY the immediate next step as a single tool call
-  (never more than one step at once, never repeating a step, never starting a new workout while one is active), or
-  say the request is done and stop.
+  (`CoachModel.continuationSignal(forConfirmed:)`, `Agent/CoachModelContinuationSignal.swift`) is the same after
+  every confirmed card, {verb} being `confirmedVerb(for:)` and {summary} the card's summary, exactly:
+  "CONTINUATION — there is no new user message. The user just tapped Confirm on a card and the app saved it:
+  {verb}: {summary}
+  The user's request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context
+  and in the CARDS note below, then do exactly ONE of these: if the request still needs something that no card
+  shows as SAVED or WAITING, propose ALL of it now — in ONE card wherever a tool takes several items, never one card
+  for each item — never proposing again what a card shows as SAVED or WAITING, and never starting a new workout
+  while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop
+  without proposing anything further." (three lines). There is no one-step rule: Coach proposes all that remains.
+- **The cards note (A50).** On EVERY turn `CoachModel.beginRun` starts — a typed message and every continuation (a
+  confirmed card, Allow, a re-read) — it reads `CoachCardsNote.text(for: thread, window:)` from the thread as it
+  stands at that moment (`Agent/CoachCardsNote.swift`, pure; `Agent/CoachModelCardsNote.swift`). The window is the
+  loop's `historyExchangeLimit` (the injected configuration's, else `AgentConfiguration()`'s 10): the note lists
+  every WRITE card of those last exchanges, in thread order and then in each exchange's card order — the Health data
+  card and the memory card are not in it. No write card there → no note (nil, never an empty string), and the
+  request is exactly what it was before the note existed. After a typed message the note is the one system message
+  after the user's message; on a continuation the one system message is the signal, an empty line, then the note
+  (`CoachModel.continuationMessage(signal:cardsNote:)`; no note → the signal alone). The note is never stored and
+  never shown; it lasts as long as the cards, which the app holds in memory only. Its text (model-facing): six head
+  lines — "CARDS — written by the app just now, not by the user. …", then the meaning of WAITING (with "A typed
+  "yes" or "ok" is NOT a tap and saves nothing: tell the user to tap Confirm on the card, and do NOT call the tool
+  again for it."), SAVED, CANCELLED, REFUSED and OUT OF DATE — then for each card an empty line, "Card {n} — {title}
+  — {state}" ({title} from `CoachCardTitle.title(for:)`) and the card's summary, whole. The state: pending →
+  WAITING; confirmed → SAVED; cancelled → CANCELLED; refused with "This card is out of date — nothing was changed."
+  → OUT OF DATE; refused with any other line → "REFUSED: {line}"; gone → "REFUSED: That set no longer exists —
+  nothing was changed." The LOST QUESTION: before the first card of an exchange with no answer text and a user
+  message, the line "The user's message for this card was: “{message}”" — such a turn is not in the conversation
+  history (the visibility rule needs an answer), so the model would not otherwise see what was asked. A continuation's
+  exchange (no user message) and an answered one get no such line.
 - **The Allow start.** An Allow tap on the Health data card (coach.md "The Health data card";
   `CoachModel.allowHealthTapped`, `Agent/CoachModelHealth.swift`) acts only while that card is pending. It first
   records the Health consent (the chosen provider's record, current version), then marks the card allowed, and only
@@ -1123,17 +1166,22 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
   "CONTINUATION — there is no new user message. Priority One Workout read Apple Health again and today's readiness
   differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and
   whether it changes your answer. Do not repeat what stayed the same."
-- **A typed message** carries no note: `startTurn` resets the depth and calls `perform(userText:)`, so the request
-  ends with the user's message ("Messages sent each turn").
+- **A typed message** carries the cards note when the window holds a write card, and nothing else after it:
+  `startTurn` resets the depth and `beginRun` calls `perform(userText:statusNote:)` with the note (nil → none, so the
+  request ends with the user's message; "Messages sent each turn"). A typed "yes" or "ok" confirms nothing — only a
+  tap on Confirm does (coach.md C14); the note tells Coach so. The Allow and re-read continuations above carry the
+  note after their signal, in the same one system message, as the confirm path does; their signals' words are
+  unchanged.
 - **Copying a workout.** A copy is the `copy_workout` tool — one card, one Confirm ("Write tools and the command
   layer": "The one-card copy: propose", "The one-card copy: confirm", "One live copy card"; coach.md C19, C20).
   There is no copy state in `CoachModel` between turns, no copy branch in the continuation signal and no copy note
   on a typed message; `start_session` never copies. "This card is out of date — nothing was changed."
   (`CoachModel.copyCardOutOfDateLine`) is used only by the one-card copy's Confirm checks and its one-live-copy-card
   rule.
-- File: `Agent/CoachModel.swift`; `Agent/CoachModelHealth.swift` (the Allow start);
-  `Agent/CoachModelHealthRecheck.swift` (the re-read start); `Agent/CoachModelCopyCard.swift` (the copy's confirm
-  and one live copy card).
+- File: `Agent/CoachModel.swift`; `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed card);
+  `Agent/CoachCardsNote.swift` and `Agent/CoachModelCardsNote.swift` (the cards note); `Agent/CoachModelHealth.swift`
+  (the Allow start); `Agent/CoachModelHealthRecheck.swift` (the re-read start); `Agent/CoachModelCopyCard.swift` (the
+  copy's confirm and one live copy card).
 
 ### Failures
 
@@ -1407,12 +1455,26 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   the plain card, and its confirm starts an empty workout and changes nothing else; its description ends "To copy a
   past workout use copy_workout, never this tool." and holds no old copy words.** →
   `AgentWorkoutCopyRemovalTests.testStartSession_*`.
-- **A typed message carries no note: the request ends with the user's message, whatever cards are in the thread.**
-  → `AgentWorkoutCopyRemovalTests.testTypedMessage_carriesNoStatusNote`.
-- **The continuation's signal is the generic one after every confirmed card (verb + summary, the multi-step rule,
-  the ACTIVE WORKOUT SESSION context).** → `AgentCopyContinuationTests.testNonCopyContinuationSignal_carriesMultiStepRule`,
+- **The cards note's text (A50): the six head lines word for word; per card an empty line, "Card {n} — {title} —
+  {state}" and the whole summary; waiting, saved, cancelled, refused with its line (a gone card with the set-gone
+  line) and out of date each named right; only the write cards of the last 10 exchanges; no note with none; the lost
+  question before the first card of an unanswered exchange with a user message only.** →
+  `CoachCardsNoteTextTests` (P7). A change to the note's words is a change to this doc and to that test together.
+- **A typed message with a write card in the window ends with the user's message and then ONE system message, the
+  cards note; with none it ends with the user's message; the stored `userText` is the typed text alone; never a copy
+  status note.** → `CoachCardsNoteSendTests.testTypedTurn_*` (P8);
+  `AgentWorkoutCopyRemovalTests.testTypedMessage_withCardsInTheThread_carriesTheCardsNoteAfterIt`.
+- **The continuation's signal is the generic one after every confirmed card (verb + summary, the rule for what the
+  request still needs — propose ALL of it, in one card wherever a tool takes several items, never again what a card
+  shows as SAVED or WAITING — and the ACTIVE WORKOUT SESSION context), with no one-step rule; every continuation
+  sends the signal, an empty line and the cards note (the signal alone with no write card in the window), the
+  Health ones included.** → `CoachCardsNoteSendTests.testContinuationSignal_*`,
+  `testConfirmedCardContinuation_endsWithSignalEmptyLineNote` (P9), `testHealthAllowContinuation_*` (P10);
+  `AgentCopyContinuationTests.testContinuationSignal_carriesTheRemainingWorkRule`,
   `testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues`;
   `AgentWorkoutCopyRemovalTests.testContinuationSignal_afterConfirmedStartAndLogSet_isTheGenericOne`.
+- **The cards note is never stored and never shown; it ends when the app is restarted, as the cards do (A50).** A
+  change that saves it, renders it or rebuilds it from the turn log must amend A50 first.
 - **An agent write needs a token; blocked commands never write** (A35, A36). →
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,
@@ -1530,7 +1592,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - `response.incomplete` is counted as completed. → roadmap: (l)
 - A failed turn's partial text stays in history and is re-sent. → roadmap: (n)
 - An API-key server proxy is required before release. → roadmap: (p)
-- Confirmed writes are not visible to Coach on later turns. → roadmap: NEXT (investigate)
+- What the user did with a card (confirmed, cancelled, refused) is visible to Coach on later turns only while the
+  app runs, through the cards note (A50); after a restart the cards, and so the note, are gone. → roadmap: (ba)
 - `write_exercise_note`'s snap maps a valid but different key onto the sole logged variation. → roadmap:
   "LOW-PRIORITY follow-up — tighten write_exercise_note's resolve-and-snap"
 - Stale code comments, code comments citing old section names of this doc, and "agent-layer #N" / "LOCKED #N"

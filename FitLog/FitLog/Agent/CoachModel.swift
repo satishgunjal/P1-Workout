@@ -570,8 +570,8 @@ final class CoachModel {
 
     // MARK: - Auto-continuation (Phase 5.3c)
 
-    /// After a CONFIRMED write, run ONE continuation turn so Coach proposes the immediate next step of a
-    /// multi-step request — or recognises the task is done and stops — with no user nudge. Fires ONLY when
+    /// After a CONFIRMED write, run ONE continuation turn so Coach proposes what the request still needs
+    /// — or recognises the task is done and stops — with no user nudge. Fires ONLY when
     /// NO confirm card is left pending anywhere in the thread (D1), so a request that proposes several
     /// cards continues once, after the LAST is confirmed (card-count-agnostic). It routes through
     /// `AgentLoop.performContinuation` (D2), inheriting consent, the spend cap, and one-`AgentTurn`
@@ -594,24 +594,7 @@ final class CoachModel {
             return
         }
         continuationDepth += 1
-        beginRun(.continuation(continuationSignal(forConfirmed: proposal)))
-    }
-
-    /// The outcome signal handed to a continuation turn (D3). It (b) names the action just confirmed and
-    /// applied — the Swift-built verb + the card summary, both already display copy — and (c) carries the
-    /// standing propose-next-step-or-stop instruction. The loop places it as a SYSTEM message, never as
-    /// user text (d). The model reads the resulting WORKOUT state from the ambient ACTIVE WORKOUT SESSION
-    /// block, which the loop rebuilds from the store each turn and so already reflects this write.
-    /// The same generic signal after every confirmed card (the one-card copy's included).
-    func continuationSignal(forConfirmed proposal: WriteProposal) -> String {
-        let verb = Self.confirmedVerb(for: proposal.command)
-        let base = """
-        CONTINUATION — there is no new user message. You just carried out one step of the user's request on their behalf and the user confirmed it, so it has been APPLIED:
-        \(verb): \(proposal.summary)
-        """
-        return base + "\n" + """
-        Work through a multi-step request ONE step at a time. The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a SINGLE tool call (the user will confirm it) — never more than one step at once, never repeating a step already applied, and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
-        """
+        beginRun(.continuation(continuationSignal(forConfirmed: proposal)))   // `CoachModelContinuationSignal.swift`
     }
 
     // `cancelWrite` (Cancel keeps the card, `.cancelled`) lives in `CoachModelCardCancel.swift`.
@@ -642,6 +625,8 @@ final class CoachModel {
     /// entry is called and whether a question renders above the streaming answer.
     private func beginRun(_ kind: RunKind) {
         cutConversationIfHealthAnswersLackConsent()   // A49, before any request (`CoachModelHealth.swift`)
+        // A50: the cards note, read from the thread as it stands NOW, before this turn joins it; never stored.
+        let note = cardsNote(window: configuration?.historyExchangeLimit)   // `CoachModelCardsNote.swift`
         answer = ""
         reason = nil
         reasonFollowUp = nil
@@ -682,8 +667,9 @@ final class CoachModel {
                                       health: healthSeam)
             let outcome: AgentRunOutcome
             switch kind {
-            case .user(let question):       outcome = await loop.perform(userText: question)   // no system note
-            case .continuation(let signal): outcome = await loop.performContinuation(signal: signal)
+            case .user(let question):       outcome = await loop.perform(userText: question, statusNote: note)
+            case .continuation(let signal):
+                outcome = await loop.performContinuation(signal: Self.continuationMessage(signal: signal, cardsNote: note))
             }
             continuation.finish()
             await consumer.value      // drain buffered deltas before settling

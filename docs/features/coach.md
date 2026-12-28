@@ -587,15 +587,24 @@ Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Agent/Co
 
 ### Continuations as the user sees them
 
-- After the user confirms a card, Coach may propose the next step on its own — or say the task is done — with no
-  nudge. It never acts without a tap: the next step is another card (agent-layer A11).
+- After the user confirms a card, Coach may propose what the request still needs on its own — all of it, in one card
+  wherever a tool takes several items — or say the task is done, with no nudge. It never acts without a tap: what it
+  proposes is another card (agent-layer A11).
+- Coach is told what the user did with every card it can still see (agent-layer A50): on every turn — a typed
+  message and every continuation — the app sends it a note, never shown and never stored, listing each card of the
+  last 10 exchanges with its title, its text and whether it is waiting, saved, cancelled, refused (with the line the
+  user saw) or out of date. So Coach does not offer again what was saved or is still waiting. The note lasts while the
+  app runs; after a restart the cards are gone, and so is the note (roadmap (ba)).
+- A typed "yes" or "ok" is not a tap and confirms nothing (C14). The note tells Coach so: with a card still waiting,
+  Coach tells the user to tap Confirm on the card, and does not offer the card again.
 - It fires only when no card is pending in the LATEST exchange; a stale card on an older exchange does not block
   it. Cancel, a gone card and a rejected card never continue. Cancel keeps its card (cancelled, "Confirmation
   cards") and still starts nothing; a cancelled card is not pending, so it never blocks the continuation another
   card's Confirm starts.
 - A continuation keeps running if Coach is closed (C9). The mechanics are agent-layer "Continuations and copy
   machinery".
-- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCardCancel.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelContinuationSignal.swift`,
+  `Agent/CoachCardsNote.swift`, `Agent/CoachModelCardsNote.swift`.
 
 ### The copy flow from the user's side
 
@@ -736,7 +745,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   model behaviour is proven on device.
 - **Starting a workout never copies one: the start card is always the plain one, and its confirm starts an empty
   workout.** → `AgentWorkoutCopyRemovalTests.testStartSession_*`.
-- **A typed message carries no note after it.** → `AgentWorkoutCopyRemovalTests.testTypedMessage_carriesNoStatusNote`.
+- **A typed message carries no copy status note; with a write card in the last 10 exchanges, the one system message
+  after it is the cards note, and with none nothing follows it.** →
+  `AgentWorkoutCopyRemovalTests.testTypedMessage_withCardsInTheThread_carriesTheCardsNoteAfterIt`;
+  `CoachCardsNoteSendTests.testTypedTurn_*`.
+- **Coach is told of every card (A50): the note's words name each state rightly — a waiting card is never called
+  saved — and tell Coach that a typed "yes" is not a tap; every continuation (Confirm, Allow, the re-read) carries the
+  note after its signal; the note is never stored and never on screen.** → `CoachCardsNoteTextTests`,
+  `CoachCardsNoteSendTests`. What Coach then says and proposes → NO GUARD in the gate (model behaviour, proven on
+  device).
+- **After a confirmed card the signal asks for all that remains, in one card wherever a tool takes several items —
+  never one step at a time.** → `CoachCardsNoteSendTests.testContinuationSignal_*`;
+  `AgentCopyContinuationTests.testContinuationSignal_carriesTheRemainingWorkRule`.
 - **Confirm/Cancel per card; Cancel ends only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_marksACancelled_leavesBPending`,
   `testConfirmByID_afterASiblingWasCancelled_writesOnlyItsOwnCard`, `testMixedOutcomes_oneConfirmedOneGone`.
@@ -786,7 +806,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - The Coach tab TITLE is not accent-tinted (the icon is; SwiftUI offers no per-item title colour). → roadmap: (az)
 - The error line is not kept when Coach is reopened. → roadmap: (m)
-- Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved.
+- Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved,
+  and Coach is no longer told of those cards (the cards note, A50, holds only the cards the app still has).
   → roadmap: (ba)
 - Discard and delete cards have no destructive styling. → roadmap: "the destructive-red discard card"
 - A live one-tap ACT starter is deferred. → roadmap: (bb)

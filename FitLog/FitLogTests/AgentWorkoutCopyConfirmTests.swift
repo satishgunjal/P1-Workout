@@ -374,9 +374,10 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
     // MARK: - P23 — after the tap
 
     /// P23a — a confirmed copy with no other card pending starts exactly ONE continuation, whose signal (its last
-    /// system message) holds "Copied: " + the card's first line and the multi-step rule. PLANT: a confirmed copy that
-    /// starts no continuation → RED.
-    func testAfterTap_confirmedCopy_startsExactlyOneContinuation_signalHoldsCopiedFirstLineAndMultiStepRule() async throws {
+    /// system message) holds "Copied: " + the card's first line and the rule for what the request still needs.
+    /// RENAMED from `…signalHoldsCopiedFirstLineAndMultiStepRule`: the one-step rule is gone (feature
+    /// "coach-cards-whole-request", decision 11). PLANT: a confirmed copy that starts no continuation → RED.
+    func testAfterTap_confirmedCopy_startsExactlyOneContinuation_signalHoldsCopiedFirstLineAndTheRemainingWorkRule() async throws {
         let ctx = try makeContext()
         let source = try seedSource(ctx)
         let proposal = try await makeCard(ctx, source)
@@ -399,8 +400,11 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
         let firstLine = try XCTUnwrap(proposal.summary.components(separatedBy: "\n").first)
         XCTAssertTrue(firstLine.hasPrefix("Copy of "), firstLine)
         XCTAssertTrue(signal.contains("Copied: " + firstLine), signal)
-        XCTAssertTrue(signal.contains("ONE step at a time"), signal)
-        XCTAssertTrue(signal.contains("propose ONLY the immediate next step"), signal)
+        XCTAssertTrue(signal.contains("propose ALL of it now"), signal)
+        XCTAssertTrue(signal.contains("in ONE card wherever a tool takes several items, never one card for each item"), signal)
+        XCTAssertTrue(signal.contains("never proposing again what a card shows as SAVED or WAITING"), signal)
+        XCTAssertFalse(signal.contains("ONE step at a time"), signal)
+        XCTAssertFalse(signal.contains("propose ONLY the immediate next step"), signal)
     }
 
     /// P23b — Cancel keeps the copy card in its place as `.cancelled`, stores nothing and starts no continuation.

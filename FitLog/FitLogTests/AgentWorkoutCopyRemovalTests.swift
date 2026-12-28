@@ -7,8 +7,10 @@ import SwiftData
 /// - P26 — `start_session` no longer copies: no `sourceSessionId` in its schema; a call that still passes one records
 ///   the plain start card, and confirming it starts an empty workout and nothing else; its description points to
 ///   `copy_workout`.
-/// - P27 — a typed message carries no system note after it, whatever cards are in the thread.
-/// - P28 — after a confirmed start or log_set card the continuation's signal is the generic one.
+/// - P27 — a typed message carries no copy status note; with cards in the thread, the one system message after it is
+///   the cards note (feature "coach-cards-whole-request", agent-layer.md A50).
+/// - P28 — after a confirmed start or log_set card the continuation's signal is the generic one, sent with the cards
+///   note after an empty line.
 ///
 /// In-memory SwiftData; a queue-scripted, request-recording provider; NO live network (LOCKED #5).
 @MainActor
@@ -199,13 +201,15 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
         XCTAssertFalse(d.contains("Skip this set"), d)
     }
 
-    // MARK: - P27 — a typed message carries no note
+    // MARK: - P27 — a typed message carries no copy status note, and the cards note after it
 
-    /// RENAMED from `AgentCopyResumeTests.testStatusNote_absentWithoutACopy`: there is no copy status note any more, so
-    /// the test now holds the thread that used to carry one — a confirmed start_session card proposed WITH a source
-    /// (a workout active) and a pending log_set card — and proves the typed message still ends the request.
-    /// PLANT: send a system note after a typed message again → RED.
-    func testTypedMessage_carriesNoStatusNote() async throws {
+    /// RENAMED from `testTypedMessage_carriesNoStatusNote` (itself from `AgentCopyResumeTests.
+    /// testStatusNote_absentWithoutACopy`): its premise reversed — a typed message now carries the cards note (A50).
+    /// The thread is the one that used to carry a copy status note — a confirmed start_session card proposed WITH a
+    /// source (a workout active) and a pending log_set card — and the request ends with the user's message and then
+    /// ONE system message, the cards note (start SAVED, log WAITING); still no copy status note anywhere.
+    /// PLANT: send the copy status note again, or send the typed message without the cards note → RED.
+    func testTypedMessage_withCardsInTheThread_carriesTheCardsNoteAfterIt() async throws {
         let ctx = try makeContext()
         let source = try seedFinishedSource(ctx)
         let start = try await startCardWithSource(ctx, source: source)
@@ -227,6 +231,10 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
         XCTAssertEqual(cards.first { $0.id == logCard.id }?.state, .pending, "the log_set card is pending")
         XCTAssertEqual(provider.sendCount, 0, "no continuation while a card waits")
 
+        let note = try XCTUnwrap(CoachCardsNote.text(for: m.thread), "the thread holds two cards")
+        XCTAssertTrue(note.contains("Card 1 — Start a workout? — SAVED"), note)
+        XCTAssertTrue(note.contains("Card 2 — Log this set? — WAITING"), note)
+
         let typed = "How many sets have I done?"
         m.input = typed
         m.sendTapped()
@@ -234,11 +242,11 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
 
         let messages = try XCTUnwrap(provider.requests.first).messages
         let last = try XCTUnwrap(messages.last)
-        XCTAssertEqual(role(of: last), .user, "the request ends with the user's message")
-        XCTAssertEqual(content(of: last), typed, "exactly the typed text")
+        XCTAssertEqual(role(of: last), .system, "the request ends with a system message")
+        XCTAssertEqual(content(of: last), note, "…that is the cards note")
         let lastUser = try XCTUnwrap(messages.lastIndex { role(of: $0) == .user })
-        XCTAssertFalse(messages[(lastUser + 1)...].contains { role(of: $0) == .system },
-                       "no system message follows the user's message")
+        XCTAssertEqual(content(of: messages[lastUser]), typed, "the user's message is exactly the typed text")
+        XCTAssertEqual(lastUser, messages.count - 2, "ONE message follows the user's message")
         for request in provider.requests {
             XCTAssertFalse(request.messages.contains { content(of: $0).contains("COPY STATUS") }, "no copy status note")
         }
@@ -271,6 +279,7 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
         let logCard = try XCTUnwrap(ex.proposals.first { $0.command == .logSet })
         let sends = provider.sendCount
         m.confirmWrite(ex.id, logCard.id)
+        let noteAtConfirm = try XCTUnwrap(CoachCardsNote.text(for: m.thread), "the thread holds the two saved cards")
         await wait { provider.sendCount > sends && m.phase == .completed }
         XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == active })), 1,
                        "the confirmed set is stored")
@@ -279,15 +288,22 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
             let signal = m.continuationSignal(forConfirmed: card)
             let verb = CoachModel.confirmedVerb(for: card.command)
             XCTAssertTrue(signal.contains("\(verb): \(card.summary)"), "names the verb and the summary — got \(signal)")
-            XCTAssertTrue(signal.contains("ONE step at a time"), signal)
-            XCTAssertTrue(signal.contains("propose ONLY the immediate next step"), signal)
-            XCTAssertTrue(signal.contains("never more than one step at once"), signal)
+            XCTAssertTrue(signal.contains("propose ALL of it now"), signal)
+            XCTAssertTrue(signal.contains("in ONE card wherever a tool takes several items, never one card for each item"),
+                          signal)
+            XCTAssertTrue(signal.contains("never proposing again what a card shows as SAVED or WAITING"), signal)
+            XCTAssertTrue(signal.contains("never starting a new workout while one is active"), signal)
             XCTAssertTrue(signal.contains("ACTIVE WORKOUT SESSION context"), signal)
+            XCTAssertFalse(signal.contains("ONE step at a time"), signal)
+            XCTAssertFalse(signal.contains("propose ONLY the immediate next step"), signal)
+            XCTAssertFalse(signal.contains("never more than one step at once"), signal)
             XCTAssertFalse(signal.contains("COPYING A WORKOUT"), signal)
         }
-        // The signal really sent after the log_set confirm is that generic one.
+        // What was really sent after the log_set confirm: that generic signal, an empty line, the cards note.
+        XCTAssertTrue(noteAtConfirm.contains("Card 1 — Start a workout? — SAVED"), noteAtConfirm)
+        XCTAssertTrue(noteAtConfirm.contains("Card 2 — Log this set? — SAVED"), noteAtConfirm)
         let sent = try XCTUnwrap(provider.requests[sends].messages.last)
         XCTAssertEqual(role(of: sent), .system)
-        XCTAssertEqual(content(of: sent), m.continuationSignal(forConfirmed: logCard))
+        XCTAssertEqual(content(of: sent), m.continuationSignal(forConfirmed: logCard) + "\n\n" + noteAtConfirm)
     }
 }
