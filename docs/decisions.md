@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-copy-one-card, slice 5: the copy card on Coach's screen](#2026-12-28--coach-copy-one-card-slice-5-the-copy-card-on-coachs-screen)
 - [2026-12-28 — coach-copy-one-card, slice 4: the tool, the card and Confirm](#2026-12-28--coach-copy-one-card-slice-4-the-tool-the-card-and-confirm)
 - [2026-12-28 — coach-copy-one-card, slice 3: the one-card copy's write](#2026-12-28--coach-copy-one-card-slice-3-the-one-card-copys-write)
 - [2026-12-28 — coach-copy-one-card, slice 2: the one-card copy's words](#2026-12-28--coach-copy-one-card-slice-2-the-one-card-copys-words)
@@ -450,7 +451,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 433 entries -->
+<!-- index: 434 entries -->
+
+---
+
+## 2026-12-28 — coach-copy-one-card, slice 5: the copy card on Coach's screen
+WHY: slice 5 of 6 of the feature "coach-copy-one-card" (its decisions and slice 1 are the 2026-12-27 entry "Coach copies a workout in one card", and slices 2 to 4 are the 2026-12-28 entries "coach-copy-one-card, slice 2: the one-card copy's words", "coach-copy-one-card, slice 3: the one-card copy's write" and "coach-copy-one-card, slice 4: the tool, the card and Confirm", all below; none is changed — this log is append-only, so slice 5's choices are recorded here). This is the screen side of the one-card copy: the card's own title and the line Coach shows after Confirm. Built in 60f6d67.
+DECISION:
+- (1) A one-card copy card has its own title, "Copy this workout?", never the default "Log this set?". WHY: the card copies a whole workout, and a set-log title would misread it.
+- (2) After Confirm a one-card copy shows its own line, `AgentWorkoutCopyScreen.confirmedLine` (the words' `confirmedText`): "Copied — " and the head line without "Copy of ", an empty line, then the card's blocks, note line and "Not copied" lines exactly as the card showed them, never the saved-as line; every other card keeps `AgentPastWorkoutWords.confirmedLine`. The proposal's summary is not changed (the continuation signal reads it). WHY: "Copied — Copy of …" repeats itself, and the saved-as line is no longer true once the copy is saved.
+- (3) The line is built in the unit the card's summary was built in (the unit whose `cardText` equals the summary), so a unit-setting change after the card was shown does not change the repeated lines. WHY: the line repeats what the user approved.
+- (4) The UI-test state's card is built through `copy_workout`'s real handler (`AgentWorkoutCopyTool.execute`) from the seeded history's newest finished workout, never a literal summary. WHY: the pictures and the UI test then prove the real words.
+BUILT — SLICE 5 (60f6d67): the one-card copy on Coach's screen — the card's own title "Copy this workout?" (`CoachView`'s `confirmTitle`), and after Confirm the line "Copied — {date} — {count} · {minutes} min" with the card's list under it and no saved-as line (new file `Agent/AgentWorkoutCopyScreen.swift`; `CoachView`'s confirmed note takes the line); one UI-test state, `-uitestCoachCopyCard` (with `-uitestSeedHistory`), whose card is built by the real plan and words, with a change, a set left out and the note (new file `Agent/CoachUITestStateCopyCard.swift`, simulator debug builds only; `CoachUITestState` and `CoachComposition` seed it); `docs/features/coach.md` "Confirmation cards" updated. New unit tests `AgentWorkoutCopyScreenTests`; two UI tests in `CoachScreenshotTests`, `testCopyCard_pending_showsTitleChangeLeftOutAndNote` and `testCopyCard_afterConfirm_showsCopiedLineWithTheList`, and their pictures `coach-24-copy-card-dark` and `coach-25-copy-confirmed-dark`.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their one follow-up is (f809) in `docs/roadmap.md`, recorded there word for word as the reviews gave it; in short: (f809) `FitLog/FitLog/Agent/AgentWorkoutCopyScreen.swift` — the line after Confirm is rebuilt on every draw from the exercise names as they are now, and shows only while that rebuilt card text still matches the stored summary exactly; if a custom exercise in the copy is renamed or archived, or its variation choices change, between the card being made and a later draw in the same Coach session, the match fails and `CoachView` falls back to `AgentPastWorkoutWords.confirmedLine` with the whole card text, so the row reads "Copied — Copy of {date} — …" and repeats the saved-as line, against decision 10; the data is not affected, only the transcript line; no test covers this fallback (score 4).
+ALSO RECORDED:
+- (1) Slice 5 of 6 of the feature "coach-copy-one-card" is done; slice 6 follows.
+- (2) New roadmap follow-up (f809), from this slice's reviews; no roadmap item is closed.
+- (3) No phone check added this slice: the feature's phone items come with its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
