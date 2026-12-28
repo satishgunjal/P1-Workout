@@ -46,6 +46,9 @@ struct WriteCommandExecutor {
     /// forced). nil → the context's own `save()`. Unit tests pass a throwing one; the logger's simulator-only UI-test
     /// seam (`LoggerSetWriteExecutor`, `Views/ActiveWorkoutSetWrites.swift`) passes one that fails once.
     private let saveSetWrite: (() throws -> Void)?
+    /// The one save `copyWorkout` runs (a real SwiftData save error can't be forced). nil → the context's own `save()`.
+    /// Unit tests pass a throwing one.
+    private let saveCopyWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
         repository.audioDirectoryOverride = audioDirectoryOverride
@@ -53,13 +56,15 @@ struct WriteCommandExecutor {
     }
 
     /// `notifier` defaults to the live `NotificationService` calls; only a test passes another — or an
-    /// `audioDirectoryOverride`, or a `saveSetWrite`.
+    /// `audioDirectoryOverride`, or a `saveSetWrite`, or a `saveCopyWrite`.
     init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier(),
-         audioDirectoryOverride: URL? = nil, saveSetWrite: (() throws -> Void)? = nil) {
+         audioDirectoryOverride: URL? = nil, saveSetWrite: (() throws -> Void)? = nil,
+         saveCopyWrite: (() throws -> Void)? = nil) {
         self.context = context
         self.notifier = notifier
         self.audioDirectoryOverride = audioDirectoryOverride
         self.saveSetWrite = saveSetWrite
+        self.saveCopyWrite = saveCopyWrite
     }
 
     /// The save of a set write: the injected one, else the context's own.
@@ -419,6 +424,24 @@ struct WriteCommandExecutor {
             try context.save()
         }
         cancelWorkoutAlerts(ifWasActive: wasActive)
+    }
+
+    /// Store a one-card copy (built by `AgentWorkoutCopyBuilder`): insert the new finished workout and every set, then
+    /// save ONCE. A failed save takes every inserted object back out (a new, unsaved model is discarded by `delete`) and
+    /// rethrows, so nothing of the copy is stored. No notifier call: the copy is finished, never active.
+    func copyWorkout(session: WorkoutSession, sets: [WorkoutSet], origin: WriteOrigin,
+                     confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.copyWorkout, origin: origin, confirmed: confirmed) {
+            context.insert(session)
+            for set in sets { context.insert(set) }
+            do {
+                if let saveCopyWrite { try saveCopyWrite() } else { try context.save() }
+            } catch {
+                for set in sets { context.delete(set) }
+                context.delete(session)
+                throw error
+            }
+        }
     }
 
     // MARK: - Notes — written text (Slice 2 — inline view-writes)

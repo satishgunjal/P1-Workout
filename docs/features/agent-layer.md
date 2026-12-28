@@ -794,12 +794,15 @@ within 0.10; below 0.55, a miss. Two candidates with the same name are ambiguous
 
 ### Write tools and the command layer
 
-**The command layer.** `WriteCommand` lists every write (36 cases) with its confirm class: 31 confirmable and 5
+**The command layer.** `WriteCommand` lists every write (37 cases) with its confirm class: 32 confirmable and 5
 blocked (`disableAppLock`, `restoreReplaceBackup`, `eraseCoachData`, `restorePreRestoreSnapshot`,
 `raiseSpendCap`), each blocked case with a redirect string. `WriteCommandExecutor` funnels every write through one
 private `run(_:origin:confirmed:_:)`: `.userUI` and `.system` write unchanged (a tap is its own confirmation);
 `.agent` + blocked throws `WriteGateError.blocked`; `.agent` + confirmable without a token throws
-`confirmationRequired`. The token, `ConfirmedAgentWrite`, has a private initializer and is minted only inside
+`confirmationRequired`. The one-card copy's write, `copyWorkout(session:sets:origin:confirmed:)` (command
+`copyWorkout`), inserts the new finished workout and all its sets and saves once; a failed save takes every
+inserted object back out and rethrows, so nothing of the copy is stored; it calls no notifier. The token,
+`ConfirmedAgentWrite`, has a private initializer and is minted only inside
 its own `confirm…` functions. Each re-resolves its target before minting; where there is no target to resolve, it
 re-validates instead (`create_routine`, `create_custom_exercise` — the name rule and the validator run again);
 `confirmStartSession` re-checks the one-active guard. `confirmLogBodyweight` re-validates nothing: the weight was

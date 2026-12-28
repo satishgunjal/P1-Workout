@@ -76,6 +76,8 @@ enum WriteCommand: String, CaseIterable {
     // Session lifecycle (Slice 2)
     case startSession
     case finishSession
+    /// The one-card copy of a finished workout, stored as a new finished workout with all its sets in one save.
+    case copyWorkout
     // Notes — written text (Slice 2)
     case insertNote
     case updateNoteText
