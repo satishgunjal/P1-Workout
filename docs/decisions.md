@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — coach-cards-whole-request, slice 4: the sets card](#2026-12-28--coach-cards-whole-request-slice-4-the-sets-card)
 - [2026-12-28 — coach-cards-whole-request, slice 3: the routine card and the add-exercises card](#2026-12-28--coach-cards-whole-request-slice-3-the-routine-card-and-the-add-exercises-card)
 - [2026-12-28 — coach-cards-whole-request, slice 2: Coach is told what happened to every card](#2026-12-28--coach-cards-whole-request-slice-2-coach-is-told-what-happened-to-every-card)
 - [2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped](#2026-12-28--coachs-cards-one-card-for-a-whole-request-and-coach-knows-what-was-tapped)
@@ -455,7 +456,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 438 entries -->
+<!-- index: 439 entries -->
+
+---
+
+## 2026-12-28 — coach-cards-whole-request, slice 4: the sets card
+WHY: slice 4 of 5 of the feature "coach-cards-whole-request" (its decisions and slice 1 are the 2026-12-28 entry "Coach's cards: one card for a whole request, and Coach knows what was tapped", slice 2 is the 2026-12-28 entry "coach-cards-whole-request, slice 2: Coach is told what happened to every card", and slice 3 is the 2026-12-28 entry "coach-cards-whole-request, slice 3: the routine card and the add-exercises card", all below; none is changed — this log is append-only, so slice 4's facts are recorded here, as a dated addition to the feature's entry). This slice builds the sets card of that entry's DECISION (3). Built in bdd7bae.
+DECISION (decided in the build, slice 4):
+- (1) `log_sets` answers a finished workout's id with `"error"`, its model-facing message naming `log_set` (several sets go only into the workout in progress; a set for a finished workout goes through `log_set`, one at a time), and then checks each set in order as `log_set` checks one — `"unavailable"` for an unknown session or exercise, `"rejected"` for a refused key — each with `setIndex`. No card is made for any refusal.
+- (2) One set keeps `log_set`'s own card ("Log this set?", command `logSet`); two or more make ONE card, "Log these sets?".
+- (3) The card's `{set}` text is cut from the single card's own summary — `ConfirmedAgentWrite.summary(for:displayUnit:)` minus its "Log {label}: " — so the two can never differ.
+- (4) At the tap every set is checked — the workout gone, the workout finished, an exercise gone, a key refused, with the existing `WriteResolveError` lines — before any set is built, so a refusal stores none of the card's sets, the valid ones included.
+- (5) The sets are stored through one new executor method, `logSets`, behind the gate, in ONE save through the same injectable save as the routine cards (`saveBatchWrite`); on a failed save every set is taken back out and the workout's `lastInteractionAt` is put back; after a good save the stale-workout alert is rescheduled once, for all the card's sets.
+- (6) C21 pasted in `docs/features/coach.md`: the routine cards (slice 3) and the sets card now both exist.
+- (7) Room in the three big files made by moving code word for word: the gate-error enums (`WriteGateError`, `BlockedWriteError`) out of `Agent/ConfirmedAgentWrite.swift` into `Agent/ConfirmedAgentWriteGateErrors.swift` (ceiling 1,217 → 1,209 in `scripts/file-size-ceilings.txt`); two argument helpers (`number`, `seconds`) out of `Agent/WriteToolExecutor.swift` into `Agent/WriteToolExecutorArgumentNumbers.swift`; the pending-card rule (`hasPendingCardInLatestExchange`) out of `Agent/CoachModel.swift` into `Agent/CoachModelPendingCardRule.swift`.
+BUILT — SLICE 4 (bdd7bae): the sets card. A new tool `log_sets(sessionId, sets)` offers ONE card for several sets of the workout in progress, "Log these sets?": one block per variation in the order they first appear, its label, then "{i}. {set}" counted within the block. Confirm (`ConfirmedAgentWrite.confirmLogSets`) re-checks the workout, every exercise and every key ("That workout no longer exists, so nothing was changed.", "That workout has finished, so nothing was changed.", "That exercise no longer exists, so nothing was changed.") and stores every set in ONE save, all or nothing; "Couldn't save — please try again" on a failed save; the line after Confirm is "Logged — {count}". `log_set`'s description names `log_sets`. New files `Agent/AgentSetsCardArgs.swift`, `Agent/AgentSetsCardWords.swift`, `Agent/WriteToolExecutorSetsCard.swift`, `Agent/ConfirmedAgentWriteSetsCard.swift`, `Agent/WriteCommandExecutorSetsCard.swift` and `Agent/CoachUITestStateSetsCard.swift`, beside the three files of moved code above. New unit tests `AgentSetsCardProposeTests`, `AgentSetsCardConfirmTests` and `AgentSetsCardDescriptionTests`; the UI-test state `-uitestCoachSetsCard`, a new test in `CoachCardsUITests` and the picture `coach-28-sets-card-dark`. `docs/features/agent-layer.md` and `docs/features/coach.md` updated. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f824) and (f825) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f824) `FitLog/FitLog/Agent/WriteToolExecutorSetsCard.swift` — the new code (the `log_sets` handler, the tap-time set builder, the one-save body) is in `WriteToolExecutorSetsCard.swift`, `ConfirmedAgentWriteSetsCard.swift` and `WriteCommandExecutorSetsCard.swift`, not in an `Agent/AgentSetsCard*.swift` file as decision 30 says, `WriteCommandExecutor*` is not one of its prefixes at all, and the code moved into `WriteToolExecutorArgumentNumbers.swift` changed its access level from private to internal; only the layout departs (score 1); (f825) `docs/features/coach.md` — the docs' file lists don't name the new `Agent/CoachModelPendingCardRule.swift`, which now holds `hasPendingCardInLatestExchange`; both docs still name the rule correctly (score 1).
+ALSO RECORDED:
+- (1) Slice 4 of 5 of the feature "coach-cards-whole-request" is done; slice 5 follows.
+- (2) No roadmap item is closed at this slice.
+- (3) New roadmap follow-ups: (f824) and (f825), from this slice's reviews; (f826), the feature file's section-11 follow-up for slice 4 — the app cannot tell whether Coach used `log_sets`, `create_routine` with entries or `add_entries` where it should, nor whether it tells the user to tap after a typed "yes"; the descriptions and the cards note say so, the older-identical-card rule is the safety net, and the phone checks of 2026-12-28 try it; (f827), from the record round — `docs/features/notifications.md` does not yet say that a confirmed sets card reschedules the stale-workout alert once for all its sets; `docs/features/agent-layer.md` says it (unscored, for the operator).
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
