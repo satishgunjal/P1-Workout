@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped](#2026-12-28--coachs-cards-one-card-for-a-whole-request-and-coach-knows-what-was-tapped)
 - [2026-12-28 — coach-copy-one-card, slice 6: the step-by-step copy is removed](#2026-12-28--coach-copy-one-card-slice-6-the-step-by-step-copy-is-removed)
 - [2026-12-28 — coach-copy-one-card, slice 5: the copy card on Coach's screen](#2026-12-28--coach-copy-one-card-slice-5-the-copy-card-on-coachs-screen)
 - [2026-12-28 — coach-copy-one-card, slice 4: the tool, the card and Confirm](#2026-12-28--coach-copy-one-card-slice-4-the-tool-the-card-and-confirm)
@@ -452,7 +453,36 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 435 entries -->
+<!-- index: 436 entries -->
+
+---
+
+## 2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was tapped
+WHY: the analysis of 2026-12-28 found that one tool call makes one card, so a routine with three exercises took 4 cards, 4 taps and 4 automatic answers, and three sets took three cards; that after a Confirm the app told Coach to go one step at a time; and that Coach learned of a tap only after a Confirm that left no card waiting, so a typed "yes", a Cancel and a refused card told it nothing, and it offered the same write twice (on device: a second set, a second "Push Day"). This entry records the operator's decisions of 2026-12-28 for the whole feature "coach-cards-whole-request", built slice by slice (5 slices); it is recorded at slice 1, how a Coach card ends, built in 0ed3f1d.
+DECISION (the operator's, 2026-12-28):
+- (1) The scope: seven items in five slices.
+- (2) One card per KIND of request (a sets card, a routine card), not one card for everything Coach proposes.
+- (3) The sets card, the routine card and the add-exercises card: each written by the app and saved by one Confirm, all or nothing (C21).
+- (4) A note the app writes fresh on every turn, listing each card and its state; it is never stored (A50; A13 amended).
+- (5) The one-step rule is removed from the signal after a Confirm.
+- (6) A cancelled card stays, dimmed, with one line.
+- (7) An older identical card goes out of date.
+- (8) The stuck card gets its line.
+- (9) Coach deletes a finished workout, and an exercise from one, through a red card that names what goes and says it cannot be undone, with no second confirmation; one workout per card; refused when the workout changed (C22; A38, HI3 and HI8 amended). This reverses the limit of 2026-12-01 that kept those two deletes in History.
+- (10) Every card whose title begins "Delete" or "Discard" is red.
+- (11) A35 and the 2026-09-03 rule "one tap = one write; no batch-confirm" stand, because a sets card, a routine card, an add-exercises card and a delete card are one write each. What was rejected then, one control confirming several separate cards, stays rejected.
+BUILT SO FAR — SLICE 1 (0ed3f1d): how a Coach card ends — DECISIONS (6), (7) and (8), and one title function. One place for a card's title, `CoachCardTitle` (`Agent/CoachCardTitle.swift`); `CoachView`'s `confirmTitle` goes. Cancel keeps the card in its place, cancelled and dimmed, with its title and text, no buttons and the line "Cancelled — nothing was changed." (`Agent/CoachModelCardCancel.swift`, `Views/CoachWriteCardCancelled.swift`); a cancelled card is not pending. An older identical waiting card goes out of date at settle: "This card is out of date — nothing was changed." (`Agent/CoachModelOlderIdenticalCards.swift`). A "Log this set?" card whose exercise left the library ends refused with "That exercise no longer exists, so nothing was changed." (`Agent/ConfirmedAgentWriteExerciseGone.swift`). The three old cancel tests renamed: `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB` → `testTwoCards_cancelA_marksACancelled_leavesBPending`, `AgentMultiCardCarryTests.testConfirmByID_survivesSiblingRemovalCompaction` → `testConfirmByID_afterASiblingWasCancelled_writesOnlyItsOwnCard`, `AgentWorkoutCopyConfirmTests.testAfterTap_cancel_removesTheCard_storesNothing_noContinuation` → `testAfterTap_cancel_marksTheCardCancelled_storesNothing_noContinuation`. New unit tests `CoachCardTitleTests`, `CoachCardCancelTests`, `CoachCardOlderIdenticalTests` and `CoachCardStuckCardTests`; new UI tests `CoachCardsUITests` and the picture `coach-26-card-cancelled-dark`. `docs/features/coach.md` and `docs/features/agent-layer.md` updated. The rest follows in slices 2 to 5: the sets card, the routine card and the add-exercises card (C21), the note on every turn (A50; A13 amended), the one-step rule's removal, Coach's two deletes through a red card (C22; A38, HI3 and HI8 amended) and the red "Delete"/"Discard" cards. No schema change.
+REVIEW: the review's findings were all below 8, so the code was left alone; its one follow-up is (f816) in `docs/roadmap.md`, recorded there word for word as the review gave it; in short: (f816) `FitLog/FitLog/Agent/ConfirmedAgentWriteExerciseGone.swift` holds new code, the constant `exerciseGoneMessage`, under a name that the feature file's decision 30 keeps for code moved word for word out of `ConfirmedAgentWrite.swift`; that file did not grow (its two changed lines were edited in place), so only the new file's name departs from the decision — the same kind of finding as (f808) (score 1).
+ALTERNATIVES REJECTED:
+- (1) One card for everything proposed in one answer: every write would have to save together, and a card could save two of its three parts.
+- (2) A one-line "Cancelled — {text}" row: it reads wrong on a delete card.
+- (3) A continuation after Cancel.
+- (4) Keeping the cards across a relaunch in this feature: a schema change.
+ALSO RECORDED:
+- (1) Slice 1 of 5 of the feature "coach-cards-whole-request" is done; slices 2 to 5 follow.
+- (2) Roadmap items closed: NEXT item 8, "the cancelled-row summary", and follow-up (ay) — a cancelled card stays with its line, and the stuck card ends refused (0ed3f1d). NEXT items 5 and 7 and follow-ups (q), (ba) and (ai) stay as they are; they belong to later slices.
+- (3) New roadmap follow-ups: (f816), from this slice's review; (f817), from the record round — a comment inside the unchanged test `AgentMultiCardCarryTests.testMixedOutcomes_oneConfirmedOneGone` still says only cancel removes a card from the array, and cancel no longer removes (score 1).
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
