@@ -40,6 +40,10 @@ enum CoachComposition {
                 // Slice 3 capture seam (routine cards): ONE routine card, recorded by the real `create_routine` handler.
                 pendingWrites.append(card)
             }
+            if script.setsCard {
+                // Slice 4 capture seam (the sets card): ONE sets card, its text built by the real words in the app's unit.
+                pendingWrites.append(CoachUITestState.setsCardProposal(displayUnit: UserDefaultsDisplayUnitProvider().displayUnit))
+            }
             return CoachModel(context: context,
                               consent: consent,
                               makeProvider: { script.provider },

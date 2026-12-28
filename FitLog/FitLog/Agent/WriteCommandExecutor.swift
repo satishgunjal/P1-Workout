@@ -49,8 +49,8 @@ struct WriteCommandExecutor {
     /// The one save `copyWorkout` runs (a real SwiftData save error can't be forced). nil → the context's own `save()`.
     /// Unit tests pass a throwing one.
     private let saveCopyWrite: (() throws -> Void)?
-    /// The one save `createRoutineWithEntries` and `addRoutineEntries` run (a real SwiftData save error can't be
-    /// forced). nil → the context's own `save()`. Unit tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
+    /// The one save `createRoutineWithEntries`, `addRoutineEntries` and `logSets` run (a real SwiftData save error can't
+    /// be forced). nil → the context's own `save()`. Unit tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
     private let saveBatchWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
@@ -76,7 +76,7 @@ struct WriteCommandExecutor {
         if let saveSetWrite { try saveSetWrite() } else { try context.save() }
     }
 
-    /// The one save of a routine card's write: the injected one, else the context's own.
+    /// The one save of a routine card's or the sets card's write: the injected one, else the context's own.
     private func saveBatch() throws {
         if let saveBatchWrite { try saveBatchWrite() } else { try context.save() }
     }
@@ -339,6 +339,19 @@ struct WriteCommandExecutor {
                 if stamps { session.lastInteractionAt = previousInteraction }
                 throw error
             }
+        }
+        if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
+    }
+
+    /// The sets card (`log_sets` with two sets or more; the sets built in `ConfirmedAgentWrite.confirmLogSets`): insert
+    /// every set, stamp the session's interaction time ONCE (an ACTIVE session only, as `logSet`), and save ONCE through
+    /// the routine cards' injectable save (`saveBatchWrite`). A failed save takes every set back out, puts the time back
+    /// and rethrows, so no set of the card is stored, then or by a later save — and no notifier call is made. After the
+    /// save, the stale-workout alert is rescheduled ONCE (aw). No rest timer. `confirmed` is honored ONLY on `.agent`.
+    func logSets(_ sets: [WorkoutSet], in session: WorkoutSession, origin: WriteOrigin,
+                 confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.logSets, origin: origin, confirmed: confirmed) {
+            try WriteCommandExecutorSetsCard.logSets(sets, in: session, context: context, save: saveBatch)
         }
         if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }

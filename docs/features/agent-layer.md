@@ -844,7 +844,7 @@ within 0.10; below 0.55, a miss. Two candidates with the same name are ambiguous
 
 ### Write tools and the command layer
 
-**The command layer.** `WriteCommand` lists every write (40 cases) with its confirm class: 35 confirmable and 5
+**The command layer.** `WriteCommand` lists every write (41 cases) with its confirm class: 36 confirmable and 5
 blocked (`disableAppLock`, `restoreReplaceBackup`, `eraseCoachData`, `restorePreRestoreSnapshot`,
 `raiseSpendCap`), each blocked case with a redirect string. `WriteCommandExecutor` funnels every write through one
 private `run(_:origin:confirmed:_:)`: `.userUI` and `.system` write unchanged (a tap is its own confirmation);
@@ -861,6 +861,13 @@ the context's own `save()`): `createRoutineWithEntries(name:entries:origin:confi
 when it has none), in the card's order. When the save throws, each takes every object it inserted back out (deletes
 it from the context) and rethrows, so nothing of the card is stored, then or by a later save; `.agent` without a
 token throws `confirmationRequired` and inserts nothing. Their bodies are `WriteCommandExecutorRoutineCards`, run only
+inside `run`. The sets card's write, `logSets(_:in:origin:confirmed:)` (command `logSets`), saves once through the same
+`saveBatchWrite`: it inserts every set it is given, stamps the session's `lastInteractionAt` once (an active session
+only, as `logSet`), and saves; when the save throws it takes every inserted set back out (`context.delete`), puts
+`lastInteractionAt` back and rethrows, so no set of the card is stored, then or by a later save. After a save that
+worked it reschedules the stale-workout alert ONCE (`notifier.scheduleStaleWorkoutAlert()`, an active session, as
+`logSet` does for one set); after a failed save it calls no notifier; it runs no rest timer. `.agent` without a token
+throws `confirmationRequired(.logSets)` and inserts nothing. Its body is `WriteCommandExecutorSetsCard`, run only
 inside `run`. The token, `ConfirmedAgentWrite`, has a private initializer and is minted only inside
 its own `confirm…` functions. Each re-resolves its target before minting; where there is no target to resolve, it
 re-validates instead (`create_routine`, `create_custom_exercise` — the name rule and the validator run again);
@@ -912,6 +919,13 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
 - `create_routine` with `entries` and `add_entries`: an entry without `exerciseId` → `"error"`; the first entry the
   key builder refuses → `"rejected"` with the builder's message, `entryIndex` (from 1) and `exerciseId`;
   `add_entries` on a routine that is gone → `"unavailable"` with "That routine is no longer available." (below);
+- `log_sets`: a missing `sessionId`, `sets` missing, empty or not a list of objects, or a set without `exerciseId`,
+  `variationKey` or `reps` → `"error"`; a FINISHED workout's id → `"error"` with a model-facing message naming
+  `log_set` (several sets go only into the workout in progress; a set for a finished workout goes through `log_set`,
+  one at a time); then each set in order as `log_set` checks one — an unknown session or exercise → `"unavailable"`
+  with `log_set`'s message and `setIndex` (from 1), a key the validator refuses → `"rejected"` with its message,
+  `exerciseId`, `dimensions` and `setIndex`. No card is recorded for any of them, not even one holding the valid sets
+  (below);
 - `copy_workout`: every answer but its one card — `"unavailable"`, `"ask_user"` and `"error"` (below).
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
@@ -1036,7 +1050,34 @@ longer valid → the out-of-date line. Otherwise the function mints and calls ON
 `.agent`; the verbs are "Created" and "Added", then the usual continuation. A save that throws reaches the generic
 catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored, and a second Confirm
 writes once. `CoachModel` has one production-neutral seam, `batchConfirmSaveFault` (handed to the executor's
-`saveBatchWrite`; production: nil).
+`saveBatchWrite`; production: nil), used by the sets card too (below).
+
+**The sets card: propose.** `log_sets(sessionId, sets)` (both required; `WriteToolExecutorSetsCard.swift`) takes each
+set as `log_set` takes one — `exerciseId`, `variationKey` and `reps` required, `rir` (integer or null), `setKind`
+(`working` / `warmup`, default working) and `loadKg` optional, each meaning what it means in `log_set` — and answers in
+this order, NO card for any answer but the last two: the shape errors, the finished workout, and each set's resolve and
+key (all under "Refusals" above); a key that differs only in formatting is tidied to the canonical key. Exactly ONE set
+→ exactly `log_set`'s pending card for it (command `logSet`, payload `.logSet(LogSetArgs)` with the canonical key,
+`ConfirmedAgentWrite.summary(for:displayUnit:)`, no `finishedWorkoutDate`); two or more → ONE pending card: command
+`logSets`, payload `.logSets(LogSetsArgs)` (the session id and the sets in the given order, each with its canonical
+key), summary `AgentSetsCardWords.cardText(sets:displayUnit:)` in the user's unit, and `"awaiting_confirmation"` with
+that text. Each set's text is cut from the single card's summary, so the two never drift. Nothing is stored at
+propose. The card's words are owned by coach.md "Confirmation cards".
+
+**The sets card: confirm.** `CoachModel.confirmWrite`'s `.logSets` branch calls `ConfirmedAgentWrite.confirmLogSets` —
+the sets card's only mint site. At the tap, in this order, writing NOTHING on a refusal (not even the sets still valid):
+`resolve` for every set — the workout gone (`sessionNotFound`), no longer in progress (`sessionNotActive`), a set's
+exercise no longer in the library (`unknownExercise`; `ExerciseCatalog.exercise(id:)`, built-in and custom) — then
+every set's key through `VariationKeyValidator` (`invalidVariation`); each `WriteResolveError` reaches `confirmWrite`'s
+catch, which resolves the card to `.rejected` with its `confirmRejectionMessage` and no toast. Every set is checked
+before any is built. Otherwise `setsCardSets` builds one `WorkoutSet` per set of the card exactly as `confirmLogSet`
+builds one for the workout in progress (`resolveLoadMode(loadKind:externalLoadKg:)`, `normalizedLoadFields`,
+`attributes` from the canonical key, the exercise, key, reps, RIR, kind, load mode, stack and band fields), with
+`orderIndex` the workout's highest (0 when none) plus 1, plus 2 … in the card's order; the function mints ONE token
+and calls `WriteCommandExecutor.logSets` once, origin `.agent`. The verb is "Logged"; the line after Confirm is
+`AgentSetsCardWords.confirmedLine` (coach.md), the summary unchanged; a second tap writes nothing. A save that throws
+reaches the generic catch: the toast "Couldn't save — please try again", the card stays pending, no set is stored,
+and a second Confirm stores each set once.
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
@@ -1059,10 +1100,11 @@ and nothing is stored. The screens' side is owned by `docs/features/logger.md` (
 use, and that method carries the screens' notification side effects: a start asks for notification
 permission (as Today's start does) and schedules the stale-workout alert; a finish or discard of the active
 workout cancels the stale-workout and rest-done alerts; a set logged or edited in the active workout
-reschedules the stale-workout alert. Each runs only after the save succeeds. The rules are owned by
+reschedules the stale-workout alert. A confirmed sets card (`logSets`) reschedules it ONCE for all its sets. Each
+runs only after the save succeeds. The rules are owned by
 `docs/features/notifications.md` (NO2, NO4).
 
-**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 26 in all):
+**The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 27 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
   exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
@@ -1071,7 +1113,15 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   FINISHED workout it adds a set only to a variation already in it, with a dated card (above). Its description
   offers a finished workout ONLY when the user asked to add a set to a past workout they named, with that workout's
   session id and a `variationKey` as `get_session_detail` shows it, and says never to pick a finished workout
-  because none is active (offer `start_session`); its `sessionId` parameter names both.
+  because none is active (offer `start_session`); its `sessionId` parameter names both. It ends by pointing to
+  `log_sets` for two or more sets in the workout in progress (ONE card), never several `log_set` calls.
+- **`log_sets(sessionId, sets)`** — several sets of the ACTIVE workout in ONE card (one set: `log_set`'s card); each
+  set `{exerciseId, variationKey, reps, rir?, setKind?, loadKg?}`, its fields described as `log_set`'s. Its checks, its
+  card and its Confirm: above ("The sets card"). Its description says it never writes but shows ONE card that lists
+  every set, one tap saving all or none; to use it whenever the user asks for two or more sets, passing `sets` in the
+  order they were done, with `log_set`'s variation rules for every set (ask when a dimension was not given; reuse an
+  exercise's only variation in this workout); and that a set for a FINISHED workout goes through `log_set`, one at a
+  time.
 - **`change_set_rir(setId, rir)`**, **`edit_set(setId, loadKg?, reps?, setKind?, loadMode?)`**,
   **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm: for the workout in
   progress, the `id:` in the ACTIVE WORKOUT SESSION context; for a FINISHED workout, the `id` in
@@ -1139,7 +1189,12 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   model as `"rejected"`. The cards' wording is owned by coach.md.
 
 Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`,
-`Agent/WriteCommandExecutorRoutineCards.swift` (the routine cards' one-save bodies), `Agent/WriteToolExecutor.swift`,
+`Agent/WriteCommandExecutorRoutineCards.swift` (the routine cards' one-save bodies),
+`Agent/WriteCommandExecutorSetsCard.swift` (the sets card's one-save body), `Agent/WriteToolExecutor.swift`,
+`Agent/WriteToolExecutorSetsCard.swift` (`log_sets`), `Agent/WriteToolExecutorArgumentNumbers.swift` (the
+custom-exercise tools' number readers), `Agent/AgentSetsCardArgs.swift` (the sets card's payload and its `sets`
+argument), `Agent/AgentSetsCardWords.swift` (its words), `Agent/ConfirmedAgentWriteSetsCard.swift` (its sets, built at
+the tap), `Agent/ConfirmedAgentWriteGateErrors.swift` (`WriteGateError`, `BlockedWriteError`),
 `Agent/WriteToolExecutorRoutines.swift` (`add_entry`, `remove_entry`, `reorder_entries`, the routine card's propose and
 `add_entries`), `Agent/AgentRoutineCardArgs.swift` (the routine cards' payloads, entries and their tap-time keys),
 `Agent/AgentRoutineCardWords.swift` (their words), `Agent/ConfirmedAgentWriteRoutineWords.swift` (the routine-entry
@@ -1608,6 +1663,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentRoutineCardDescriptionTests` (strings only — whether Coach sends every exercise in one call is proven on
   device). A key the builder refuses only at confirm on the add-exercises card → NO GUARD of its own (the same check as
   the routine card's).
+- **The sets card: `log_sets` with one set is exactly `log_set`'s card; with two or more ONE pending card, its text
+  exact (blocks in first-appearance order, each counted from 1, in the user's unit, keys tidied), the sets in the given
+  order, nothing stored at propose; a finished workout (`error`), an unknown session (`unavailable`), a refused key
+  (`rejected`, `dimensions`, `setIndex`) and an unknown exercise (`unavailable`, `setIndex`) answer with NO card.** →
+  `AgentSetsCardProposeTests`. **Its Confirm: every set stored in the card's order after the workout's sets, each with
+  the fields `log_set`'s Confirm gives it; the line "Logged — {count}"; a second Confirm stores nothing more; the
+  stale-workout alert rescheduled once, never after a failed save; a failed save leaves the card pending, stores no
+  set, puts `lastInteractionAt` back; the workout finished or gone, or one set's exercise gone, refuse with their lines
+  and store none of the card's sets; `logSets` throws `confirmationRequired` on the `.agent` path without a token and
+  stores nothing.** → `AgentSetsCardConfirmTests`. **Its descriptions (decision 21's sentence ending `log_set`'s,
+  every other word of it unchanged; `log_sets`' three sentences; its parameters).** → `AgentSetsCardDescriptionTests`
+  (strings only — whether Coach sends every set in one call is proven on device). A set's key refused only at the tap
+  → NO GUARD of its own (the same check and line as `log_set`'s, `AgentLogSetVariationKeyTests`).
 - **Variation keys refused, never filled; re-checked on confirm.** →
   `AgentLogSetVariationKeyTests.testRefuse_missingDimension_neverDefaultFilled`,
   `testConfirm_reChecksKey_refusesWithNoWrite`; `AgentRoutineEntryWritesB2Tests`.

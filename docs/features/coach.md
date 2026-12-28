@@ -96,6 +96,13 @@ entry's decisions.md pointer is its heading's date and title.
   stored fact shapes every later answer, so the user sees it before it persists. (formerly L13; amended
   2026-10-05, original in the archive) · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE:
   LOCKED; 2026-08-24 — Phase 5.2 Build 9b: the memory proposal card (L13) — a model marker, Swift renders the card
+- **C21 — Several sets are one card, and a routine with its exercises is one card.** When the user asks for
+  several sets in the workout in progress, Coach shows one card that lists every set. When the user asks for a
+  routine with exercises, or for several exercises in a routine that exists, Coach shows one card that lists every
+  exercise. The app writes the card; one Confirm saves all of it or nothing. One set, an empty routine and one
+  exercise keep their own cards. WHY: a request made in one sentence took one card and one tap for each set or
+  exercise, with an answer of Coach's between them. · decisions.md: 2026-12-28 — Coach's cards: one card for a
+  whole request, and Coach knows what was tapped (new 2026-12-28 by operator decision, wording approved)
 
 ### Errors
 
@@ -414,7 +421,8 @@ workout's STORED DAY (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. 
 is the app's set notation with its unit token.
 
 **Titles** — one pure function of the card, `CoachCardTitle.title(for:)` (`Agent/CoachCardTitle.swift`), read by the
-view and by the older-identical-card rule below: "Log this set?" · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
+view and by the older-identical-card rule below: "Log this set?" (one set, `log_set` — and `log_sets` with one set) ·
+"Log these sets?" (the sets card, `log_sets` with two sets or more) · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
 "Start a workout?" · "Finish this workout?" · "Discard this workout?" · "Save this note?" · "Clear this note?" ·
 "Log this weigh-in?" · "Create this routine?" (an empty routine, and the routine card with its exercises) · "Rename
 this routine?" · "Delete this routine?" · "Reorder routines?" · "Add this exercise?" · "Add these exercises?" (the
@@ -426,6 +434,15 @@ one-card copy, `copy_workout`)
 **Summaries:**
 - log a set: "Log <label>: <load> × <reps>", then " · warmup" for a warm-up and " · RIR <n>" when RIR is given
   (RIR 0 is shown; no RIR is omitted).
+- the sets card (`log_sets` with two sets or more, all for the workout in progress; the words are
+  `AgentSetsCardWords`): no head line; one block per variation, the blocks in the order the variations first appear
+  among the sets, an empty line between two blocks. A block is the variation's `{label}` on its own line ("Bench Press ·
+  Flat · Barbell", "Dip"), then "{i}. {set}" per set of that block in the order given, {i} counting from 1 within the
+  block; `{set}` is exactly what the log-a-set summary writes after its "Log <label>: " — "<load> × <reps>" with the
+  unit token ("BW", "+N <unit>", the bare magnitude with the unit), then " · warmup" and " · RIR <n>" as there.
+  Exactly, in lbs: "Bench Press · Flat · Barbell", "1. 60 lbs × 5 · warmup", "2. 100 lbs × 5", "3. 100 lbs × 5",
+  "4. 100 lbs × 5 · RIR 2", one per line. The text wraps with no line limit. `log_sets` with ONE set gives exactly the
+  log-a-set card above, under "Log this set?".
 - change RIR: "<label>: <set>[ · warmup] · RIR <old> → <new>", or "… · RIR <old> → cleared", "… · Set RIR to <n>",
   "… · Clear RIR".
 - edit a set: "Edit <label>: <old set> → <new set>" (only "<set>" when the notation is unchanged), plus " · now
@@ -485,6 +502,9 @@ one-card copy, `copy_workout`)
 - the routine card written → "Created — routine “{name}” with {count}", then the empty line and the numbered lines
   under it; the add-exercises card written → "Added — to “{routine}”: {count}", the empty line and the numbered lines
   (the confirmed line above, its leading "Create" / "Add" stripped).
+- the sets card written → its own confirmed line, in the same look (`AgentSetsCardWords.confirmedLine`):
+  "Logged — {count}" (`{count}` "{n} sets", e.g. "Logged — 4 sets"), an empty line, then the card's text as it showed
+  it. The card's summary itself is unchanged.
 - the target set gone → "That set no longer exists — nothing was changed."
 - cancelled → the card stays where it stood, drawn dimmed (`CoachWriteCardCancelled`): its icon, its title and its
   whole summary text, with no Confirm and no Cancel button, and under the text the one line "Cancelled — nothing was
@@ -535,6 +555,12 @@ one-card copy, `copy_workout`)
     variation is no longer valid); the add-exercises card — "That routine is no longer available." · "This card is out
     of date — nothing was changed." (as above). Nothing is stored. A failed save toasts "Couldn't save — please try
     again" and leaves the card pending; nothing of it is stored, and a second Confirm saves it once.
+  - the sets card, at the tap, in this order: "That workout no longer exists, so nothing was changed." (the workout
+    was deleted or discarded) · "That workout has finished, so nothing was changed." · "That exercise no longer
+    exists, so nothing was changed." (the exercise of one of its sets left the library — a custom exercise deleted) · a
+    variation line (below; a set's variation no longer valid). On any of them NONE of the card's sets is stored, the
+    still valid ones included, and no toast shows. A failed save toasts "Couldn't save — please try again" and leaves
+    the card pending; no set of it is stored, and a second Confirm stores each set once.
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
     of: external, externalAdded, stack, band." · "Variation <n> has a name but no options — give it at least one
@@ -561,6 +587,11 @@ one-card copy, `copy_workout`)
 variations, or an exercise the app does not know gives no card — Coach relays the line (the taken-name line above, or
 the variation line, naming the exercise); an add-exercises card for a routine that is gone gives no card either, and
 Coach relays "That routine is no longer available."
+
+**A sets card refused before any card:** a finished workout's sets, an unknown workout, an exercise the app does not
+know, or a set whose variation is missing an option or is not one of the exercise's gives no card at all — not even
+one holding the sets that were valid; Coach relays the line or asks for what is missing. A set for a finished
+workout goes through the single card, one at a time ("A finished workout's card names its date").
 
 **A one-card copy refused before any card:** `copy_workout` shows no card when it refuses; Coach relays its line —
 "That workout no longer exists, so nothing was copied." (the workout named is gone) · "Only a finished workout can
@@ -605,7 +636,9 @@ Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Agent/Co
 `Agent/CoachCardTitle.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
 `Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
 `Agent/ConfirmedAgentWriteRoutineWords.swift`, `Agent/AgentRoutineCardWords.swift`, `Agent/AgentRoutineCardArgs.swift`,
-`Agent/WriteToolExecutor.swift`, `Agent/WriteToolExecutorRoutines.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
+`Agent/AgentSetsCardWords.swift`, `Agent/AgentSetsCardArgs.swift`, `Agent/ConfirmedAgentWriteSetsCard.swift`,
+`Agent/WriteToolExecutor.swift`, `Agent/WriteToolExecutorRoutines.swift`, `Agent/WriteToolExecutorSetsCard.swift`,
+`Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
 `Agent/AgentWorkoutCopyWords.swift`, `Agent/AgentWorkoutCopyRefusal.swift`, `Agent/AgentWorkoutCopyScreen.swift`,
 `Agent/VariationKeyValidator.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/RoutineNameRule.swift`, `Utilities/CustomExerciseNameRule.swift`.
@@ -684,12 +717,20 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `Agent/CoachUITestStateRoutineCard.swift`. Nothing is seeded: the launch's emptied store holds no routine of that name.
   `CoachCardsUITests.testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel` reads its title, its head line
   and the lines beginning "1. ", "2. " and "3. ", with Confirm and Cancel. Picture: `coach-27-routine-card-dark`.
+- `-uitestCoachSetsCard`: one pending sets card under a fixture answer, with two blocks — Bench Press (Flat, Barbell):
+  a warm-up, two working sets and one with RIR 2; then Dip: a bodyweight set and one with added weight — its text
+  built by the real words (`AgentSetsCardWords.cardText`) in the display unit the app reads, with loads that read as
+  whole numbers in that unit — `Agent/CoachUITestStateSetsCard.swift`. Nothing is seeded in the store; the card's
+  workout id names no workout and the test never taps Confirm.
+  `CoachCardsUITests.testSetsCard_showsTitle_twoHeadings_warmupAndRIRLines_confirmAndCancel` reads the title
+  "Log these sets?" (and no "Log this set?"), the headings "Bench Press · Flat · Barbell" and "Dip", a line ending
+  " · warmup" and a line holding " · RIR ", with Confirm and Cancel. Picture: `coach-28-sets-card-dark`.
 - `CoachCardsUITests` (how a card ends on screen) opens `-uitestCoachWriteProposal`'s "Log this set?" card, taps
   `coachWriteCancel` and reads the cancelled card: the title, `coachWriteSummary` with its text unchanged, and the line
   `coachWriteCancelled` under it, with no `coachWriteConfirm` or `coachWriteCancel` left. Picture:
   `coach-26-card-cancelled-dark`.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
-  `Agent/CoachUITestStateRoutineCard.swift`,
+  `Agent/CoachUITestStateRoutineCard.swift`, `Agent/CoachUITestStateSetsCard.swift`,
   `Utilities/UITestSeed.swift`,
   `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`; screenshots in
   `screenshots/coach/` and `screenshots/coach-*`.
@@ -804,7 +845,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The stuck card: a "Log this set?" card whose exercise left the library ends rejected with "That exercise no
   longer exists, so nothing was changed.", no set, no toast.** → `CoachCardStuckCardTests`.
 - **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`. The routine cards' two titles →
-  `AgentRoutineCardProposeTests` (P12a, P16b).
+  `AgentRoutineCardProposeTests` (P12a, P16b). The sets card's title and verb →
+  `AgentSetsCardProposeTests.testLogSetsCard_titleIsLogTheseSets_verbIsLogged`.
 - **The routine cards: one card for a routine with its exercises, one for several exercises added to a routine; the
   texts exactly ("Create routine “{name}” with {count}" / "Add to “{routine}”: {count}", an empty line, the numbered
   labels in order; "1 exercise"); the lines after Confirm ("Created — …", "Added — …"); the refusals at the tap (a
@@ -813,6 +855,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   numbered lines, Confirm and Cancel → UI
   `CoachCardsUITests.testRoutineCard_showsTitle_headLine_numberedLines_confirmAndCancel` (`coach-27`). The
   add-exercises card on screen, and either card's line after Confirm on screen → NO GUARD.
+- **The sets card (C21): several sets of the workout in progress are one card ("Log these sets?"); one set keeps
+  "Log this set?"; its text exactly (one block per variation in first-appearance order, each counted from 1, "BW",
+  "+N {unit}" and " · RIR 0" in the user's unit, keys tidied); a refused call gives no card at all; the line after
+  Confirm ("Logged — {count}", an empty line, the text); the refusals at the tap (the workout gone or finished, an
+  exercise gone) and a failed save, no set of the card stored.** → `AgentSetsCardProposeTests`,
+  `AgentSetsCardConfirmTests` (agent-layer "Rules for changing it"). On screen: the title, the two headings, the
+  warm-up and RIR lines, Confirm and Cancel → UI
+  `CoachCardsUITests.testSetsCard_showsTitle_twoHeadings_warmupAndRIRLines_confirmAndCancel` (`coach-28`). The line
+  after Confirm on screen → NO GUARD.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
   line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no

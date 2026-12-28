@@ -10,6 +10,7 @@ enum CoachCardTitle {
     static func title(for proposal: WriteProposal) -> String {
         switch proposal.command {
         case .logSet:                     return "Log this set?"
+        case .logSets:                    return "Log these sets?"
         case .updateSetRIR:               return "Update this set's RIR?"
         case .updateSet:                  return "Update this set?"
         case .deleteSet:                  return "Delete this set?"

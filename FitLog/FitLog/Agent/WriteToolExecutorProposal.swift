@@ -11,6 +11,7 @@ struct WriteProposal: Equatable, Identifiable {
     /// lockstep, and `CoachModel.confirmWrite` switches this exhaustively.
     enum Payload: Equatable {
         case logSet(LogSetArgs)          // Slice 1 — append a new set to the active session
+        case logSets(LogSetsArgs)        // the sets card — 2+ sets for the workout in progress, one save
         case setRIR(SetRIRArgs)          // Slice 3b-1a — change an EXISTING set's RIR (id-only target)
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)

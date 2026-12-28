@@ -31,6 +31,10 @@ struct CoachUITestState {
     /// by the real `create_routine` handler (`routineCardProposal(in:)`, `Agent/CoachUITestStateRoutineCard.swift`) —
     /// resolved by `CoachComposition`, which has the context. False for every other state.
     var routineCardFromStore = false
+    /// Feature "coach-cards-whole-request", slice 4 (`-uitestCoachSetsCard`): seed ONE pending sets card, its text built
+    /// by the real words in the app's display unit (`setsCardProposal(displayUnit:)`, `Agent/CoachUITestStateSetsCard.swift`)
+    /// — resolved by `CoachComposition`, which reads the unit. False for every other state.
+    var setsCard = false
     /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
     /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
     /// Health consent only through the Health data card's Allow.
@@ -113,6 +117,13 @@ struct CoachUITestState {
             // recorded by the real `create_routine` handler. Confirm is not tapped in the test; `.text("")` as the seams.
             var s = state(.completed, routineCardAnswerDoNotCopy, nil, .text(""), question: "Make a Push Day routine")
             s.routineCardFromStore = true
+            return s
+        }
+        if args.contains("-uitestCoachSetsCard") {
+            // Slice 4 (the sets card): the composition seeds ONE pending sets card with two blocks (Bench Press, Dip), its
+            // text built by the real words. Confirm is not tapped in the test; `.text("")` as the seams.
+            var s = state(.completed, setsCardAnswerDoNotCopy, nil, .text(""), question: "Log my bench and dip sets")
+            s.setsCard = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {

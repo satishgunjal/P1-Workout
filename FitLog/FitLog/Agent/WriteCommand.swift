@@ -74,6 +74,8 @@ enum WriteCommand: String, CaseIterable {
     case deleteVariation
     // Sets (Slice 2 — inline view-writes)
     case logSet
+    /// The sets card: `log_sets` with two sets or more — every set added to the workout in progress in ONE save.
+    case logSets
     case updateSet
     case deleteSet
     case updateSetRIR

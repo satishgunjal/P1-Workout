@@ -131,7 +131,8 @@ final class CoachModel {
     /// `now`, and a fault handed to `WriteCommandExecutor(…, saveCopyWrite:)`. Production: the clock and nil.
     @ObservationIgnored var copyConfirmClock: () -> Date = { Date() }
     @ObservationIgnored var copyConfirmSaveFault: (() throws -> Void)? = nil
-    /// TEST SEAM for the routine cards' Confirm: a fault handed to `WriteCommandExecutor(…, saveBatchWrite:)`. Production: nil.
+    /// TEST SEAM for the routine cards' and the sets card's Confirm: a fault handed to
+    /// `WriteCommandExecutor(…, saveBatchWrite:)`. Production: nil.
     @ObservationIgnored var batchConfirmSaveFault: (() throws -> Void)? = nil
     private var runTask: Task<Void, Never>?
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
@@ -152,14 +153,7 @@ final class CoachModel {
     /// The continuation cap (D5). Deliberately small — see `continuationDepth`.
     static let maxConsecutiveContinuations = 2
 
-    /// THE ONE pending-card rule (Slice 3, D4) — used by the auto-continuation and the Health continuations: a confirm
-    /// card still waiting in the LATEST exchange. That exchange is what the user is looking at, so its pending card is
-    /// the next step. An un-actioned card on an OLDER exchange is stale: it stops counting once a newer exchange
-    /// exists, so it can never halt continuations forever — the same reason the continuation's check was scoped away
-    /// from the whole thread (the device stall, Part-4 fix).
-    var hasPendingCardInLatestExchange: Bool {
-        thread.last?.proposals.contains { $0.state == .pending } ?? false
-    }
+    // THE ONE pending-card rule, `hasPendingCardInLatestExchange`, lives in `CoachModelPendingCardRule.swift`.
 
     /// The line a one-card copy card shows once it is out of date: its Confirm checks (`ConfirmedAgentWrite.
     /// confirmCopyWorkout`) and the one-live-copy-card rule (`CoachModelCopyCard.swift`). DISPLAYED COPY
@@ -386,6 +380,10 @@ final class CoachModel {
                 // Each refusal throws a `WriteResolveError` BEFORE any write; the catch below maps it to `.rejected`.
                 try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor,
                                                       finishedWorkout: proposal.finishedWorkoutDate != nil)
+            case .logSets(let args):
+                // The sets card: every refusal throws a `WriteResolveError` before ANY set is written (the catch below);
+                // else every set in ONE save.
+                try ConfirmedAgentWrite.confirmLogSets(args, context: context, executor: executor)
             case .setRIR(let args):
                 // Existing-set write (Slice 3b-1a): a nil result = the set is gone (or a dated card's workout is not
                 // finished) → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
@@ -574,7 +572,7 @@ final class CoachModel {
         } catch let error as WriteResolveError where error.confirmRejectionMessage != nil {
             // A set write whose target failed its confirm-time re-check — thrown BEFORE any write, so NOTHING was
             // written: a refused variationKey (Issue 1 step 1); an UNDATED card whose workout FINISHED since propose
-            // (log_set and the set tools); a workout or an exercise that no longer exists (log_set); a dated delete_set card whose set
+            // (log_set and the set tools); a workout or an exercise that no longer exists (log_set, the sets card); a dated delete_set card whose set
             // is now its variation's only set; or a dated log_set card whose variation has no set left. Each resolves
             // to `.rejected` with its approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")

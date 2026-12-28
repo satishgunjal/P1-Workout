@@ -915,6 +915,30 @@ struct ConfirmedAgentWrite {
         return .done
     }
 
+    // MARK: - The sets card: log_sets (one save)
+
+    /// SOLE mint site — the sets card. At the tap, in this order, writing NOTHING on a refusal (not even the sets still
+    /// valid): the workout gone, then no longer in progress, then a set's exercise no longer in the library (`resolve`,
+    /// for every set), then a set's key now refused by `VariationKeyValidator` — each thrown as its `WriteResolveError`,
+    /// which `CoachModel.confirmWrite` maps to its line. Every set is checked before any is built. Else builds each set
+    /// as `confirmLogSet` does (`setsCardSets`), mints ONE token and stores them all in ONE save.
+    @discardableResult
+    static func confirmLogSets(_ args: LogSetsArgs, context: ModelContext,
+                               executor: WriteCommandExecutor) throws -> [WorkoutSet] {
+        let resolved = try args.sets.map { try resolve($0, in: context).get() }
+        let keys = try args.sets.map { set -> String in
+            switch VariationKeyValidator.validate(set.variationKey, exerciseID: set.exerciseID) {
+            case .canonical(let key):   return key
+            case .refused(let refusal): throw WriteResolveError.invalidVariation(refusal.message)
+            }
+        }
+        guard let session = resolved.first?.session else { throw WriteResolveError.sessionNotFound(args.sessionID) }
+        let sets = setsCardSets(args.sets, keys: keys, loadKinds: resolved.map { $0.loadKind }, in: session, context: context)
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.logSets(sets, in: session, origin: .agent, confirmed: token)
+        return sets
+    }
+
     // MARK: - Custom exercises — FREE edits (Family 4, B3)
 
     /// Re-resolve a CUSTOM exercise by id. NOTE: `CustomExercise.id` is a STRING ("custom_<uuid>"), NOT a
@@ -1181,37 +1205,5 @@ struct ConfirmedAgentWrite {
     enum CustomExerciseDimensionsOutcome: Equatable {
         case valid([Dimension])
         case rejected(String)
-    }
-}
-
-/// The `.agent`-path gate error thrown by `WriteCommandExecutor.run` (Phase 5.3 write-tools Slice 1).
-enum WriteGateError: Error, CustomStringConvertible {
-    /// `.agent` + confirmable with NO `ConfirmedAgentWrite` — a programmer error / spoof path. Loud on purpose:
-    /// a silent no-op would hide a broken gate.
-    case confirmationRequired(WriteCommand)
-    /// `.agent` + blocked — refuse and redirect to the UI. Reachable as of write-tools Slice 2 (the five Q6 ops).
-    case blocked(uiRedirect: String)
-
-    var description: String {
-        switch self {
-        case .confirmationRequired(let c): return "agent write '\(c.rawValue)' requires confirmation (no token)"
-        case .blocked(let redirect): return "agent may not perform this write — \(redirect)"
-        }
-    }
-}
-
-/// The body-unreachable sentinel for a `.blocked` command (write-tools Slice 2). A blocked op has NO executor
-/// write body — it exists only to be refused on the `.agent` path, where `run(_:origin:_:)` throws
-/// `WriteGateError.blocked` BEFORE any closure runs. `.userUI`/`.system` are not legitimate callers (the real
-/// user path is the dedicated screen/service named in the command's `uiRedirect`), so if one ever reaches the
-/// closure it HARD-FAILS by throwing this — never a silent write, never a silent no-op. Distinct from
-/// `WriteGateError` on purpose: this is NOT the gate; it is the deliberately-unbuilt body.
-enum BlockedWriteError: Error, CustomStringConvertible {
-    case hasNoExecutorBody(WriteCommand)
-
-    var description: String {
-        switch self {
-        case .hasNoExecutorBody(let c): return "blocked write '\(c.rawValue)' has no executor body — it is refused, never performed"
-        }
     }
 }

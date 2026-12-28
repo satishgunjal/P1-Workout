@@ -5,6 +5,7 @@ extension CoachModel {
     static func confirmedVerb(for command: WriteCommand) -> String {
         switch command {
         case .deleteSet:               return "Deleted"
+        case .logSets:                 return "Logged"
         case .updateSet, .updateSetRIR: return "Updated"
         case .startSession:            return "Started"
         case .finishSession:           return "Finished"

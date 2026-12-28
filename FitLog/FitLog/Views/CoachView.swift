@@ -241,8 +241,10 @@ struct CoachView: View {
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
                 case .confirmed(let verb):
-                    // A one-card copy shows its own line (`AgentWorkoutCopyScreen`); every other card, the usual one.
+                    // A one-card copy shows its own line (`AgentWorkoutCopyScreen`), and so does the sets card
+                    // (`AgentSetsCardWords`); every other card, the usual one.
                     confirmedNote(AgentWorkoutCopyScreen.confirmedLine(for: proposal)
+                                  ?? AgentSetsCardWords.confirmedLine(for: proposal)
                                   ?? AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: proposal.finishedWorkoutDate,
                                                                          summary: proposal.summary))
                 case .gone:                 setGoneNote
@@ -303,8 +305,8 @@ struct CoachView: View {
     /// half — it now KEEPS the proposal's summary inline ("Logged — Dip: BW × 7 · warmup · RIR 0") so a
     /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks. The join +
     /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested); a one-card copy's line is
-    /// `AgentWorkoutCopyScreen.confirmedLine`. Same footnote/secondary styling and checkmark for every card; the
-    /// longer text wraps at the container width (no lineLimit).
+    /// `AgentWorkoutCopyScreen.confirmedLine`, the sets card's `AgentSetsCardWords.confirmedLine`. Same footnote/secondary
+    /// styling and checkmark for every card; the longer text wraps at the container width (no lineLimit).
     private func confirmedNote(_ line: String) -> some View {
         Label(line, systemImage: "checkmark.circle.fill")
             .font(.footnote)

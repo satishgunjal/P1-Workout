@@ -1,7 +1,7 @@
 import XCTest
 
-/// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3), and the routine
-/// card (slice 3, P19). Each state is
+/// How a Coach confirmation card ends, on screen (feature "coach-cards-whole-request", slice 1, P3), the routine
+/// card (slice 3, P19) and the sets card (slice 4, P25). Each state is
 /// injected with a `-uitestCoach…` launch argument, which selects a SCRIPTED provider via `CoachComposition` — no live
 /// API is reached. Dark via `-uitestDark`. Tabs are addressed BY LABEL, never by index; content is reached with the
 /// shared scroll helpers (`ScreenshotVisibility.swift`), never a fixed swipe count.
@@ -89,6 +89,35 @@ final class CoachCardsUITests: XCTestCase {
         XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
         XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
         shot("coach-27-routine-card-dark")
+    }
+
+    /// P25 — the pending sets card: the title "Log these sets?" (and no "Log this set?"), its text with the two exercise
+    /// headings "Bench Press · Flat · Barbell" and "Dip", a line ending " · warmup" and a line holding " · RIR ", and
+    /// Confirm and Cancel. The card's text is built by the real words (`-uitestCoachSetsCard`). PLANT: a sets card under
+    /// the title "Log this set?" → RED.
+    @MainActor func testSetsCard_showsTitle_twoHeadings_warmupAndRIRLines_confirmAndCancel() throws {
+        openCoach("-uitestCoachSetsCard")
+        let title = app.staticTexts["Log these sets?"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "the sets card shows its title")
+        XCTAssertFalse(app.staticTexts["Log this set?"].exists, "never the single card's title")
+        let summary = app.staticTexts["coachWriteSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: UITestWait.element), "the card's text shows")
+        let text = summary.label
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains("Bench Press · Flat · Barbell"), "the bench heading: \(text)")
+        XCTAssertTrue(lines.contains("Dip"), "the dip heading: \(text)")
+        XCTAssertTrue(lines.contains { $0.hasSuffix(" · warmup") }, "a line ends \" · warmup\": \(text)")
+        XCTAssertTrue(lines.contains { $0.contains(" · RIR ") }, "a line holds \" · RIR \": \(text)")
+        XCTAssertTrue(app.buttons["coachWriteConfirm"].exists, "Confirm is offered")
+        XCTAssertTrue(app.buttons["coachWriteCancel"].exists, "Cancel is offered")
+
+        // The whole card in frame: its title at the top, its buttons at the bottom.
+        scrollUntilFullyVisible(app.buttons["coachWriteCancel"], in: app)
+        scrollUntilFullyVisible(title, in: app)
+        XCTAssertTrue(isFullyVisible(title, in: app), "the card's title is wholly in frame")
+        XCTAssertTrue(isFullyVisible(summary, in: app), "the card's text is wholly in frame")
+        XCTAssertTrue(isFullyVisible(app.buttons["coachWriteConfirm"], in: app), "Confirm is wholly in frame")
+        shot("coach-28-sets-card-dark")
     }
 
     // MARK: - Helpers
