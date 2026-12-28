@@ -92,8 +92,7 @@ struct ConfirmedAgentWrite {
         let resolved = try resolve(args, in: context, finishedWorkout: finishedWorkout).get()
 
         // Issue 1 step 1 — the variationKey is RE-CHECKED on confirm (the add_entry / note-snap pattern). The
-        // propose-time handler already canonicalized it, but a key can also reach here without passing that check
-        // (the copy path rebuilds args from the ledger at settle), so it is canonicalized or refused HERE too:
+        // propose-time handler already canonicalized it, and it is canonicalized or refused HERE too, so
         // log_set can never STORE a non-canonical or invalid key. Idempotent on an already-canonical key.
         let variationKey: String
         switch VariationKeyValidator.validate(args.variationKey, exerciseID: args.exerciseID) {
@@ -445,64 +444,6 @@ struct ConfirmedAgentWrite {
     static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
         return "\(SessionFormatting.dateLabel(for: WorkoutDay(session))) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
-    }
-
-    /// The COPY start-card summary (follow-up d): states this is a copy of the SOURCE session and what it
-    /// contains — the source's own sets grouped by (variation, set-type) with counts, in first-appearance
-    /// order — plus the source's stored-day line and text note. Read from the store at PROPOSE time via the SAME
-    /// `orderedSets(forSessionID:)` fetch `CoachModel.buildCopyLedger` uses on confirm; because a finished
-    /// session is immutable, the two reads agree by construction, so the card and the ledger cannot diverge
-    /// and there is NO regeneration on confirm. A missing source or a source with no sets still identifies
-    /// itself as a copy (never crashes, never renders as a fresh start).
-    static func summaryForCopyStart(sourceID: String, in context: ModelContext) -> String {
-        guard let uuid = UUID(uuidString: sourceID),
-              let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
-                  predicate: #Predicate { $0.id == uuid })))?.first else {
-            return "Copy of an earlier workout"
-        }
-        let dateLabel = SessionFormatting.dateLabel(for: WorkoutDay(session))
-        let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: uuid)) ?? []
-        guard !sets.isEmpty else {
-            return appendCopyNote("Copy of \(dateLabel) — no sets to copy", session.note)
-        }
-        // Group by (variationKey, setKind) in first-appearance order, counting — one group per distinct
-        // variation+type, mirroring the per-set ledger buildCopyLedger produces from the same fetch. A single
-        // ordered array of a typed group (with an index map for O(1) lookup) keeps every value NON-OPTIONAL —
-        // no force-unwrap (CLAUDE.md "no force-unwraps in production").
-        struct SetGroup { let exerciseID: String; let variationKey: String; let isWarmup: Bool; var count: Int }
-        var groups: [SetGroup] = []
-        var indexByKey: [String: Int] = [:]
-        for set in sets {
-            // Group on the SAME canonical key the ledger uses (Issue 1 step 1), so two source keys that differ only
-            // in formatting stay ONE group here exactly as they become one target there — consistency by
-            // construction. A refused key keeps its raw form (the ledger marks that set unresolvable).
-            let vk: String
-            if case .canonical(let canonical) = VariationKeyValidator.validate(set.variationKey, exerciseID: set.exerciseID) {
-                vk = canonical
-            } else {
-                vk = set.variationKey
-            }
-            let key = "\(vk)#\(set.setKind)"
-            if let i = indexByKey[key] {
-                groups[i].count += 1
-            } else {
-                indexByKey[key] = groups.count
-                groups.append(SetGroup(exerciseID: set.exerciseID, variationKey: vk,
-                                       isWarmup: set.setKind == "warmup", count: 1))
-            }
-        }
-        let parts = groups.map { g -> String in
-            let label = VariationFormatting.entryLabel(exerciseID: g.exerciseID, variationKey: g.variationKey)
-            return "\(g.count) × \(label)\(g.isWarmup ? " warmup" : "")"
-        }
-        return appendCopyNote("Copy of \(dateLabel) — \(parts.joined(separator: ", "))", session.note)
-    }
-
-    /// Appends the source session's TEXT note to a copy summary when it has a non-empty one (a voice-only note
-    /// has `note == nil`, so nothing is appended — the summary stays about the sets).
-    private static func appendCopyNote(_ base: String, _ note: String?) -> String {
-        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return base }
-        return "\(base). Note: \(note)"
     }
 
     /// The outcome of a discard_session confirm: DISCARDED it (hard delete), or the target is no longer a

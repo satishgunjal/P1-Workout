@@ -201,44 +201,13 @@ struct CoachView: View {
                     .accessibilityIdentifier("coachReasonLine")
             }
 
-            // The second plain line, AFTER the reason (Slice 1): the restored-question hint, or the copy-resume
-            // line after a failed continuation. Same style — it continues the reason, it is not a new element.
+            // The second plain line, AFTER the reason (Slice 1): the restored-question hint. Same style — it
+            // continues the reason, it is not a new element.
             if let followUp = model.reasonFollowUp {
                 Text(followUp)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("coachReasonFollowUpLine")
-            }
-
-            // The paused-copy resume (Slice 2, coach.md LOCKED #13). The model decides visibility and re-checks it on
-            // tap, so a double tap starts one continuation.
-            // "Copy paused." (Slice 3, D3) — DERIVED from state (copy active, idle, no card pending in the latest
-            // exchange), so it survives a typed message. It comes AFTER the reason lines, so a failed continuation
-            // still reads error first, then "Copy paused." (Slice 1, E5).
-            if model.showsCopyPausedLine {
-                Text(CoachModel.copyPausedLine)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("coachCopyPausedLine")
-            }
-
-            // The buttons under it: "Continue copy" when the next step can be taken (a copyable set, or the finish
-            // step); "Skip this set" ALONE when the next set can't be copied (D9). The model decides each.
-            if model.showsContinueCopyButton || model.showsSkipSetButton {
-                HStack(spacing: 10) {
-                    if model.showsContinueCopyButton {
-                        Button("Continue copy") { model.continueCopyTapped() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("coachContinueCopyButton")
-                    }
-                    if model.showsSkipSetButton {
-                        Button("Skip this set") { model.skipSetTapped() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("coachSkipSetButton")
-                    }
-                }
             }
         }
         .padding(.horizontal, 20)
@@ -341,18 +310,6 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("coachWriteSummary")
-            // Follow-up (y): a card tied to the copy names its place — "Set N of M" — on its own line. Built in
-            // CoachModel (unit-tested); absent on every untied card.
-            if let setLine = model.copySetLine(for: proposal) {
-                Text(setLine)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("coachWriteCopySetLine")
-            }
-            // Copy-target correction (follow-up c, continuation): a corrected copy set now renders SILENTLY —
-            // a faithful copy is what should appear, and the internal "RIR corrected to none" plumbing should not
-            // reach the user. `WriteProposal.correctionNote` is KEPT as a diagnostic/test surface but is no longer
-            // rendered on the card.
             HStack(spacing: 12) {
                 Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
                     .buttonStyle(.borderedProminent)

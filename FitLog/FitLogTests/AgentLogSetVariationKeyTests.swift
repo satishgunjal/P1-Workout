@@ -9,12 +9,9 @@ import SwiftData
 /// exercise lacks, a value not among its options, a MISSING dimension — never default-filled) and TIDIES one
 /// that differs only in FORMATTING (order, letter case) to the generator-canonical form.
 ///
-/// Three layers:
+/// Two layers:
 /// • PURE validator — every rule, bundled + custom + zero-dimension (PLANT-AND-CATCH targets).
 /// • The log_set HANDLER (propose time, before any card) and `confirmLogSet` (the confirm-time re-check).
-/// • The COPY PATH — the ledger runs source keys through the same validator, so the handler's tidy and
-///   copy-target validation's exact compare agree, and a meaning-invalid source set halts (D9) instead of
-///   being logged verbatim or default-filled.
 ///
 /// NO live network (LOCKED #5).
 @MainActor
@@ -38,11 +35,6 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
 
     private func granted() -> InMemoryAgentConsentStore {
         let c = InMemoryAgentConsentStore(); c.setDecision(granted: true, scope: .workout); return c
-    }
-
-    private func wait(_ seconds: Double = 5, until cond: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline { if cond() { return }; try? await Task.sleep(nanoseconds: 20_000_000) }
     }
 
     private func pullUp() throws -> ExerciseDefinition { try XCTUnwrap(ExerciseCatalog.exercise(id: "pull_up")) }
@@ -317,115 +309,5 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
         }
         XCTAssertTrue(shown.contains("Grip Direction"), "the card says why — got \(shown)")
         XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutSet>()), 0)
-    }
-
-    // MARK: - The COPY PATH — the two checks agree
-
-    @MainActor final class QueueProvider: LLMProvider {
-        var scripts: [[LLMEvent]] = []
-        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
-            let events = scripts.isEmpty ? [LLMEvent.textDelta("ok"), .completed] : scripts.removeFirst()
-            return AsyncThrowingStream<LLMEvent, Error> { c in
-                let t = Task { for e in events { c.yield(e) }; c.finish() }
-                c.onTermination = { _ in t.cancel() }
-            }
-        }
-    }
-
-    private func logSetEvent(session: UUID, exerciseID: String, variationKey: String, reps: Int,
-                             setKind: String, loadKg: Double?, rir: Int?) throws -> LLMEvent {
-        var obj: [String: Any] = ["sessionId": session.uuidString, "exerciseId": exerciseID,
-                                  "variationKey": variationKey, "reps": reps, "setKind": setKind]
-        if let l = loadKg { obj["loadKg"] = l }
-        if let r = rir { obj["rir"] = r }
-        let json = try XCTUnwrap(String(data: try JSONSerialization.data(withJSONObject: obj), encoding: .utf8))
-        return .toolCall(id: "c-\(UUID().uuidString.prefix(4))", name: "log_set", argumentsJSON: json)
-    }
-
-    /// A FINISHED 2-set source: set 0 a canonical bench set, set 1 a pull-up stored under `pullUpKey` (an OLD key
-    /// written before log_set validated).
-    private func seedSource(_ ctx: ModelContext, pullUpKey: String) throws -> UUID {
-        let s = WorkoutSession(dayKey: "2026-09-19", status: "finished")
-        ctx.insert(s)
-        ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "bench_press", variationKey: "bench_press|angle=flat|equipment=barbell",
-                              externalLoadKg: 60, reps: 5, rir: 2, orderIndex: 0, setKind: "working", loadMode: "external"))
-        ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "pull_up", variationKey: pullUpKey,
-                              externalLoadKg: 0, reps: 8, rir: 1, orderIndex: 1, setKind: "working", loadMode: "bodyweight"))
-        try ctx.save()
-        return s.id
-    }
-
-    private func startCopy(_ ctx: ModelContext, _ provider: QueueProvider, source: UUID) -> CoachModel {
-        let start = WriteProposal(command: .startSession,
-                                  payload: .startSession(StartSessionArgs(sourceSessionID: source.uuidString)),
-                                  summary: "Start workout")
-        let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
-                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start])
-        m.confirmWrite(m.thread.last!.id, start.id)   // builds the ledger
-        return m
-    }
-
-    /// COPY PATH, formatting variant: an old source key in CATALOG order is tidied in the ledger, so when the model
-    /// echoes the RAW source form the handler's tidy and copy-target validation's exact compare AGREE — no false
-    /// "variation corrected", no round-trip back to the raw key — and the stored key is canonical.
-    /// PLANT: build the ledger from the RAW source key → RED (the settle correction rewrites the card to the raw key
-    /// and sets a correctionNote).
-    func testCopy_formattingVariantSourceKey_tidiedInLedger_checksAgree() async throws {
-        let ctx = try makeContext(); let provider = QueueProvider()
-        let rawSourceKey = "pull_up|grip_width=wide|grip_direction=overhand"   // catalog order, not canonical
-        let m = startCopy(ctx, provider, source: try seedSource(ctx, pullUpKey: rawSourceKey))
-        await wait { m.phase == .completed }
-
-        XCTAssertEqual(m.copyLedger.map(\.variationKey), ["bench_press|angle=flat|equipment=barbell", wideOverhand],
-                       "the ledger holds the TIDIED key")
-        XCTAssertTrue(m.copyLedger.allSatisfy(\.resolvable), "a formatting variant is still copyable")
-
-        // User turn logs set 0 faithfully; confirming it fires the continuation for set 1.
-        let active = try XCTUnwrap(try ctx.fetch(FetchDescriptor<WorkoutSession>(
-            predicate: #Predicate { $0.status == "active" })).first).id
-        let t0 = m.copyLedger[0]
-        provider.scripts = [[try logSetEvent(session: active, exerciseID: t0.exerciseID, variationKey: t0.variationKey,
-                                             reps: t0.reps, setKind: t0.setKind, loadKg: t0.loadKg, rir: t0.rir), .completed],
-                            [.textDelta("ready"), .completed]]
-        m.input = "log set one"; m.sendTapped()
-        await wait { m.thread.last?.proposals.contains { $0.command == .logSet && $0.state == .pending } ?? false }
-        let ex0 = try XCTUnwrap(m.thread.last)
-        let card0 = try XCTUnwrap(ex0.proposals.first { $0.command == .logSet })
-        let before = m.thread.count
-        // The continuation's model echoes the RAW (old, non-canonical) source form for set 1.
-        provider.scripts = [[try logSetEvent(session: active, exerciseID: "pull_up", variationKey: rawSourceKey,
-                                             reps: 8, setKind: "working", loadKg: 0, rir: 1), .completed],
-                            [.completed]]
-        m.confirmWrite(ex0.id, card0.id)
-        await wait { m.thread.count > before }
-
-        let logP = try XCTUnwrap(m.thread.last?.proposals.first { $0.command == .logSet })
-        guard case .logSet(let payload) = logP.payload else { return XCTFail("expected a log_set payload") }
-        XCTAssertEqual(payload.variationKey, wideOverhand, "the card carries the canonical key")
-        XCTAssertNil(logP.correctionNote, "the two checks AGREE — no false 'variation corrected'")
-
-        m.confirmWrite(try XCTUnwrap(m.thread.last).id, logP.id)
-        let stored = try ctx.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == active }))
-        XCTAssertEqual(stored.map(\.variationKey).sorted(),
-                       ["bench_press|angle=flat|equipment=barbell", wideOverhand].sorted(),
-                       "the copy stores canonical keys")
-    }
-
-    /// COPY PATH, meaning-invalid source: an old source key MISSING a dimension can't be expressed by log_set, so its
-    /// target is UNRESOLVABLE — the copy halts and surfaces that one set (D9). It is NEVER logged verbatim and NEVER
-    /// default-filled. PLANT: mark a refused key resolvable (keep it raw, or default-fill it) → RED.
-    func testCopy_meaningInvalidSourceKey_isUnresolvable_notDefaultFilled() async throws {
-        let ctx = try makeContext(); let provider = QueueProvider()
-        let m = startCopy(ctx, provider, source: try seedSource(ctx, pullUpKey: "pull_up|grip_width=wide"))
-        await wait { m.phase == .completed }   // let the start-confirm continuation settle inside the test
-
-        XCTAssertEqual(m.copyLedger.count, 2)
-        XCTAssertTrue(m.copyLedger[0].resolvable, "the valid bench set is unaffected")
-        let bad = m.copyLedger[1]
-        XCTAssertFalse(bad.resolvable, "a source key log_set would refuse can't be copied")
-        XCTAssertEqual(bad.unresolvableReason?.contains("variation"), true,
-                       "the reason says why — got \(String(describing: bad.unresolvableReason))")
-        XCTAssertNotEqual(bad.variationKey, "pull_up|grip_direction=neutral|grip_width=wide",
-                          "the missing dimension was NOT default-filled")
     }
 }

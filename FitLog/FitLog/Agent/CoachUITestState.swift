@@ -1,8 +1,8 @@
 import Foundation
 
 // SIMULATOR-ONLY (data safety, 2026-10-04): every `-uitest…` launch argument has effect only in DEBUG simulator
-// builds. This type existed in EVERY build, Release included, and `-uitestCoachCopyPaused` offers a copy card that
-// starts a REAL workout if confirmed — so on a physical device, or in Release, the type is compiled out and
+// builds. This type existed in EVERY build, Release included, and a seeded card (e.g. `-uitestCoachCopyCard`'s copy
+// card) writes for REAL if confirmed — so on a physical device, or in Release, the type is compiled out and
 // `CoachComposition` always wires production. Nothing in the app depends on it outside that one launch path.
 #if DEBUG && targetEnvironment(simulator)
 /// A UI-test wiring for the Coach surface: a launch argument selects a starting phase, its text, and a
@@ -17,18 +17,11 @@ struct CoachUITestState {
     /// The question the injected state is an answer TO — needed because a settled state renders as a
     /// question-and-answer pair in the thread, not as a bare answer.
     let question: String
-    /// Follow-up (y) (`-uitestCoachCopySetCard`): seed a copy mid-way, with an older card for set 2 retired as out of
-    /// date and the newer card for the same set showing "Set 2 of 7" (`CoachModel.seedCopySetCardScene`). False for
-    /// every other state.
-    var copySetCardScene = false
     /// Write proposals to seed onto the settled exchange (capture seams; N-per-turn since 3b-1c). Non-empty
     /// ONLY for the `-uitestCoach…Proposal` seams; every other state leaves it empty (the default), so no card
     /// appears. `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrites:`
     /// parameter — a `let` with an inline default is excluded from that init.
     var pendingWrites: [WriteProposal] = []
-    /// Slice 2 (`-uitestCoachCopyPaused`): seed a COPY-START card whose source is the newest finished session in the
-    /// store — resolved by `CoachComposition`, which has the context. False for every other state.
-    var copySourceFromStore = false
     /// Feature "Coach — copy a workout in one card", slice 5 (`-uitestCoachCopyCard`): seed ONE one-card copy card for
     /// the newest finished session in the store, built by the real plan and words (`copyCardProposal(in:displayUnit:now:)`,
     /// `Agent/CoachUITestStateCopyCard.swift`) — resolved by `CoachComposition`, which has the context. False for every
@@ -101,23 +94,6 @@ struct CoachUITestState {
             // path. The fixture can no longer carry its own wording (it once showed "Couldn't reach the AI
             // service", which production never produced), and the capture also shows the restored question + hint.
             return state(.idle, "", nil, .fail)
-        }
-        if args.contains("-uitestCoachCopyPaused") {
-            // Slice 2: a REAL paused copy, through the production path. Paired with `-uitestSeedBench` (a finished
-            // bench session, no active one): the composition seeds a copy-start card for that session; the test taps
-            // Confirm, which builds the ledger and fires the continuation; the `.silent` provider produces NOTHING,
-            // so settle shows "Copy paused." and the "Continue copy" button — no injected reason, no injected ledger.
-            var s = state(.completed, "Copying your last workout — confirm to start.", nil, .silent,
-                          question: "Copy my last workout")
-            s.copySourceFromStore = true
-            return s
-        }
-        if args.contains("-uitestCoachCopySetCard") {
-            // Follow-up (y): idle with an empty thread; the composition then seeds the copy scene on the model, through
-            // the REAL settle-time retire (`seedCopySetCardScene`). Confirm is not tapped in the capture.
-            var s = state(.idle, "", nil, .silent, question: "continue")
-            s.copySetCardScene = true
-            return s
         }
         if args.contains("-uitestCoachCopyCard") {
             // Slice 5 (one-card copy): paired with `-uitestSeedHistory`; the composition seeds ONE copy card for the

@@ -78,13 +78,8 @@ final class AppShellModel {
     /// writing `.coach` into `selectedTab`, so the tab bar re-renders with the tab the user was already
     /// on. Closing the cover therefore lands them back where they came from with no extra bookkeeping —
     /// there is no "previous tab" to store, because the selection never moved.
-    ///
-    /// Opening the cover is also where a copy whose workout ended elsewhere is ended (follow-up bk): every Coach
-    /// tap passes through here, BEFORE the cover renders, so stale "Copy paused." state never shows, even for a frame.
-    /// Before the first open there is no model, so there is no copy either.
     func select(_ tab: AppTab) {
         guard tab != .coach else {
-            coachModel?.endCopyIfItsWorkoutEnded()
             isCoachPresented = true
             return
         }

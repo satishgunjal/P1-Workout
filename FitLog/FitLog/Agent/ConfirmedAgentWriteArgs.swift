@@ -47,12 +47,9 @@ struct SessionTargetArgs: Codable, Equatable {
     var note: String? = nil
 }
 
-/// Durable args for `start_session` (Phase 5.3c). An OPTIONAL `sourceSessionID`: when present, the start
-/// is a COPY — on confirm, `CoachModel` reads that source session's sets and builds the per-set copy
-/// ledger (D7). Absent (the default) is a normal fresh workout, behaviourally identical to before. Carried
-/// on the proposal so propose and confirm agree; the value is only READ at confirm (start itself ignores it).
+/// Durable args for `start_session`: none — a start is always a plain workout for today. Kept as a type so the
+/// proposal's payload has the same shape as every other command's. (A copy is `copy_workout`, never a start.)
 struct StartSessionArgs: Codable, Equatable {
-    var sourceSessionID: String? = nil
 }
 
 /// An `edit_set` proposal (Slice 3b-1b): the target set + a SUBSET of field changes — `nil` = leave unchanged.

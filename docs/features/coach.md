@@ -14,8 +14,8 @@ side; the screen's streaming wiring (`StreamingTapProvider`); and Coach's UI-tes
 
 **Does not own** (each is a pointer, never restated here):
 - The system prompt and every scope rule in it, the loop, consent and spend gates, failure classification, the
-  context window and its visibility predicate, the tools, write safety and validation, the continuation and copy
-  MACHINERY (ledger, signals, copy-target validation, status note), the memory marker's parsing, the turn log and
+  context window and its visibility predicate, the tools, write safety and validation, the continuation MACHINERY
+  and the `copy_workout` tool (its plan, refusals and Confirm checks), the memory marker's parsing, the turn log and
   retention → `docs/features/agent-layer.md`.
 - Guidance layering → CLAUDE.md "AGENT GUIDANCE IS LAYERED".
 - The Settings → Coach screen's groups (Usage, the Memory row and its Coach Memory list, Data) and the debug-only
@@ -107,26 +107,43 @@ entry's decisions.md pointer is its heading's date and title.
 
 ### The copy flow
 
-- **C18 — A copy advances only on its target; a paused copy resumes through "Continue copy".** A copy advances only
-  when the card for its next set is confirmed; any other confirmed set is saved and the copy stays put. A
-  paused copy shows "Copy paused." with a Continue copy button, which hands Coach the exact next target (or the
-  finish step). When the next set can't be copied, "Skip this set" moves past it — the only way the copy advances
-  without a matching confirm. While a copy is active, every typed message carries a copy status note (never
-  saved), and "Copy paused." and both buttons are derived from state, so they survive a typed message; only Skip
-  this set shows when the next set can't be copied. WHY: a typed "continue" once let a copy log a wrong set and
-  skip the right one. (formerly #13 and its Slice 3 amendment) · decisions.md: 2026-10-04 — A paused copy resumes
-  with a button and can never skip its target (Slice 2); 2026-10-04 — Coach always knows where a copy stands
-  (Slice 3) (Amended 2026-10-06, operator-approved; original in docs/decisions.md.)
-- **C19 — Copies are faithful.** A copy reproduces each source set exactly; changing a source set as it is copied
-  is not supported; an extra set the user asks for is logged as an extra, outside the copy. Coach says plainly
-  that a copy is exact, and never agrees to a change in the copy or claims one was made. Coach may say that the
-  set can be changed once the copied workout is finished. WHY: on device Coach agreed to a change it could not
-  make, then claimed it. (formerly faithful-only copying, held in agent-layer.md) · decisions.md: 2026-09-24 —
+- **C18 — ~~A copy advances only on its target; a paused copy resumes through "Continue copy".~~ SUPERSEDED by
+  C20.** The step-by-step copy — one card for each set, "Copy paused.", Continue copy, Skip this set and the copy
+  status note — is gone: a copy is one card and one Confirm. (formerly #13 and its Slice 3 amendment) ·
+  decisions.md: 2026-10-04 — A paused copy resumes with a button and can never skip its target (Slice 2);
+  2026-10-04 — Coach always knows where a copy stands (Slice 3); 2026-12-27 — Coach copies a workout in one card
+  (Superseded 2026-12-27, operator-approved; the wording it had is kept below.)
+  Wording as amended 2026-10-06, verbatim: “A copy advances only when the card for its next set is confirmed; any
+  other confirmed set is saved and the copy stays put. A paused copy shows "Copy paused." with a Continue copy
+  button, which hands Coach the exact next target (or the finish step). When the next set can't be copied, "Skip
+  this set" moves past it — the only way the copy advances without a matching confirm. While a copy is active,
+  every typed message carries a copy status note (never saved), and "Copy paused." and both buttons are derived
+  from state, so they survive a typed message; only Skip this set shows when the next set can't be copied. WHY: a
+  typed "continue" once let a copy log a wrong set and skip the right one.”
+- **C19 — A copy changes only what the user named.** A copy reproduces every source set exactly, except the
+  changes the user asked for: a set's reps, load, RIR and working / warm-up kind, and a set left out. Every change
+  and every set left out is shown on the copy card before anything is saved (C20), and Coach never claims a change
+  the card does not show. A copy adds no set and never changes a set's exercise or variation. WHY: on device Coach
+  agreed to a change it could not make, then claimed it; on one card written by the app, the user sees every
+  change before the tap. (formerly faithful-only copying, held in agent-layer.md) · decisions.md: 2026-09-24 —
   Copy-override trust guard, and the finished-session immutability limitation it exposed; 2026-10-04 — Coach
   always knows where a copy stands (Slice 3); 2026-12-01 — Coach edits a finished workout: a card that names the
-  workout's date (Amended 2026-12-01, operator-approved; original kept below.)
+  workout's date; 2026-12-27 — Coach copies a workout in one card (Amended 2026-12-01 and 2026-12-27,
+  operator-approved; the previous wording and the original kept below.)
+  Previous wording (as amended 2026-12-01), verbatim: “Copies are faithful. A copy reproduces each source set
+  exactly; changing a source set as it is copied is not supported; an extra set the user asks for is logged as an
+  extra, outside the copy. Coach says plainly that a copy is exact, and never agrees to a change in the copy or
+  claims one was made. Coach may say that the set can be changed once the copied workout is finished. WHY: on
+  device Coach agreed to a change it could not make, then claimed it.”
   Original, verbatim: “Coach says plainly that a copy is exact, and never agrees to a change, claims one was
   made, or offers to make it after the copy finishes.”
+- **C20 — A copy is one card and one Confirm.** Coach copies a FINISHED workout as a new finished workout for
+  today. The card is written by the app and lists every set that will be saved, every change (old → new), every
+  set left out, the final note and the duration; one Confirm saves all of it or nothing. The final note and the
+  duration are the user's: Coach asks for them when the user did not give them, and the app makes no card without
+  both. No copy is made while a workout is in progress. WHY: the step-by-step copy took one card and one tap for
+  each set while the app already held every set; the model added nothing and could go wrong. · decisions.md:
+  2026-12-27 — Coach copies a workout in one card (new 2026-12-27 by operator decision, wording approved)
 
 ## Current behaviour
 
@@ -377,7 +394,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - A failed USER turn that left no answer and no card puts its question back — only into a blank field — and adds
   "Your question is back in the box — tap send to try again." A failed turn that streamed text keeps its question
   in the thread with the partial answer.
-- A failed copy continuation shows its error first, then "Copy paused." and the copy buttons.
+- A failed continuation shows its error line; text it streamed before failing stays in the thread.
 - conversationTooLong points to Settings → Coach → Clear Conversation because Coach has no new-conversation control
   (C7).
 - The classifier is agent-layer "Failures"; the retry rules are agent-layer "The loop" (its Retries part).
@@ -391,7 +408,7 @@ line below is displayed copy, owned here; the summaries and refusal lines are bu
 `WriteToolExecutor` for a fresh start), the name-rule lines in `RoutineNameRule` / `CustomExerciseNameRule`, the
 variation lines in `VariationKeyValidator`, and the custom-exercise checks in `CustomExerciseCreateValidator`.
 `<label>` is the exercise and its variation (`VariationFormatting.entryLabel`, e.g. "Pull-up · Wide · Overhand");
-`<date>` of a workout's card (copy-start, finish, discard, a finished workout's card) is the app's date line of the
+`<date>` of a workout's card (finish, discard, a finished workout's card, a copy card's source) is the app's date line of the
 workout's STORED DAY (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. "Mon · Sep 14" — the stored
 `dayKey`, never the day of `startedAt`); in "Start workout for today (<date>)" it is the phone's day of now; `<set>`
 is the app's set notation with its unit token.
@@ -412,10 +429,7 @@ one-card copy, `copy_workout`)
 - edit a set: "Edit <label>: <old set> → <new set>" (only "<set>" when the notation is unchanged), plus " · now
   <kind>" when the set kind changes.
 - delete a set: "Delete <label>: <set>[ · warmup][ · RIR n] · set <position>".
-- start: "Start workout for today (<date>)".
-- copy-start: "Copy of <date> — <n> × <label>[ warmup], …" (the source's sets, grouped); "Copy of <date> — no sets
-  to copy" when the source has no sets; "Copy of an earlier workout" when the source is missing — never a
-  fresh-start card. The source's note is appended as ". Note: <note>".
+- start: "Start workout for today (<date>)" — always: `start_session` never copies.
 - copy a workout in one card (`copy_workout`; the words are `AgentWorkoutCopyWords.cardText`), one line each, in
   this order: the head line "Copy of {date} — {count} · {minutes} min" — `{date}` the source's stored day, `{count}`
   "1 set" / "{n} sets" (the sets the copy would save: copied and changed, never one left out or not copied),
@@ -449,11 +463,6 @@ one-card copy, `copy_workout`)
   deletes “<name>”. No sets use it, so no history is affected." · "Hides “<name>” from the picker; your history is
   kept." · "“<name>” will appear in the picker again."
 
-**A copy card's place:** a pending `log_set` card tied to the active copy (see "The copy flow from the user's
-side") shows its place as its own line under the summary — "Set <N> of <M>", where N is its source set's 1-based
-position and M the source's own set count, un-copyable and skipped sets included (`CoachModel.copySetLine`). The
-line is not part of the summary, the confirmed line or anything sent to Coach; an untied card has none.
-
 **After the tap:**
 - written → a confirmed line, "<verb> — <summary>", joined by the spaced em dash, with a duplicated leading
   imperative stripped ("Logged — Dip: BW × 7 · warmup", not "Logged — Log …"). The line has no line limit; it wraps
@@ -481,8 +490,6 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
   - notes: "That workout is no longer available." · "There is no note to clear." · "You have more than one <name>
     variation logged in this workout — which one? <label>, <label>" · "No <name> is logged in this workout yet —
     log a set first, then I can add the note."
-  - copy: "This card is out of date — nothing was changed." (a copy card whose set the copy has passed, or whose
-    copy has ended or been replaced — retired in the thread, or refused at the tap).
   - a one-card copy, at the tap: "This card is out of date — nothing was changed." (a card made on another day, a
     card with a set whose exercise is no longer in the library or whose variation is no longer valid, and a pending
     copy card put out of date by a newer copy card or a confirmed copy — it stays in the thread with no buttons) ·
@@ -542,11 +549,7 @@ the summary, with the leading imperative stripped as above — "Updated — <dat
 `AgentPastWorkoutWords.confirmedLine`); with no date the line is exactly the confirmed line above. A dated card
 whose set is gone at the tap reads "That set no longer exists — nothing was changed."; a dated add card whose
 workout is gone reads "That workout no longer exists, so nothing was changed."; a failed save toasts "Couldn't save
-— please try again" and leaves it pending. During a copy, a card for a finished workout is offered only when the
-user asked for it in their own words (a typed message): it is never a copy card — no "Set <N> of <M>" line — and
-never moves the copy, even when it equals the copy's next set. On a turn Coach takes on its own during a copy (a
-continuation, or Continue copy) no card for a finished workout is offered: the copy stays where it is and pauses
-as usual, with no new text.
+— please try again" and leaves it pending.
 **The only set of a variation** in a finished workout is never deleted through Coach: no card is offered, and Coach
 relays "That is the only <label> set in that workout, so nothing was changed. You can delete the exercise in
 History." (the same line rejects a waiting delete card whose other set went meanwhile — above). **A set is added
@@ -558,8 +561,7 @@ workout." (the same line rejects a waiting add card whose variation lost every s
 **An empty workout's finish** offers two cards — finish anyway and discard — and Coach relays "This workout is
 empty — nothing was logged. Finish it anyway, or discard it?"
 
-A corrected copy card shows silently: the correction note is never rendered. Cards and confirmed lines are
-transient: they are never stored, so a relaunched Coach shows none (known issue).
+Cards and confirmed lines are transient: they are never stored, so a relaunched Coach shows none (known issue).
 
 Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentWrite.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
@@ -579,42 +581,24 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
 
 ### The copy flow from the user's side
 
-- To copy, the user asks in plain language; Coach reads the source and proposes a copy-start card naming what it
-  will reproduce. After it is confirmed, Coach proposes one set at a time, each its own card.
-- The copy moves on only when the card for its next set is confirmed (C18); an extra the user asks for is saved
-  outside the copy (C19).
-- When the user asks to change a source set as it is copied, Coach says plainly that the copy reproduces each
-  source set exactly and that change can't be part of it; it never agrees to the change or claims it was made. It
-  may add that the set can be changed once the copied workout is finished, and it makes that change only then,
-  through a card that names the workout's date ("Confirmation cards") — never during the copy (C19). The words are
-  the copy guard in every copy signal and `start_session`'s description (agent-layer "Continuations and copy
-  machinery").
-- A card that changes a finished workout (it names the workout's date) never comes from a turn Coach takes on its
-  own during the copy; the user can still ask for one in a typed message, and it never moves the copy ("Confirmation
-  cards").
-- Each copy card stands for one source set and says which — "Set 2 of 7". A card Coach proposes on its own during
-  the copy is that set's card; on a typed turn, a set that exactly matches the copy's next set is its card, and
-  anything else is an extra (with no "Set N of M" line).
-- A source set has one live card at a time. When Coach offers the same set again (a typed "continue", Continue
-  copy, or the continuation after an extra), the older card stays in the thread but reads "This card is out of
-  date — nothing was changed." with no buttons. The same happens to a waiting card once its set is logged or
-  skipped, or once the copy ends or a new copy starts; a card offered for a set that was logged while Coach was
-  still answering arrives already out of date. A source set is therefore logged at most once by the copy.
-- When the copy is paused (active, nothing running, no card pending in the latest exchange), "Copy paused." shows
-  with **Continue copy** — or, when the next set can't be copied (a stack or band load, an exercise gone, a
-  variation no longer valid), **Skip this set** alone. A tap re-checks its visibility, so a double tap starts one
-  run.
-- A typed "continue" is an ordinary message; the status note it carries tells Coach exactly where the copy stands.
-- At an un-copyable set, Coach says plainly that the set can't be copied and points to Skip this set; it proposes
-  finishing only if the user asks to stop.
-- The copy ends when a finish or discard card is confirmed, or any card is cancelled — and, quietly, when its
-  workout is finished or discarded anywhere else, including on the screens: the next time Coach opens (or the
-  user sends, taps Continue copy or Skip this set, or a turn settles), "Copy paused." and the buttons are gone,
-  any card still waiting for the copy reads out of date, and nothing from the old copy can reach a later
-  workout. No message is shown (operator decision 2026-10-06). After the last set Coach
-  proposes the finish, stating how many sets were logged and skipped.
-- The ledger, signals and validation are agent-layer "Continuations and copy machinery".
-- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
+- To copy, the user asks in plain language to copy a FINISHED workout. A copy is one card and one Confirm (C20):
+  Coach calls `copy_workout`, and the app writes the card — "Copy this workout?" with every set that will be saved,
+  every change (old → new), every set left out, the final note and the duration ("Confirmation cards").
+- The duration and the final note are the user's. When the user did not give them, Coach asks for everything
+  missing in one question and no card appears until both are known (C20).
+- A copy changes only what the user named: a set's reps, load, RIR or working / warm-up kind, or a set left out.
+  Every change and every set left out is on the card before anything is saved; Coach never claims a change the card
+  does not show, and a copy adds no set and never changes a set's exercise or variation (C19).
+- No copy is made while a workout is in progress, and only a finished workout can be copied; a refusal shows no
+  card, and Coach relays its line ("Confirmation cards", "A one-card copy refused before any card").
+- One Confirm saves the whole copy — a new finished workout for today — or nothing; the card then reads "Copied —
+  {date} — {count} · {minutes} min" with its list, and Coach may answer once more on its own (a continuation).
+  Cancel removes the card and saves nothing.
+- Only one copy card is live at a time: a newer copy card, or a confirmed copy, puts every other waiting copy card
+  out of date — it stays in the thread with "This card is out of date — nothing was changed." and no buttons.
+- Starting a workout never copies one: "Start a workout?" always starts an empty workout for today.
+- The tool, its plan and its Confirm checks are agent-layer "Write tools and the command layer".
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCopyCard.swift`, `Views/CoachView.swift`.
 
 ### Variation questions
 
@@ -718,43 +702,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentFailureClassifierTests.testNoCopyLine_containsRawProviderMarkers`, `testEveryCategory_showsItsApprovedCopy`;
   `CoachTurnTests` (the raw-message regression).
 - **A failed question is restored, never over typed text.** → `CoachTurnTests.testFailedUserTurn_*`.
-- **A failed copy continuation shows the error, then the paused line.** → `AgentCopyContinuationTests.testCopy_failedContinuation_*`.
-- **The copy advances only when the card for its next set is confirmed; Skip moves one; the buttons are derived; a
-  double tap is one run** (C18). → `AgentCopyResumeTests` (`testButton_doubleTap_startsOnlyOneContinuation`,
-  `testSkip_doubleTap_skipsOnlyOneSet`, `testContinueCopy_hiddenAtAnUncopyableSet_skipShowsAlone`,
-  `testOnePendingRule_*`, `testStatusNote_*`, `testButtons_aStaleExtraCardOnAnOlderExchange_doesNotHideThem`); UI
-  `testCopyPaused_showsLineAndContinueCopyButton`. The Skip button in the UI → NO GUARD.
-- **A source set is logged at most once by the copy: one live card per set; an older card for it is retired with
-  the out-of-date line, never cancelled** (C18). → `AgentCopyTieTests`
-  (`testDuplicate_extraFirst_theSetIsLoggedOnce_theOldCardIsOutOfDate`, `testDuplicate_oldCardFirst_*`,
-  `testTypedContinue_reOfferingAWaitingSet_retiresTheOlderCard`,
-  `testIdenticalConsecutiveSets_staleCardRefused_theCopyNeverDrifts`, `testMidRun_*`,
-  `testConfirm_aTiedCardOfACopyThatIsNotCurrent_isRefused_noWrite`); `AgentCopyResumeTests`
-  `testButtons_aReOfferedSetRetiresTheOlderCard_andTheButtonsShow`; UI `testCopySetCard_retiredCardAndSetNumber`.
-- **A copy card's waiting cards are retired when the copy ends or is replaced** (cancel, a confirmed finish or
-  discard, a new copy). → `AgentCopyTieTests` `testCancel_retiresPendingTiedCards`,
-  `testConfirmedFinish_retiresPendingTiedCards`, `testConfirmedDiscard_retiresPendingTiedCards`,
-  `testNewCopy_retiresTheOldCopysPendingCards`.
-- **A copy ends when its workout ends anywhere — on the screens too — and an active workout's copy is never
-  ended.** → `AgentCopyEndsWithWorkoutTests` (a screen finish or discard, a new workout on Today or through Coach,
-  a waiting card, a typed message, a non-copy confirm, a straddling run, and the active-workout regression at every
-  call site).
-- **An untied card (an extra) is saved but never advances the copy.** → `AgentCopyTieTests`
-  `testUntiedCard_neverAdvancesThePointer`; `AgentCopyResumeTests`
-  `testConfirm_nonMatchingUserTurnSet_isSaved_pointerStays_andTheSameTargetIsReProposed`.
-- **Typed-turn cards are never corrected** (C19). → `AgentCopyValidationTests.testUserDrivenLogDuringCopy_untouched`.
-- **"Set N of M": 1-based N, M = the source's set count (un-copyable and skipped included), only on a pending tied
-  card.** → `AgentCopyTieTests` `testSetLine_tiedCard_namesItsPlace_countingUncopyableSets`,
-  `testSetLine_absentOnAnUntiedExtra`; UI `testCopySetCard_retiredCardAndSetNumber` (coach-16).
-- **Copies are faithful** (C19). → the ledger takes no override input (`AgentCopyLedgerTests`); the honesty wording
-  is string-level only (`AgentCopyContinuationTests` `testStartSessionDescription_*`,
-  `testCopySignal_statesChangingASourceSetUnsupported_extrasLoggedOutsideTheCopy`) — model behaviour is proven on
-  device.
-- **During a copy Coach never agrees to a change or claims one; it may say the set can be changed once the copied
-  workout is finished, and makes the change only then** (C19): neither the copy signal of a running copy nor
-  `start_session`'s description says "a finished workout can't be edited" or "do NOT offer"; the signal keeps "never
-  during the copy". → `AgentPastWorkoutCopyInstructionsTests` (string-level only; model behaviour is proven on
-  device).
+- **A continuation's settle keeps its card and its error: a card proposed with no text still joins the thread; text
+  and a card are one exchange; text alone shows its text; a failed continuation shows its error line, and after
+  partial text keeps the text.** → `AgentCopyContinuationTests` (`testContinuation_proposalOnlyEmptyText_stillAppendsItsCard`,
+  `testContinuation_textAndProposal_appendsExactlyOneExchange`, `testContinuation_textOnly_stillRendersItsText`,
+  `testContinuation_failed_showsTheError`, `testContinuation_failedAfterText_keepsTheText_andShowsTheError`).
+- **A copy is one card and one Confirm; it changes only what the user named** (C19, C20). → the one-card copy's
+  suites (agent-layer "Rules for changing it": `AgentWorkoutCopyToolTests`, `AgentWorkoutCopyConfirmTests`,
+  `AgentWorkoutCopyLiveCardTests`); what Coach says about a change is string-level in `copy_workout`'s description —
+  model behaviour is proven on device.
+- **Starting a workout never copies one: the start card is always the plain one, and its confirm starts an empty
+  workout.** → `AgentWorkoutCopyRemovalTests.testStartSession_*`.
+- **A typed message carries no note after it.** → `AgentWorkoutCopyRemovalTests.testTypedMessage_carriesNoStatusNote`.
 - **Confirm/Cancel per card; Cancel removes only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB`, `testMixedOutcomes_oneConfirmedOneGone`.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
@@ -770,17 +729,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   whose workout was deleted, gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
 - **A finished workout's set card names its date, before and after the tap; the only set of a variation is never
   deleted through Coach.** → `AgentPastWorkoutSetCardsTests`; `AgentPastWorkoutWordsTests` (the words).
-- **The finish, discard and copy cards, a finished workout's card and the copy status note name the workout's stored
-  day, never the day of its `startedAt`.** → `AgentFinishSessionTests.testFinishSummary_showsFormattedDateAndSetCount`,
-  `AgentDiscardSessionTests.testDiscard_summary_namesCountAndIrreversibility`,
-  `AgentConfirmCardDetailTests.testCopyStart_namesDateGroupsWarmupWorkingAndNote`;
+- **The finish and discard cards and a finished workout's card name the workout's stored day, never the day of its
+  `startedAt`.** → `AgentFinishSessionTests.testFinishSummary_showsFormattedDateAndSetCount`,
+  `AgentDiscardSessionTests.testDiscard_summary_namesCountAndIrreversibility`;
   `AgentFinishedWorkoutGuardTests.testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted`,
-  `testLogSet_propose_finishedWorkout_variationInWorkout_datedCard`;
-  `AgentCardStoredDayTests.testCopyStatusNote_namesTheSourcesStoredDay`.
+  `testLogSet_propose_finishedWorkout_variationInWorkout_datedCard`. The copy card's source date → the one-card
+  copy's suites (`AgentWorkoutCopyWordsCardTests`).
 - **A set is added to a finished workout only for a variation already in it, with a dated card; a refused add and a
-  waiting add whose variation lost every set give the add line; a dated card is never a copy card, and none is
-  offered on a copy continuation turn.** → `AgentPastWorkoutAddSetTests`; `AgentPastWorkoutAddDuringCopyTests`;
-  `AgentPastWorkoutCopyTurnTests`.
+  waiting add whose variation lost every set give the add line.** → `AgentPastWorkoutAddSetTests`.
 - **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18).
 - **Starter copy is displayed copy (no unit).** → NO GUARD (ui-reviewer checks it).
 - **Coach is unreachable from the logger** (C5). → NO GUARD.
@@ -799,10 +755,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Discard and delete cards have no destructive styling. → roadmap: "the destructive-red discard card"
 - A live one-tap ACT starter is deferred. → roadmap: (bb)
 - The model's narration prose around a card is not suppressed. → roadmap: (bc)
-- Accepted residual, not an issue (operator decision, 2026-10-06): on a typed turn during a copy, a request for an
-  "extra" set that exactly matches the copy's next set is tied to that set and counted as it — the copy moves on,
-  and the copy's own card for that set would then read out of date. Pinned by
-  `AgentCopyTieTests.testAcceptedResidual_aTypedExactMatchIsTied_andCountedAsTheNextSet`.
 - Copy-time overrides. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)"
 - A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
   roadmap: (ay)
@@ -810,7 +762,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd)
 - Missing tests: the markdown switch on settle, scroll anchoring, a cancel's partial text, input focus, the "Saved
-  to Coach Memory" line, the Skip button in the UI. → roadmap: (be)
+  to Coach Memory" line. → roadmap: (be)
 - Lock labels in code (L1–L19, "LOCKED #12", "LOCKED #13") that the mapping table below bridges. → roadmap: (at)
 
 ## History

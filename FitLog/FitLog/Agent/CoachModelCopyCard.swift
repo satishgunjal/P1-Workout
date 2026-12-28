@@ -1,8 +1,7 @@
 import Foundation
 
-/// The one-card copy on the Coach model (feature "Coach — copy a workout in one card", slice 4): its Confirm, and ONE
-/// LIVE COPY CARD (decision 14). Beside the old step-by-step copy, which none of this touches: a copy card has no
-/// `copyTie`, never moves the copy ledger, and the old copy's retirement (`retireStaleCopyCards`) never reads it.
+/// The one-card copy on the Coach model (feature "Coach — copy a workout in one card"): its Confirm, and ONE LIVE COPY
+/// CARD (decision 14). The only copy Coach makes (coach.md C20).
 extension CoachModel {
 
     /// Confirm of a one-card copy, from `confirmWrite`: the checks, the mint and the one save are

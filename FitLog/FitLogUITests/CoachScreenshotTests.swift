@@ -143,56 +143,6 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-07-failed-dark")
     }
 
-    // 3e-2) Paused copy (Slice 2, 2026-10-04) — a REAL copy through the production path: a finished bench session is
-    //       seeded (`-uitestSeedBench`), the composition offers a copy-start card for it, the test CONFIRMS it (which
-    //       builds the ledger and fires the continuation), and the scripted provider's continuation produces nothing.
-    //       So the screen shows the "Copy paused." line and the "Continue copy" button exactly as production derives
-    //       them — no injected reason, no injected ledger. The button is NOT tapped: this capture is the paused state.
-    @MainActor func testCopyPaused_showsLineAndContinueCopyButton() throws {
-        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedBench", "-uitestCoachCopyPaused"]
-        app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
-        app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
-                      "the Coach cover is presented")
-
-        let confirm = app.buttons["coachWriteConfirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: UITestWait.element), "the copy-start card is offered")
-        scrollUntilFullyVisible(confirm, in: app)
-        confirm.tap()
-
-        // Slice 3 (D3): the paused line is DERIVED from state and has its own identifier (it is no longer `reason`).
-        let line = app.staticTexts["coachCopyPausedLine"]
-        XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element), "the paused-copy line shows")
-        XCTAssertEqual(line.label, "Copy paused.", "the line no longer tells the user to type anything")
-        let button = app.buttons["coachContinueCopyButton"]
-        XCTAssertTrue(button.waitForExistence(timeout: UITestWait.element), "the Continue copy button exists")
-        XCTAssertEqual(button.label, "Continue copy")
-        XCTAssertTrue(button.isEnabled, "the button is enabled")
-        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "say “continue”")).firstMatch.exists,
-                       "no 'say continue' instruction anywhere")
-        scrollUntilFullyVisible(button, in: app)
-        shot("coach-15-copy-paused-dark")
-    }
-
-    // 3e-3) A copy card tied to its set (follow-up y, 2026-10-06) — a seven-set copy with set 1 logged: an older card
-    //       for set 2 is retired as out of date (no buttons), and the newer card for the same set shows "Set 2 of 7"
-    //       on its own line. The scene goes through the production settle-time retire; Confirm is not tapped.
-    @MainActor func testCopySetCard_retiredCardAndSetNumber() throws {
-        openCoach("-uitestCoachCopySetCard")
-        let retired = app.staticTexts["coachWriteRejected"]
-        XCTAssertTrue(retired.waitForExistence(timeout: UITestWait.element), "the older card is retired")
-        XCTAssertEqual(retired.label, "This card is out of date — nothing was changed.")
-        let setLine = app.staticTexts["coachWriteCopySetLine"]
-        XCTAssertTrue(setLine.waitForExistence(timeout: UITestWait.element), "the newer card names its place")
-        XCTAssertEqual(setLine.label, "Set 2 of 7")
-        XCTAssertEqual(app.buttons.matching(identifier: "coachWriteConfirm").count, 1,
-                       "only the newer card can be confirmed")
-        let confirm = app.buttons["coachWriteConfirm"]
-        scrollUntilFullyVisible(confirm, in: app)
-        shot("coach-16-copy-set-card-dark")
-    }
-
     // 3e-4) The one-card copy (feature "Coach — copy a workout in one card", slice 5, P25) — a copy card built by the
     //       REAL plan and words (`-uitestCoachCopyCard`) from the seeded history's newest finished workout
     //       (`-uitestSeedHistory`'s S1): its set at orderIndex 2 changed to RIR 0, its last set left out, its note kept.

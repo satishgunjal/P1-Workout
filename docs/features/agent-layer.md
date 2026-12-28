@@ -6,11 +6,11 @@ and validation, the turn log, memory storage and evaluation.
 ## Scope
 
 **Owns:** the provider adapter and its failure classification; the agent loop and its bounds; the consent and
-spend gates; the messages sent each turn, including the active-session block, date anchor and copy status note;
+spend gates; the messages sent each turn, including the active-session block and date anchor;
 the system prompt and every scope rule in it (the one home for the model's instructions); conversation-history
 storage and the context window; the read tools, the Health tools and the exercise matcher; the write tools, the command layer,
-write safety and validation; the continuation and copy MACHINERY (ledger, signals, copy-target validation, status
-note); the turn log, retention and delete-all; memory storage and injection; evaluation (golden set, feedback
+write safety and validation; the continuation MACHINERY (its starts, its signal, the cap) and the `copy_workout`
+tool; the turn log, retention and delete-all; memory storage and injection; evaluation (golden set, feedback
 export).
 
 **Does not own:**
@@ -77,21 +77,33 @@ entry's decisions.md pointer is its heading's date and title.
   decisions.md: 2026-08-17 — Phase 5.1 Build F: consent gate (store + check + loop enforcement); 2026-08-17 —
   Consent bypass closed: wrapped-entry approach REVERTED
 - **A11 — A continuation only proposes or informs.** It never changes data on its own, never fabricates a user
-  turn, and never fires another continuation: only a confirmed write, a Continue copy / Skip this set tap, an
-  Allow tap on the Health data card, or — the one start without a tap — a re-read of Apple Health that changed
-  today's readiness after an answer used it, starts one, and the confirm path is bounded by
-  `maxConsecutiveContinuations` (2). The re-read starts at most one continuation per answer, only while the Health
-  consent is granted and the user has sent nothing since. One exception, inside the Claude adapter only: the
-  Claude API takes an instruction only directly after a user message, and a conversation only when it starts with
-  one, so where a continuation leaves no user message there the adapter sends one fixed marker line in the user
-  role — "(FitLog: no new message from the user. The app's note follows.)" — which says that the user typed
-  nothing. The marker is never saved and never shown, the instruction itself stays a system message, and the
-  request to OpenAI is unchanged. WHY: every write stays behind the user's tap, and the saved conversation holds
-  only what the user said. (newly locked 2026-10-05; already true and test-guarded) · decisions.md: 2026-09-21 —
-  Coach multi-step continuation (sub-phase 5.3c); 2026-12-12 — Coach can answer through Claude: a second adapter
-  behind the same protocol, chosen in Developer Tools; 2026-12-14 — Coach reads readiness and Apple Health behind
-  its own consent (Amended 2026-12-12 and 2026-12-14, operator-approved; the previous wording and the original
-  kept below.)
+  turn, and never fires another continuation: only a confirmed write, an Allow tap on the Health data card, or —
+  the one start without a tap — a re-read of Apple Health that changed today's readiness after an answer used it,
+  starts one, and the confirm path is bounded by `maxConsecutiveContinuations` (2). The re-read starts at most one
+  continuation per answer, only while the Health consent is granted and the user has sent nothing since. One
+  exception, inside the Claude adapter only: the Claude API takes an instruction only directly after a user
+  message, and a conversation only when it starts with one, so where a continuation leaves no user message there
+  the adapter sends one fixed marker line in the user role — "(FitLog: no new message from the user. The app's
+  note follows.)" — which says that the user typed nothing. The marker is never saved and never shown, the
+  instruction itself stays a system message, and the request to OpenAI is unchanged. WHY: every write stays behind
+  the user's tap, and the saved conversation holds only what the user said. (newly locked 2026-10-05; already true
+  and test-guarded) · decisions.md: 2026-09-21 — Coach multi-step continuation (sub-phase 5.3c); 2026-12-12 —
+  Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools;
+  2026-12-14 — Coach reads readiness and Apple Health behind its own consent; 2026-12-27 — Coach copies a workout
+  in one card (Amended 2026-12-12, 2026-12-14 and 2026-12-27, operator-approved; the previous wordings and the
+  original kept below.)
+  Previous wording (as amended 2026-12-14), verbatim: “A continuation only proposes or informs. It never changes
+  data on its own, never fabricates a user turn, and never fires another continuation: only a confirmed write, a
+  Continue copy / Skip this set tap, an Allow tap on the Health data card, or — the one start without a tap — a
+  re-read of Apple Health that changed today's readiness after an answer used it, starts one, and the confirm path
+  is bounded by `maxConsecutiveContinuations` (2). The re-read starts at most one continuation per answer, only
+  while the Health consent is granted and the user has sent nothing since. One exception, inside the Claude
+  adapter only: the Claude API takes an instruction only directly after a user message, and a conversation only
+  when it starts with one, so where a continuation leaves no user message there the adapter sends one fixed marker
+  line in the user role — "(FitLog: no new message from the user. The app's note follows.)" — which says that the
+  user typed nothing. The marker is never saved and never shown, the instruction itself stays a system message,
+  and the request to OpenAI is unchanged. WHY: every write stays behind the user's tap, and the saved conversation
+  holds only what the user said.”
   Previous wording (as amended 2026-12-12), verbatim: “A continuation only proposes. It never acts on its own,
   never fabricates a user turn, and never fires another continuation: only a confirmed write, or a Continue copy /
   Skip this set tap, starts one, and the confirm path is bounded by `maxConsecutiveContinuations` (2). One
@@ -189,10 +201,13 @@ entry's decisions.md pointer is its heading's date and title.
   decisions.md: 2026-10-04 — Coach is told each exercise's variation choices, and asks when one is unspecified
   (Issue 1, steps 2–3)
 - **A31 — The ask rule.** When a dimension was not given, `log_set` and `add_entry` tell the model to ask — one
-  question, each dimension listed separately, never picking, ordinary words not taken as choices. The rule defers to an exact variation given by the user or by a
-  continuation note: that variation is used as given, and no question is asked. WHY: a guessed variation is
-  silent wrong data. (formerly D3) · decisions.md: 2026-10-04 — Coach is told each exercise's
-  variation choices, and asks when one is unspecified (Issue 1, steps 2–3)
+  question, each dimension listed separately, never picking, ordinary words not taken as choices. The rule defers
+  to an exact variation given by the user: that variation is used as given, and no question is asked. WHY: a
+  guessed variation is silent wrong data. (formerly D3) · decisions.md: 2026-10-04 — Coach is told each exercise's
+  variation choices, and asks when one is unspecified (Issue 1, steps 2–3); 2026-12-27 — Coach copies a workout in
+  one card (Amended 2026-12-27, operator-approved; original kept below.)
+  Original, verbatim: “The rule defers to an exact variation given by the user or by a continuation note: that
+  variation is used as given, and no question is asked.”
 - **A32 — Same variation mid-workout.** `log_set` reuses an exercise's only logged variation in this workout when
   the user named none; with two or more, it asks. (formerly D4) · decisions.md: 2026-10-04 — Coach is told each
   exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)
@@ -574,8 +589,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 `AgentLoop.assembleInitialMessages` builds, in order:
 
 1. **The system prompt plus memory** — one system message, the most stable content, first for prefix caching.
-   Nothing that changes from turn to turn goes into index 0; per-turn content (the block, the date, the copy
-   note) rides in later messages.
+   Nothing that changes from turn to turn goes into index 0; per-turn content (the block, the date) rides in later
+   messages.
 2. **The active-session block** (live loop only) — a system message: `No active workout session.`, or the
    session's id, its start — the user's LOCAL start time through `SessionFormatting.startTimeLabel` (the time of day
    when it was today, or `dateLabel` plus the time for an earlier day; the same text as the "already active" card,
@@ -587,12 +602,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
 3. **The date anchor** — `Today is <yyyy-MM-dd> (<Weekday>).`, from the injectable clock, in the same date
    format the tools use. The rule for using it lives in the base prompt.
 4. **The conversation window** (below).
-5. **The input** — the user's message, followed by the copy status note when a copy is active; or, for a
-   continuation, the signal as a system message. Nothing fabricated enters as a user message.
+5. **The input** — the user's message, LAST: Coach sends a typed message with no system note after it
+   (`perform(userText:)`); or, for a continuation, the signal as a system message. Nothing fabricated enters as a
+   user message. The loop still carries an optional note after a user message (`perform(userText:statusNote:)`,
+   `AgentTurnInput.user(_, statusNote:)`), with no caller.
 
 **On Claude** (`ClaudeRequestBody`, "Provider" above): the leading system messages (1 to 3 above) go to the request's
-top-level `system`, the first one alone marked for caching; the rest go to `messages`, where the copy status note
-and a continuation's signal stay system messages. Where a system message would not follow a user message, or the
+top-level `system`, the first one alone marked for caching; the rest go to `messages`, where a continuation's signal
+(and a note after a user message, were one sent) stays a system message. Where a system message would not follow a user message, or the
 list would not start with one, the fixed marker line "(FitLog: no new message from the user. The app's note
 follows.)" goes in the user role (A11). The marker is never saved and never shown, and OpenAI's request never
 holds it.
@@ -907,8 +924,7 @@ workout's highest over ALL its sets + 1 — with the load fields `confirmLogSet`
 `executor.logSet(set, in: session, origin: .agent, confirmed: token)` call, the token minted in `confirmLogSet` as
 before. The executor stamps no time and calls no notifier for a session that is not active, so the session changes
 in no field (HI9); no rest timer runs. A failed save behaves as for every set write (toast, card pending, nothing
-stored). Such a card is never part of a copy, and on a copy continuation turn it is not offered at all (below).
-`AgentPastWorkoutAdds` reads and builds only: no token, no clock, no write.
+stored). `AgentPastWorkoutAdds` reads and builds only: no token, no clock, no write.
 
 **The one-card copy: propose.** `copy_workout` (`AgentWorkoutCopyTool`; its schema `AgentWorkoutCopyToolSchema`)
 parses its call into an `AgentWorkoutCopyRequest`: `durationMinutes` → those minutes, `durationSameAsSource` true →
@@ -951,8 +967,8 @@ same turn — becomes `.rejected` with the out-of-date line and stays in the thr
 other pending copy card does the same, before the continuation check. Pending cards of every other kind are never
 touched. A retired card is no longer pending, so Confirm on it writes nothing. A confirmed copy then starts the usual
 continuation (its signal "Copied: " + the card's summary, whose first line is "Copy of …"); Cancel removes the card
-through `cancelWrite`, writes nothing and starts none. A copy card has no `copyTie` and never moves the step-by-step
-copy's ledger. Its words are `AgentWorkoutCopyWords`.
+through `cancelWrite`, writes nothing and starts none. Its words are `AgentWorkoutCopyWords`. It is the only copy
+Coach makes (coach.md C20).
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
@@ -998,9 +1014,12 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   family); an explicit mode from another family, or kg on a stack or band set, is refused. A same-family mode that
   differs from the set's, or an unknown mode string, is not refused (known issue). The delete card names exercise,
   load × reps and position.
-- **`start_session(sourceSessionId?)`** — one active session at most, checked at propose and confirm; built by
-  `SessionFactory`, as the UI does. With no source it is a plain fresh start (no ledger); with a source it is
-  a copy, and the card summarises the source's sets.
+- **`start_session()`** — no parameter (`{"type":"object","properties":{},"additionalProperties":false}`;
+  `StartSessionArgs` has no field). One active session at most, checked at propose and confirm; built by
+  `SessionFactory`, as the UI does. Always a plain fresh start with no set: a call that still passes
+  `sourceSessionId` is not refused — the argument is ignored, the card is the plain "Start workout for today
+  ({date})", and its confirm reads no source. Its description ends "To copy a past workout use copy_workout, never
+  this tool."
 - **`copy_workout(sourceSessionId, durationMinutes?, durationSameAsSource?, noteMode?, noteText?, changes?,
   leaveOut?)`** — only `sourceSessionId` is required; `noteMode` is one of `keep`, `replace`, `none`; each change is
   `{setId, reps?, loadKg?, setKind?, rir?}` (`loadKg` in kilograms as in `edit_set`, `rir` null clears it);
@@ -1062,11 +1081,15 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
 
 - **Continuations.** After a confirmed write, `CoachModel.maybeStartContinuation` runs one continuation turn —
   unless a card is still pending in the latest exchange, a run is in progress, or `continuationDepth` has reached
-  `maxConsecutiveContinuations` (2). A confirm, a typed message and the Continue copy and Skip this set taps reset
-  the depth; firing a continuation increments it. Rejects, gone cards and cancels never continue. The
-  continuation goes through `performContinuation`, so it has the same consent, spend and turn accounting as a
-  user turn; it persists an empty `userText`. Its signal names the confirmed action (verb + summary) and, with no
-  copy active, asks for exactly one next step or a stop.
+  `maxConsecutiveContinuations` (2). A confirm and a typed message reset the depth (an Allow tap too, below);
+  firing a continuation increments it. Rejects, gone cards and cancels never continue; cancelling a card removes
+  that card and does nothing else. The continuation goes through `performContinuation`, so it has the same
+  consent, spend and turn accounting as a user turn; it persists an empty `userText`. Its signal
+  (`CoachModel.continuationSignal(forConfirmed:)`) is the same after every confirmed card: "CONTINUATION — there is
+  no new user message. …", then "{verb}: {summary}" for the confirmed card, then the multi-step rule — work ONE step
+  at a time, check the ACTIVE WORKOUT SESSION context, propose ONLY the immediate next step as a single tool call
+  (never more than one step at once, never repeating a step, never starting a new workout while one is active), or
+  say the request is done and stop.
 - **The Allow start.** An Allow tap on the Health data card (coach.md "The Health data card";
   `CoachModel.allowHealthTapped`, `Agent/CoachModelHealth.swift`) acts only while that card is pending. It first
   records the Health consent (the chosen provider's record, current version), then marks the card allowed, and only
@@ -1094,82 +1117,17 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
   "CONTINUATION — there is no new user message. Priority One Workout read Apple Health again and today's readiness
   differs from what your last answer used. Call get_readiness, then tell the user in two or three sentences what changed and
   whether it changes your answer. Do not repeat what stayed the same."
-- **The ledger.** On confirming `start_session` with a source, `buildCopyLedger` reads the source's sets
-  (`WorkoutRepository.orderedSets(forSessionID:)`) into `CopyTarget`s: exercise, `variationKey` (tidied by the same
-  validator), set kind, reps, RIR, kg load. A target is unresolvable when its exercise is gone, its load is stack
-  or band, or its key is meaning-invalid. Building it mints the copy's identity (`copyID`). In memory only.
-- **The captured target.** `beginRun` records where the copy stands as each turn begins — `copyID`, the pointer and
-  the target there (none past the last set) — beside `pendingSink`. Settle ties and validates that turn's cards
-  against this capture, never against the pointer at settle, which a card confirmed while the turn ran may have
-  moved.
-- **The tie.** A `log_set` card carries `WriteProposal.copyTie` (`copyID` + the source set's 0-based index) when it
-  stands for the captured target: a copy continuation's surviving card whose captured target is copyable, or — on
-  a typed turn — the first `log_set` that exactly matches the captured target (`confirmedSetFulfils`: same
-  exercise, key, kind, reps, RIR — nil versus 0 exact — and load, nil == 0). A typed turn's cards are never
-  corrected; every other card is untied. A card for a FINISHED workout (`finishedWorkoutDate` set — a dated
-  `log_set`, `change_set_rir`, `edit_set` or `delete_set`) is never part of the copy. On a copy CONTINUATION turn
-  (the user typed nothing, the Continue copy turn included) it is not offered at all: settle drops it
-  (`AgentPastWorkoutCopyTurn.droppingFinishedWorkoutCards`) BEFORE the one-per-turn cap, so the turn behaves as a
-  continuation that proposed nothing — the pointer and the ledger stay, and the copy pauses where it is, resumed by
-  Continue copy as usual; no new text is shown. On a TYPED turn it is offered, never tied and never corrected, even
-  when its values equal the captured target (`tiedTypedTurnProposals` passes it by); confirming it stores the set in
-  the finished workout and leaves the pointer and the next target where they were. WHY: on a continuation the user
-  asked for nothing, and a dated card aimed at the copy's own source would store a duplicate of the source's set while
-  the copy asks for the same set again. The tie is copy bookkeeping only: never in `LogSetArgs`, the summary, the
-  confirmed line or the model's input.
-- **The pointer** advances by one only when the card TIED to its current set is confirmed. An untied card is saved
-  as asked and never advances it, even when its values equal the next set. Skip this set advances it by one
-  without logging. A confirmed finish or discard clears the ledger; cancelling any card while a copy is active
-  clears it too.
-- **The copy's workout.** `copySessionID` records the workout the copy writes into — the active session right
-  after the copy-start confirm, whose one-active guard was just re-checked — and is cleared with the ledger.
-  `endCopyIfItsWorkoutEnded` ends the copy, through `clearCopyLedger` (so its pending tied cards are retired), when
-  that workout is missing (discarded) or no longer `active` (finished) — wherever it ended, screens included. A
-  workout that is still active is never touched, and a failed read changes nothing. It runs at five entry points:
-  the cover opening (`AppShellModel.select(.coach)`, before the cover renders); the top of `continueCopyTapped`
-  and `skipSetTapped`, before their guards; `maybeStartContinuation`, before the signal is built; `startTurn`,
-  before `beginRun` builds the status note and the capture; and `settle`, after the exchange attaches. Every
-  computed copy-state property stays pure.
-- **The confirm refusal.** A tied card whose copy is no longer the current one, or whose index is not the pointer,
-  resolves at the tap to `.rejected("This card is out of date — nothing was changed.")`: no write, no
-  continuation.
-- **Retirement.** `retireStaleCopyCards` turns every PENDING card tied to a copy at an index ≤ i (except the card
-  just attached) into that same rejected line; the card stays in the thread and never goes through `cancelWrite`,
-  which removes a card and clears the ledger. It runs in four places: at settle, when a newer tied card for index i
-  attaches (`settleCopyTies`); in `confirmWrite`, once the pointer passes i, before `maybeStartContinuation`; in
-  `skipSetTapped`, for the skipped index; and in `clearCopyLedger` and `buildCopyLedger`, for every pending card
-  of the old copy. At settle a new tied card is also BORN DONE — retired at once — when its copy has changed or the
-  pointer has already passed its index.
-- **Signals.** The copy block (`copySignalBody`) gives the exact next target ("set N of M" with every value), the
-  un-copyable set with its reason, or the finish step. It forbids consulting the active-session block for the
-  next step, states the faithful-only rule, and carries a notice when the last turn's extras were dropped. The
-  confirm, Continue copy and Skip this set paths each open with their own line and share this block. The
-  faithful-only rule is the copy guard (`overrideGuard`, coach.md C19), which says of a change to a source set: "Do
-  NOT alter these values and do NOT claim such a change was made; if the user asked to change a source set, say
-  plainly the copy reproduces each source set exactly and that change can't be part of it — you MAY add that the
-  set can be changed once the copied workout is finished, and you make that change ONLY then, never during the
-  copy." `start_session`'s description carries the same rule for the first turn, before any signal exists: "do NOT
-  agree to it and do NOT claim it was applied; you MAY say that the set can be changed once the copied workout is
-  finished." Neither says a finished workout can't be edited: since 2026-12-01 Coach changes one through a card
-  that names its date ("Write tools and the command layer"). Guarded string-level by
-  `AgentPastWorkoutCopyInstructionsTests`.
-- **At settle, for a continuation that began during a copy:** every card for a finished workout is dropped first
-  (above); then `cappedCopyProposals` keeps one proposal (a
-  `finish_session` over a set, else the first) and records how many were dropped; then `validatedCopyProposals`
-  overwrites a diverging `log_set` with the CAPTURED target's values, and ties it when that target is copyable — the
-  rebuild carries both the `correctionNote` (kept but not shown) and the tie. A `log_set` proposed at an un-copyable
-  target is still rewritten to that target's values but left untied, so it is saved as an extra.
-- **The status note.** While a copy is active, each typed message carries `copyStatusNote()` after it: progress,
-  the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored. It
-  names the source as "a copy of the {date} workout", where {date} is `copySourceDateLabel` — the source's stored-day
-  line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`), set when the ledger is built.
-  → `AgentCardStoredDayTests.testCopyStatusNote_namesTheSourcesStoredDay`.
-- **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
-  copy shows when the next step is copyable; Skip this set when it is not.
+- **A typed message** carries no note: `startTurn` resets the depth and calls `perform(userText:)`, so the request
+  ends with the user's message ("Messages sent each turn").
+- **Copying a workout.** A copy is the `copy_workout` tool — one card, one Confirm ("Write tools and the command
+  layer": "The one-card copy: propose", "The one-card copy: confirm", "One live copy card"; coach.md C19, C20).
+  There is no copy state in `CoachModel` between turns, no copy branch in the continuation signal and no copy note
+  on a typed message; `start_session` never copies. "This card is out of date — nothing was changed."
+  (`CoachModel.copyCardOutOfDateLine`) is used only by the one-card copy's Confirm checks and its one-live-copy-card
+  rule.
 - File: `Agent/CoachModel.swift`; `Agent/CoachModelHealth.swift` (the Allow start);
-  `Agent/CoachModelHealthRecheck.swift` (the re-read start);
-  `Agent/AgentPastWorkoutCopyTurn.swift` (the drop of finished-workout cards). Copy design labels D1–D10 map here
-  (see History).
+  `Agent/CoachModelHealthRecheck.swift` (the re-read start); `Agent/CoachModelCopyCard.swift` (the copy's confirm
+  and one live copy card).
 
 ### Failures
 
@@ -1436,11 +1394,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Swift decides matches; boundaries hold** (A28). → `ExerciseMatcherTests.testBoundaries_matchTheInvestigation`;
   `ResolveExerciseToolTests`.
 - **No default exposed** (A30). → `ResolveExerciseToolTests.testResult_exposesNoDefaultAnywhere`.
-- **Tool-description wording (ask rule, copy rule, rir).** → `AgentVariationChoiceGuidanceTests`,
-  `AgentCopyContinuationTests` `testStartSessionDescription_*`, `AgentLogSetRIRSchemaTests` (strings only — the
-  model's behaviour is proven on device). The copy guard and `start_session`'s description no longer say a finished
-  workout can't be edited nor "do NOT offer", and the guard keeps "never during the copy" →
-  `AgentPastWorkoutCopyInstructionsTests` (strings only).
+- **Tool-description wording (ask rule, rir).** → `AgentVariationChoiceGuidanceTests` (the ask rule defers only to
+  an exact variation the user gave; no "CONTINUATION note"), `AgentLogSetRIRSchemaTests` (strings only — the model's
+  behaviour is proven on device).
+- **`start_session` never copies: no parameter in its schema; a call that still passes `sourceSessionId` records
+  the plain card, and its confirm starts an empty workout and changes nothing else; its description ends "To copy a
+  past workout use copy_workout, never this tool." and holds no old copy words.** →
+  `AgentWorkoutCopyRemovalTests.testStartSession_*`.
+- **A typed message carries no note: the request ends with the user's message, whatever cards are in the thread.**
+  → `AgentWorkoutCopyRemovalTests.testTypedMessage_carriesNoStatusNote`.
+- **The continuation's signal is the generic one after every confirmed card (verb + summary, the multi-step rule,
+  the ACTIVE WORKOUT SESSION context).** → `AgentCopyContinuationTests.testNonCopyContinuationSignal_carriesMultiStepRule`,
+  `testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues`;
+  `AgentWorkoutCopyRemovalTests.testContinuationSignal_afterConfirmedStartAndLogSet_isTheGenericOne`.
 - **An agent write needs a token; blocked commands never write** (A35, A36). →
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,
@@ -1464,10 +1430,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   after the workout was deleted → the workout-gone line; nothing stored.** →
   `AgentPastWorkoutAddSetTests.testConfirm_finishedAdd_*`. A dated `log_set` card whose workout is ACTIVE at confirm
   → NO GUARD (it cannot happen in practice).
-- **A card for a finished workout is never part of a copy: on a copy continuation turn none is offered (the copy
-  stays where it is; undated cards are offered and tied as before); on a typed turn a dated `log_set` card is
-  offered, not tied, not corrected, and confirming it moves neither the pointer nor the next target.** →
-  `AgentPastWorkoutAddDuringCopyTests`; `AgentPastWorkoutCopyTurnTests` (the pure drop).
 - **`log_set`'s description offers a finished workout only when the user named a past workout to add to, and never
   because none is active; it still names the ACTIVE workout session.** →
   `AgentPastWorkoutAddSetTests.testLogSetDescription_namesThePastWorkoutLimits_andStillTheActiveSession` (strings
@@ -1524,20 +1486,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   NO GUARD.
 - **`AgentTurn` out of backup; memory in** (A48). → `BackupCouplingGuardTests.testAgentTurnShape_excludedFromBackup`,
   `testAgentTurn_excludedFromBackupRoundTrip`, `testAgentMemory_survivesBackupRoundTrip_everyFieldIntact`.
-- **Copy: one proposal per copy turn, finish preferred; validation corrects; the note is never stored.** →
-  `AgentCopyValidationTests.testCap_survivorIsTheFirst`; `AgentCopyContinuationTests.testCap_keepsFinishSession_overAStraySet`;
-  `AgentCopyResumeTests.testStatusNote_isNeverSavedToHistory`. The ledger clearing on cancel →
-  `AgentCopyLedgerTests.testCancel_clearsTheLedger`; on a confirmed finish or discard → NO GUARD (the retirement of
-  its waiting cards on finish and discard is guarded — below).
-- **A copy ends when its workout ends anywhere, at all five entry points; an active workout's copy is never
-  ended.** → `AgentCopyEndsWithWorkoutTests`.
-- **Copy ties: the captured target, the tie, untied cards never advancing, the confirm refusal and the four
-  retirement sites.** → `AgentCopyTieTests` (captured target: `testMidRun_*`; refusal:
-  `testConfirm_aTiedCardOfACopyThatIsNotCurrent_isRefused_noWrite`; retirement at attach:
-  `testTypedContinue_reOfferingAWaitingSet_retiresTheOlderCard`; at clear and build: `testCancel_*`,
-  `testConfirmedFinish_*`, `testConfirmedDiscard_*`, `testNewCopy_*`; untied: `testUntiedCard_neverAdvancesThePointer`,
-  `testIdenticalConsecutiveSets_staleCardRefused_theCopyNeverDrifts`). Typed-turn cards never corrected →
-  `AgentCopyValidationTests.testUserDrivenLogDuringCopy_untouched`.
 - **The memory marker is the end-position one** (A6). →
   `AgentMemoryProposalTests.testFirstFact_endPositionMarkerWins_notMidText`.
 - **Golden runs never reach the thread.** → `GoldenRunnerTests.testRun_recordsAnswersAndMemory_andDeletesGoldenTurns`.
@@ -1584,8 +1532,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "LOW-PRIORITY follow-up — tighten write_exercise_note's resolve-and-snap"
 - Stale code comments, code comments citing old section names of this doc, and "agent-layer #N" / "LOCKED #N"
   labels in code that the mapping table below bridges. → roadmap: (at)
-- Missing tests: the launch prune and 24-hour guard, the debug key surviving delete-all, the ledger clearing on a
-  confirmed finish or discard, the one-active check at propose, non-finite bodyweight. → roadmap: (au)
+- Missing tests: the launch prune and 24-hour guard, the debug key surviving delete-all, the one-active check at
+  propose, non-finite bodyweight. → roadmap: (au)
 - Test names `testTransientError…` / `testPermanentError…` use the retired error taxonomy (cosmetic). →
   roadmap: (av)
 - Accepted residual, not an issue: the option order can hint at the default (A30) — decisions.md 2026-10-04.

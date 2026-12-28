@@ -14,7 +14,7 @@ struct WriteProposal: Equatable, Identifiable {
         case setRIR(SetRIRArgs)          // Slice 3b-1a — change an EXISTING set's RIR (id-only target)
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
-        case startSession(StartSessionArgs)  // Family 2, Build 2a — start today's workout; 5.3c adds an optional copy source
+        case startSession(StartSessionArgs)  // Family 2, Build 2a — start today's plain workout (no args)
         case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
         case discardSession(SessionTargetArgs) // Family 2 (discard) — HARD-delete the ACTIVE session (id-only)
         case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
@@ -48,35 +48,18 @@ struct WriteProposal: Equatable, Identifiable {
     let payload: Payload
     let summary: String              // Swift-built, display-unit — the card's human-readable line
     var state: State
-    /// Copy-target validation (follow-up c, continuation): set ONLY when `CoachModel` corrected a copy
-    /// continuation's `log_set` args to match the ledger ground truth (the immutable source). Names which
-    /// field(s) were corrected and to what, e.g. "RIR corrected to none (source had no RIR)". `nil` for every
-    /// non-corrected proposal — the common case renders exactly as before. See `CoachModel.validatedCopyProposals`
-    /// and docs/features/coach.md.
-    var correctionNote: String? = nil
-
-    /// Which copy, and which of its source sets, a `log_set` card stands for (follow-up y). Set ONLY by `CoachModel`
-    /// at settle, from the copy target it captured when the turn began: a copy continuation's card, or a typed-turn
-    /// card that exactly matches that target. `nil` = an untied card — every non-copy card, and an extra the user
-    /// asked for — which is written as asked and never moves the copy. Never part of `LogSetArgs`: it is copy
-    /// bookkeeping, not what gets written. See `CoachModel` "Copy ties" and docs/features/agent-layer.md.
-    struct CopyTie: Equatable {
-        let copyID: UUID   // the copy's identity, minted when its ledger is built
-        let index: Int     // the source set's 0-based position in that ledger
-    }
-    var copyTie: CopyTie? = nil
 
     /// The stored-day line (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. "Mon · Nov 23") of the FINISHED
     /// workout a set card was offered for — fixed at propose and never recomputed. `nil` for every other
     /// card. A card with it may write only into a finished workout; a card without it never changes one. Set by
     /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`), and by log_set
-    /// for a set added to one (`AgentPastWorkoutAdds`); such a log_set card is never tied to or corrected by a copy.
+    /// for a set added to one (`AgentPastWorkoutAdds`).
     /// The words are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
     let finishedWorkoutDate: String?
 
     init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
-         correctionNote: String? = nil, copyTie: CopyTie? = nil, finishedWorkoutDate: String? = nil) {
+         finishedWorkoutDate: String? = nil) {
         self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
-        self.correctionNote = correctionNote; self.copyTie = copyTie; self.finishedWorkoutDate = finishedWorkoutDate
+        self.finishedWorkoutDate = finishedWorkoutDate
     }
 }

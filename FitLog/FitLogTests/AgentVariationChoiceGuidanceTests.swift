@@ -23,7 +23,7 @@ final class AgentVariationChoiceGuidanceTests: XCTestCase {
         return try XCTUnwrap(exec.schemas.first { $0.name == name }, "\(name) schema present")
     }
 
-    /// D3 + D4 + the copy deference, in log_set's description.
+    /// D3 + D4 + the deference to an exact variation the user gave, in log_set's description.
     func testLogSet_description_askRule_sameVariationMidWorkout_defersToExactVariation() throws {
         let d = try writeSchema("log_set").description
         // D3 — the ask rule.
@@ -37,9 +37,9 @@ final class AgentVariationChoiceGuidanceTests: XCTestCase {
         // D4 — same variation mid-workout, log_set only.
         XCTAssertTrue(d.contains("EXACTLY ONE variation in this workout"), d)
         XCTAssertTrue(d.contains("two or more variations in this workout, ask"), d)
-        // Copy deference — D3/D4 apply ONLY when no exact variation was given (user or continuation note).
-        XCTAssertTrue(d.contains("ONLY when no exact variation was given, by the user or by a CONTINUATION note"), d)
-        XCTAssertTrue(d.contains("use it exactly as given and skip this paragraph"), d)
+        // Deference — D3/D4 apply ONLY when the user gave no exact variation; no continuation note hands one now.
+        XCTAssertTrue(d.contains("ONLY when the user gave no exact variation"), d)
+        XCTAssertFalse(d.contains("CONTINUATION note"), d)
     }
 
     /// D5 — the variationKey format is explained on the parameter itself.

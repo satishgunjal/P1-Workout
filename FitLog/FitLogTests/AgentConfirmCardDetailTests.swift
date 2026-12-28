@@ -3,9 +3,8 @@ import SwiftData
 @testable import FitLog
 
 /// Confirm-card detail (follow-ups b + d): the log-set/RIR/edit/delete cards must show the VARIATION (which
-/// grip?), the warmup marker, and RIR; and the copy start card must state it is a copy and what it contains
-/// (grouped counts + note), instead of being indistinguishable from a fresh start. These are code-level,
-/// store-backed string constructions — so they ARE plant-and-catch targets (unlike prompt-string tests).
+/// grip?), the warmup marker, and RIR; and the fresh start card is unchanged. These are code-level, store-backed
+/// string constructions — so they ARE plant-and-catch targets (unlike prompt-string tests).
 @MainActor
 final class AgentConfirmCardDetailTests: XCTestCase {
 
@@ -94,80 +93,5 @@ final class AgentConfirmCardDetailTests: XCTestCase {
         let summary = try XCTUnwrap(sink.proposals.first).summary
         XCTAssertEqual(summary, "Start workout for today (\(SessionFormatting.dateLabel(Date())))",
                        "a normal fresh start card is byte-identical to before — got \(summary)")
-    }
-
-    // MARK: - (d) Copy start — states the copy + contents + note
-
-    /// A source with 3 dip warmup + 4 squat working sets and a note → the copy card names the source's STORED DAY
-    /// (not the day of its startedAt), the grouped counts, warmup vs working, and the note. PLANT: drop the note
-    /// append, or the warmup split, or date the card from startedAt, or revert to the fresh-start string → RED.
-    func testCopyStart_namesDateGroupsWarmupWorkingAndNote() async throws {
-        let ctx = try makeContext()
-        let source = WorkoutSession(startedAt: Date(timeIntervalSince1970: 1_757_600_000),
-                                    dayKey: "2026-09-04", status: "finished", note: "duplicate workout")
-        ctx.insert(source)
-        func add(_ ex: String, _ vk: String, _ order: Int, _ kind: String, _ mode: String, _ load: Double?) {
-            ctx.insert(WorkoutSet(sessionID: source.id, exerciseID: ex, variationKey: vk, externalLoadKg: load,
-                                  reps: 5, rir: nil, orderIndex: order, setKind: kind, loadMode: mode))
-        }
-        for i in 0..<3 { add("dip", "dip", i, "warmup", "bodyweight", 0) }
-        for i in 3..<7 { add("squat", "squat|bar_position=high_bar", i, "working", "external", 60) }
-        try ctx.save()
-
-        let sink = WriteProposalSink()
-        let exec = WriteToolExecutor(context: ctx, sink: sink, displayUnitProvider: FixedDisplayUnitProvider("kg"))
-        _ = try await exec.execute(name: "start_session", argumentsJSON: "{\"sourceSessionId\":\"\(source.id.uuidString)\"}")
-        let summary = try XCTUnwrap(sink.proposals.first).summary
-
-        let line = SessionFormatting.dateLabel(for: WorkoutDay(source))
-        let dip = VariationFormatting.entryLabel(exerciseID: "dip", variationKey: "dip")
-        let squat = VariationFormatting.entryLabel(exerciseID: "squat", variationKey: "squat|bar_position=high_bar")
-        XCTAssertTrue(summary.hasPrefix("Copy of "), "states it is a copy — got \(summary)")
-        XCTAssertTrue(summary.hasPrefix("Copy of " + line + " — "), "names the source's stored day — got \(summary)")
-        XCTAssertFalse(summary.contains(SessionFormatting.dateLabel(source.startedAt)),
-                       "does NOT name the day of startedAt — got \(summary)")
-        XCTAssertEqual(summary, "Copy of " + line + " — 3 × " + dip + " warmup, 4 × " + squat + ". Note: duplicate workout")
-        XCTAssertTrue(summary.contains("3 × \(VariationFormatting.entryLabel(exerciseID: "dip", variationKey: "dip")) warmup"),
-                      "3 dip warmup sets, warmup distinguished — got \(summary)")
-        XCTAssertTrue(summary.contains("4 × \(VariationFormatting.entryLabel(exerciseID: "squat", variationKey: "squat|bar_position=high_bar"))"),
-                      "4 squat working sets — got \(summary)")
-        XCTAssertFalse(summary.contains("4 × \(VariationFormatting.entryLabel(exerciseID: "squat", variationKey: "squat|bar_position=high_bar")) warmup"),
-                       "working sets are NOT marked warmup — got \(summary)")
-        XCTAssertTrue(summary.contains("Note: duplicate workout"), "carries the source note — got \(summary)")
-        XCTAssertFalse(summary.contains("Start workout for today"), "must NOT read as a fresh start — got \(summary)")
-    }
-
-    /// A source with NO text note omits the note clause but still names the copy + contents.
-    func testCopyStart_noNote_omitsNoteClause() throws {
-        let ctx = try makeContext()
-        let source = WorkoutSession(startedAt: Date(timeIntervalSince1970: 1_600_000_000),
-                                    dayKey: "2026-09-20", status: "finished")   // note nil
-        ctx.insert(source)
-        ctx.insert(WorkoutSet(sessionID: source.id, exerciseID: "dip", variationKey: "dip", externalLoadKg: 0,
-                              reps: 5, rir: nil, orderIndex: 0, setKind: "working", loadMode: "bodyweight"))
-        try ctx.save()
-
-        let s = ConfirmedAgentWrite.summaryForCopyStart(sourceID: source.id.uuidString, in: ctx)
-        XCTAssertTrue(s.hasPrefix("Copy of "), "still a copy — got \(s)")
-        XCTAssertFalse(s.contains("Note:"), "no note clause when the source has none — got \(s)")
-    }
-
-    // MARK: - (d) Fallbacks — still identifies as a copy, never crashes / never a fresh start
-
-    func testCopyStart_missingSource_fallbackStillSaysCopy() throws {
-        let ctx = try makeContext()
-        let s = ConfirmedAgentWrite.summaryForCopyStart(sourceID: UUID().uuidString, in: ctx)
-        XCTAssertTrue(s.contains("Copy of"), "an unresolvable source still identifies as a copy — got \(s)")
-        XCTAssertFalse(s.contains("Start workout for today"), "never renders as a fresh start — got \(s)")
-    }
-
-    func testCopyStart_emptySource_fallbackStillSaysCopy() throws {
-        let ctx = try makeContext()
-        let source = WorkoutSession(startedAt: Date(timeIntervalSince1970: 1_600_000_000),
-                                    dayKey: "2026-09-20", status: "finished")
-        ctx.insert(source); try ctx.save()   // no sets
-        let s = ConfirmedAgentWrite.summaryForCopyStart(sourceID: source.id.uuidString, in: ctx)
-        XCTAssertTrue(s.hasPrefix("Copy of "), "a source with no sets still identifies as a copy — got \(s)")
-        XCTAssertTrue(s.contains("no sets"), "says there are no sets to copy — got \(s)")
     }
 }

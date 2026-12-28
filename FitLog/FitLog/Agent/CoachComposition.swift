@@ -29,20 +29,6 @@ enum CoachComposition {
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
             if script.healthGranted { consent.setDecision(granted: true, scope: .health) }
             var pendingWrites = script.pendingWrites
-            if script.copySourceFromStore {
-                // Slice 2 capture seam: a copy-start card for the newest FINISHED session, with the summary the
-                // production start_session handler builds (`summaryForCopyStart`). Nothing seeded → no card.
-                var newest = FetchDescriptor<WorkoutSession>(
-                    predicate: #Predicate { $0.status == "finished" },
-                    sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-                newest.fetchLimit = 1
-                if let source = (try? context.fetch(newest))?.first {
-                    let id = source.id.uuidString
-                    pendingWrites.append(WriteProposal(
-                        command: .startSession, payload: .startSession(StartSessionArgs(sourceSessionID: id)),
-                        summary: ConfirmedAgentWrite.summaryForCopyStart(sourceID: id, in: context)))
-                }
-            }
             if script.copyCardFromStore,
                let card = CoachUITestState.copyCardProposal(
                    in: context, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit, now: Date()) {
@@ -50,20 +36,17 @@ enum CoachComposition {
                 // real plan and words. Nothing seeded → no card.
                 pendingWrites.append(card)
             }
-            let model = CoachModel(context: context,
-                                   consent: consent,
-                                   makeProvider: { script.provider },
-                                   // The Health-answer marker lives in memory for the launch, like its consent store;
-                                   // the cutoff itself stays in UserDefaults (`UITestLaunchConversationCutoff`).
-                                   cutoffStore: UITestLaunchConversationCutoff.launch,
-                                   phase: script.phase,
-                                   answer: script.answer,
-                                   reason: script.reason,
-                                   question: script.question,
-                                   pendingWrites: pendingWrites)
-            // Follow-up (y) capture seam: a copy mid-way with a retired card and the "Set 2 of 7" card.
-            if script.copySetCardScene { model.seedCopySetCardScene() }
-            return model
+            return CoachModel(context: context,
+                              consent: consent,
+                              makeProvider: { script.provider },
+                              // The Health-answer marker lives in memory for the launch, like its consent store;
+                              // the cutoff itself stays in UserDefaults (`UITestLaunchConversationCutoff`).
+                              cutoffStore: UITestLaunchConversationCutoff.launch,
+                              phase: script.phase,
+                              answer: script.answer,
+                              reason: script.reason,
+                              question: script.question,
+                              pendingWrites: pendingWrites)
         }
         #endif
         return CoachModel(
@@ -83,7 +66,6 @@ struct ScriptedAgentProvider: LLMProvider {
         case stall(String)      // stream a little, then hang → stays running (for the running shot)
         case degraded(String)   // stream partial, then report over-budget usage → degraded
         case fail               // an out-of-credit stream error event, through the REAL decoder → failed
-        case silent             // no text, no tool call — completes with NOTHING (Slice 2: a paused copy)
         #if DEBUG && targetEnvironment(simulator)
         case rounds(RoundQueue) // each request takes the next round of ONE queue shared by every turn of the launch
         #endif
@@ -117,10 +99,6 @@ struct ScriptedAgentProvider: LLMProvider {
                     } catch {
                         continuation.finish(throwing: error)
                     }
-                case .silent:
-                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 0, reasoningTokens: 40))
-                    continuation.yield(.completed)
-                    continuation.finish()
                 case .text(let s):
                     for chunk in Self.chunks(s) {
                         continuation.yield(.textDelta(chunk))
