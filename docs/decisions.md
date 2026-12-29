@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — coach-figures-from-the-app, slice 2: one period rule — a workout belongs to a range by its day, whole](#2026-12-29--coach-figures-from-the-app-slice-2-one-period-rule--a-workout-belongs-to-a-range-by-its-day-whole)
 - [2026-12-29 — Coach's figures come from the app](#2026-12-29--coachs-figures-come-from-the-app)
 - [2026-12-29 — The gate prints its report path: the reviewer's file was written outside the gate's own temporary folder](#2026-12-29--the-gate-prints-its-report-path-the-reviewers-file-was-written-outside-the-gates-own-temporary-folder)
 - [2026-12-29 — coach-stops-ghost-screen-corrections, slice 5: Coach's earlier answers, coach-scope-16](#2026-12-29--coach-stops-ghost-screen-corrections-slice-5-coachs-earlier-answers-coach-scope-16)
@@ -463,7 +464,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 446 entries -->
+<!-- index: 447 entries -->
+
+---
+
+## 2026-12-29 — coach-figures-from-the-app, slice 2: one period rule — a workout belongs to a range by its day, whole
+WHY: slice 2 of 8 of the feature "coach-figures-from-the-app" (its decisions and slice 1 are the 2026-12-29 entry "Coach's figures come from the app", below; that entry is not changed — this log is append-only, so slice 2's facts are recorded here, in an entry of its own). This slice builds that entry's DECISION (2) — a workout belongs to a period by its day, whole, for Coach and for Progress — and the parts of DECISION (4) and the stack/band volume rule that the same range figures carry. Built in e40cbf1.
+DECISION (as approved 2026-12-29, applied in this slice):
+- (1) One period rule, `WorkoutPeriod` (`Utilities/WorkoutPeriod.swift`): a range is read as whole days, from the calendar day of its start to the calendar day of its end, in the phone's time zone; a FINISHED workout is in it when its day — its stored `dayKey`, or for an unreadable one the day of its `startedAt` (`WorkoutDay`) — lies from the first day to the last, both included, with all its sets, whatever a set's own `loggedAt`; a workout in progress is in no range. `WorkoutRepository.finishedSessions(range:)` (`Repository/WorkoutRepository+Period.swift`) returns a range's workouts by it.
+- (2) `WorkoutRepository`'s `totalVolume(range:)`, `finishedSessionCount(range:)`, `newPRCount(range:)` and `progressSeries` — with `windowDelta`, `currentValue` and `topAddedLoadSet` — read their workouts from that rule, so the Progress screen's strip and charts count the same workouts. Coach's `get_training_summary` and `get_noted_sessions` take their workouts by the same rule, and the summary reads every figure from those same workouts.
+- (3) The detail view's per-day history list on Progress (`ProgressDeepView`) follows the same day rule; it was taken along so that the list cannot contradict the chart above it.
+- (4) The range total's `usedRepsOnlyFallback` is no longer set by a stack or band set — only by a bodyweight set that cannot be weighed (its workout stored no body weight); the strip's Volume cell keeps its "—" through one pure function, `ProgressUI.volumeCellText`, the rule every session surface uses (`SetFormatting.sessionVolumeText`).
+- (5) Coach's summary counts an exercise in a workout only for a working set (a warm-up alone does not count it), and gains `excludedSetCount` (always present) and `excludedVolumeNote` (only when the count is above 0, exactly `SetFormatting.excludedVolumeNote(count)`); `volumeIsPartial` is set only by an unweighable set.
+THE TESTS: new unit tests `WorkoutPeriodRangeTests`, `AgentPeriodSummaryTests` and `ProgressVolumeCellTests`; `AgentDomainTests`, `AgentToolGoldenTests`, `FinishedWorkoutEditWritePathTests`, `LoadModeMetricsTests` and `RangeVolumeNoteAndSetCountTests` changed with the rule. `docs/features/progress.md` ("Which workouts a range holds", "The strip's Volume cell"), `docs/features/agent-layer.md` ("Read tools") and `docs/features/load-model.md` follow. `WorkoutRepository.swift`'s ceiling lowered 1,404 → 1,378. No screen change, no picture, no schema change; no LOCKED decision amended in this slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f858) and (f859) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f858) the row's variation chooser (`ProgressUI.chosenVariationKey`, PR1) still keeps sets by each set's own `loggedAt` while the row's figures and the strip take whole workouts by their day, so on a range's first day a row can read "No data in range" or chart another variation (score 6); (f859) `FinishedWorkoutEditWritePathTests.testCorrection_countsOnTheWorkoutsDay_neverToday` keeps a PLANT line that no longer turns it red (score 2).
+KNOWN:
+- (1) The row chooser (PR1) still counts sets by their own `loggedAt`: roadmap (f856), with the reviews' (f858).
+- (2) The Analytics charts (duration, density, RIR, rest) keep their ranges by `startedAt` and `loggedAt`: roadmap (f857).
+- (3) The order of Coach's lists stays by `startedAt`: roadmap (f772), whose range half this slice closes.
+ALSO RECORDED:
+- (1) Slice 2 of 8 of the feature "coach-figures-from-the-app" is done; slices 3 to 8 follow.
+- (2) Roadmap follow-up closed: (gs) — a stack or band set no longer sets the range total's fallback flag, and the strip's "—" is held by a test (`ProgressVolumeCellTests`). Noted: (f772) — its range half is closed (a workout is in a period by its stored day); the order of Coach's lists stays by `startedAt`.
+- (3) New roadmap follow-ups: (f856) and (f857), from the feature file's section 11; (f858) and (f859), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
