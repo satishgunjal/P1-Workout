@@ -222,7 +222,10 @@ Files: `Utilities/SetFormatting.swift`, `Views/ProgressChartView.swift`.
 
 ### Metrics per mode
 The rules are owned by `docs/metrics.md` (LM7). In code: `movedLoadKg` returns nil for stack and band, so volume excludes them; `sessionVolume`, `totalVolume(range:)` and the
-logger's per-exercise `excludedWorkingSetCount` report the excluded count. e1RM applies only to the `external`
+logger's per-exercise `excludedWorkingSetCount` report the excluded count. In `sessionVolume` and `totalVolume(range:)`
+alike, a stack or band working set is counted in `excludedNonKgSetCount` alone and never sets `usedRepsOnlyFallback`,
+which is true only when a kg-bearing set could not be weighed (a bodyweight set whose workout stored no body weight).
+e1RM applies only to the `external`
 loadKind (never stack, band or bodyweight-plus). `heaviestMagnitude` is `stackPosition` for stack, nil for band and
 `externalLoadKg` otherwise; PRs are scoped per `variationKey`, and most-reps applies to every mode.
 Files: `Repository/WorkoutRepository.swift`.
@@ -231,10 +234,10 @@ Files: `Repository/WorkoutRepository.swift`.
 `SetFormatting.excludedVolumeNote` → "1 set not counted (stack/band)" / "N sets not counted (stack/band)", shown
 under every volume total that omits stack or band sets: `SessionRow`, Today's "Last Workout" card, History's
 session-detail strip, the logger's totals strip and each variation card, the Analytics note list, and Progress's
-summary strip. Coach's training summary carries the count too.
+summary strip. Coach's training summary carries the count too (`excludedSetCount`), and the note when it is above 0.
 **A stack- or band-only workout's volume reads "—"**, not "0 lbs", on every session surface — `SessionRow`, Today's
 "Last Workout" line, History's session-detail strip and the Analytics note list — matching the logger's variation
-cards and Progress:
+cards and Progress's range total (`ProgressUI.volumeCellText`, `docs/features/progress.md`):
 `SetFormatting.sessionVolumeText` shows "—" when nothing contributed kg — the volume is 0, and some set was stack or
 band, or used the reps-only fallback (AN27, the logger's rule). Display only — the volume and `usedRepsOnlyFallback`
 are unchanged (docs/metrics.md), and any volume above 0 reads as its weight.

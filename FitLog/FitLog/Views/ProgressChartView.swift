@@ -77,7 +77,8 @@ enum ProgressUI {
     /// logged inside `range` (nil = all time), the variationKey with the most sets. A tie goes to the catalog default
     /// when it is among the tied, otherwise to the tied key logged most recently. No such set → the catalog default,
     /// so the row still reads "No data in range". Worked out at read time (CLAUDE.md #5) — nothing is stored. An
-    /// active session's sets and warm-ups never count. `range` is matched on `loggedAt`, as `progressSeries` does.
+    /// active session's sets and warm-ups never count. `range` is matched on each set's `loggedAt` (the charts take
+    /// whole workouts by their day).
     static func chosenVariationKey(for ex: ExerciseDefinition, sets: [WorkoutSet],
                                    finishedSessionIDs: Set<UUID>, range: DateInterval?) -> String {
         let fallback = defaultVariationKey(ex)
@@ -123,6 +124,16 @@ enum ProgressUI {
             return SetFormatting.unitized(label, displayUnit: unit)
         }
         return UnitConversion.formatWeight(value, unit: unit)
+    }
+
+    /// The summary strip's Volume cell, from `WorkoutRepository.totalVolume(range:)`'s result: "—" when the read
+    /// failed (nil), or when the volume is 0 and some working set of the range brought no kilograms (a stack/band set,
+    /// `excludedNonKgSetCount > 0`, or an unweighable one, `usedRepsOnlyFallback`); otherwise the weight in
+    /// `displayUnit` — so an empty range reads "0 lbs". The rule every session surface uses
+    /// (`SetFormatting.sessionVolumeText`).
+    static func volumeCellText(_ vol: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
+                               displayUnit: String) -> String {
+        SetFormatting.sessionVolumeText(vol, displayUnit: displayUnit)
     }
 
     /// Signed delta rendered for a chip: ("+19 lb", up) / ("−195 lb", down); nil when it
@@ -195,12 +206,7 @@ struct ProgressChartView: View {
 
     private var summaryStrip: some View {
         let vol = (try? repo.totalVolume(range: interval))
-        let volText: String
-        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
-            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
-        } else {
-            volText = "—"
-        }
+        let volText = ProgressUI.volumeCellText(vol, displayUnit: displayUnit)
         let workouts = (try? repo.finishedSessionCount(range: interval)) ?? 0
         let prs = (try? repo.newPRCount(range: interval)) ?? 0
         // The excluded-volume note (operator decision 2026-10-10: EVERY total that omits stack/band sets) — the
@@ -621,8 +627,10 @@ struct ProgressDeepView: View {
 
     private var historyGroups: [HistoryGroup] {
         let raw = (try? repo.progressSets(variationKey: variationKey)) ?? []
+        // Whole workouts by their day — the period rule the chart above reads (`finishedSessions(range:)`).
+        let inPeriod = Set(((try? repo.finishedSessions(range: interval)) ?? []).map(\.id))
         return raw.reversed().compactMap { group -> HistoryGroup? in
-            let inRange = group.sets.filter { interval?.contains($0.loggedAt) ?? true }
+            let inRange = group.sets.filter { inPeriod.contains($0.sessionID) }
             guard !inRange.isEmpty else { return nil }
             let line: String
             if isBodyweightLoadKind {

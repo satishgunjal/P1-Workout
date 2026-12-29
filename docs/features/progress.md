@@ -8,7 +8,8 @@ The Progress tab — one overview row per exercise over a shared 1M/3M/6M/1Y/All
 **Owns:** which variation each overview row charts and the detail opens on (PR1); the overview's layout — the range
 eyebrow and control, the summary strip's placement, the exercise rows (name, variation subtitle, headline, sparkline,
 delta chip, "No data in range"); the detail view's layout and controls; `ProgressRange` and `ProgressUI` in
-`Views/ProgressChartView.swift`.
+`Views/ProgressChartView.swift`; the period rule — which workouts a range holds (`WorkoutPeriod`), also read by
+Coach's summary.
 
 **Does not own** (each is a pointer, never restated here):
 - Every figure's definition — volume, e1RM, PRs, the range total and its excluded-volume note, and which load modes
@@ -46,8 +47,8 @@ so they are not listed (they stay in History).
 **The row's variation (PR1).** `ProgressUI.chosenVariationKey(for:sets:finishedSessionIDs:range:)` — pure, no
 SwiftData. `ProgressChartView` reads the working sets and the finished sessions with `@Query` and passes them in; the
 function keeps the exercise's sets that are working sets (`setKind == "working"`), belong to a finished session and
-were logged inside the range (`loggedAt`, as `progressSeries` matches it; `.all` has no bound), counts them per
-`variationKey` and returns:
+were logged inside the range (each set's own `loggedAt` — unlike the strip and the charts, which take whole workouts
+by their day; `.all` has no bound), counts them per `variationKey` and returns:
 - the key with the most sets;
 - on a tie, the catalog default (`ProgressUI.defaultVariationKey`) when it is among the tied, otherwise the tied key
   whose latest set is the most recent — equal times fall to key order, so the answer never depends on hashing;
@@ -59,6 +60,26 @@ per-key repository query it makes — `currentValue` / `topAddedLoadSet` (headli
 (`VariationFormatting.attributes`, with the catalog default filling any dimension the key lacks). Changing the range
 re-chooses.
 
+**Which workouts a range holds.** The strip, the rows' figures and the detail's readout, chart and per-day history
+count WHOLE workouts by their day — one rule, `WorkoutPeriod` (`Utilities/WorkoutPeriod.swift`), which Coach's
+summary also uses (`docs/features/agent-layer.md` "Read tools"). A range is read as whole days: its first day is the
+calendar day of its start, its last day the calendar day of its end, in the phone's time zone; so 1M/3M/6M/1Y
+(`ProgressRange.interval`, ending now) reach back to the whole of their first day, and All has no bound. A finished
+workout is in the range when its day — its stored `dayKey`, or for an unreadable one the day of its `startedAt`
+(`WorkoutDay`) — lies from the first day to the last, both included; every set goes with its workout, whatever its
+own `loggedAt`. A workout in progress is in no range. In code: `WorkoutRepository.finishedSessions(range:)`
+(`Repository/WorkoutRepository+Period.swift`) returns the range's finished workouts by that rule, and
+`totalVolume(range:)`, `finishedSessionCount(range:)`, `newPRCount(range:)` (a record counts when the workout of the
+set that made it is in the range; records stay relative to all prior history, compared in `loggedAt` then
+`orderIndex` order), `progressSeries` — with `windowDelta` and `currentValue` — and `topAddedLoadSet` read their
+workouts from it. Only the row's variation chooser (PR1) still matches each set's `loggedAt`.
+
+**The strip's Volume cell.** `ProgressUI.volumeCellText` — pure — gives its text from `totalVolume(range:)`'s result:
+"—" when the read failed, or when the volume is 0 and some working set of the range brought no kilograms (a stack or
+band set, or a bodyweight set whose workout stored no body weight); otherwise the weight in the display unit, so an
+empty range reads "0 lbs". It is the rule every session surface uses (`SetFormatting.sessionVolumeText`). The note
+"N sets not counted (stack/band)" beneath the strip is unchanged (`docs/metrics.md`).
+
 **The detail.** `ProgressDeepView(exerciseID:initialRange:initialAttributes:)` opens on the row's range and on the
 row's variation (`chosenAttributes`, seeding its pickers). From then on the detail's variation pickers, range and
 metric are its own state — a change there never flows back to the row. It shows the variation subtitle and one
@@ -69,7 +90,8 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
 
 **Files.** `Views/ProgressChartView.swift` (`ProgressRange`, `ProgressUI`, `ProgressChartView`, `LiftOverviewRow`,
 `ProgressDeepView`); the per-key queries in `Repository/WorkoutRepository.swift` ("Query 4: Progress Chart",
-"Progress metric series", "Progress: window delta, range summary, headline"). Seed: `-uitestSeedProgress`
+"Progress metric series", "Progress: window delta, range summary, headline"); the period rule in
+`Utilities/WorkoutPeriod.swift` and `Repository/WorkoutRepository+Period.swift`. Seed: `-uitestSeedProgress`
 (`UITestSeed.seedProgress`).
 
 ## Rules for changing it
@@ -85,6 +107,12 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
 - **The row names its variation and the detail opens on it** — guard:
   `ProgressScreenshotTests/testOverviewRow_andDetail_readTheChosenVariation` (3M and 1Y, the selected segment) and
   `ProgressChosenVariationTests/testChosenAttributes_readFromTheKey`.
+- **Whole workouts by their day** — every range figure takes its workouts from `WorkoutPeriod`, never a second copy
+  of the rule. Guard: `WorkoutPeriodRangeTests` (a workout on the range's first day counts whole in the volume, the
+  workout count and the new PRs, the day before's never; the last day is included; an active workout never; the
+  trend follows the same rule; `WorkoutPeriod`'s days, its unreadable-day fallback and no range).
+- **The Volume cell's "—"** — guard: `ProgressVolumeCellTests` (stack-only and unweighable-only ranges read "—", a
+  positive volume beside a stack set reads its weight, a failed read "—", an empty range "0 lbs").
 - **Nothing stored** (CLAUDE.md #5) — the chooser takes no store and writes nothing; no separate test.
 - **Which exercises are listed** (external / externalAdded only) — `LoadKindAuditTests` guards the bodyweight-kind
   check; the list's filter itself has no test.
@@ -94,7 +122,6 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
 ## Known issues
 
 - An archived custom exercise's history can't be reached from Progress. → roadmap: (fm)
-- The range total reads "0 lbs" where other screens read "—" when only stack or band sets contributed. → roadmap: (gs)
 - The charts draw smoothed curves that can bulge past the real points (a question for the operator). → roadmap: (df)
 - No stack/band progress view. → roadmap: (cu)
 - No seed logs stack or band sets, so no screenshot shows Progress's excluded-volume note. → roadmap: (cf)

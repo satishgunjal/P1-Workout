@@ -21,9 +21,10 @@ final class RangeVolumeNoteAndSetCountTests: XCTestCase {
     private let may = Date(timeIntervalSince1970: 1_778_000_000)      // a day in May 2026
     private let june = Date(timeIntervalSince1970: 1_780_700_000)     // a day in June 2026
 
-    private func finishedSession(_ ctx: ModelContext, at date: Date) -> UUID {
+    private func finishedSession(_ ctx: ModelContext, at date: Date, dayKey: String = "2026-05-01",
+                                 bodyweightKg: Double? = 80) -> UUID {
         let id = UUID()
-        let s = WorkoutSession(id: id, dayKey: "2026-05-01", status: "finished", bodyweightKg: 80)
+        let s = WorkoutSession(id: id, dayKey: dayKey, status: "finished", bodyweightKg: bodyweightKg)
         s.startedAt = date
         s.finishedAt = date.addingTimeInterval(3600)
         ctx.insert(s)
@@ -78,7 +79,8 @@ final class RangeVolumeNoteAndSetCountTests: XCTestCase {
         let a = finishedSession(ctx, at: may)
         kgSet(ctx, a, at: may)
         stackSet(ctx, a, at: may)
-        let b = finishedSession(ctx, at: june)
+        // Its stored day is June's — a range takes whole workouts by their day.
+        let b = finishedSession(ctx, at: june, dayKey: DateFormatter.localDayKey(from: june))
         kgSet(ctx, b, at: june)
         try ctx.save()
         let juneOnly = DateInterval(start: june.addingTimeInterval(-86_400), end: june.addingTimeInterval(86_400))
@@ -88,9 +90,11 @@ final class RangeVolumeNoteAndSetCountTests: XCTestCase {
         XCTAssertEqual(try repo.totalVolume().excludedNonKgSetCount, 1, "all time includes it")
     }
 
-    /// No figure changes: the stack/band sets still add nothing to the kg total, and still set the reps-only flag
-    /// as before (so the strip's "—" logic is unchanged).
-    func testRangeTotal_figureAndFallbackUnchanged() throws {
+    /// P8 — THE PARTIAL FLAG HAS ONE MEANING: with one barbell and one stack working set, every body weight stored,
+    /// the stack set adds nothing to the kg total and is counted in `excludedNonKgSetCount` alone — it does NOT set
+    /// `usedRepsOnlyFallback` (that flag means a kg-bearing set could not be weighed, as in `sessionVolume`).
+    /// PLANT: let a stack set set the fallback in `workingVolume(of:)` → RED.
+    func testRangeTotal_stackSet_isExcluded_notAFallback() throws {
         let (repo, ctx) = try makeRepo()
         let sid = finishedSession(ctx, at: may)
         kgSet(ctx, sid, at: may)
@@ -98,7 +102,23 @@ final class RangeVolumeNoteAndSetCountTests: XCTestCase {
         try ctx.save()
         let total = try repo.totalVolume()
         XCTAssertEqual(total.volumeKg, 500, accuracy: 0.001, "only the kg set counts")
-        XCTAssertTrue(total.usedRepsOnlyFallback, "unchanged: an unweighted stack set still sets the flag here")
+        XCTAssertFalse(total.usedRepsOnlyFallback, "a stack set carries no kilograms by design — not a fallback")
+        XCTAssertEqual(total.excludedNonKgSetCount, 1, "the stack set is counted as excluded")
+    }
+
+    /// P8 — THE PARTIAL FLAG HAS ONE MEANING: a bodyweight working set whose workout stored no body weight cannot be
+    /// weighed, so the range total's `usedRepsOnlyFallback` is true. PLANT: never set the fallback → RED.
+    func testRangeTotal_bodyweightSetWithoutBodyWeight_setsTheFlag() throws {
+        let (repo, ctx) = try makeRepo()
+        let sid = finishedSession(ctx, at: may, bodyweightKg: nil)
+        ctx.insert(WorkoutSet(sessionID: sid, exerciseID: "pull_up",
+                              variationKey: "pull_up|grip_direction=overhand|grip_width=wide", externalLoadKg: 0,
+                              reps: 8, orderIndex: 0, loggedAt: may, loadMode: LoadMode.bodyweight.rawValue))
+        try ctx.save()
+        let total = try repo.totalVolume()
+        XCTAssertTrue(total.usedRepsOnlyFallback, "a bodyweight set with no body weight could not be weighed")
+        XCTAssertEqual(total.excludedNonKgSetCount, 0)
+        XCTAssertEqual(total.volumeKg, 0, accuracy: 0.001)
     }
 
     // MARK: - 2. "1 set", never "1 sets"

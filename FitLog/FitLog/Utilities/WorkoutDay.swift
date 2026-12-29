@@ -121,8 +121,8 @@ extension WorkoutDay {
         }
     }
 
-    /// The Gregorian day of `date` in `timeZone`.
-    private static func day(of date: Date, in timeZone: TimeZone) -> WorkoutDay {
+    /// The Gregorian day of `date` in `timeZone` — also how `WorkoutPeriod` reads a range's first and last day.
+    static func day(of date: Date, in timeZone: TimeZone) -> WorkoutDay {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         return WorkoutDay(year: calendar.component(.year, from: date),
@@ -138,5 +138,13 @@ extension WorkoutDay {
             value = value * 10 + Int(byte - UInt8(ascii: "0"))
         }
         return value
+    }
+}
+
+/// Days in calendar order — year, then month, then day — so a period can ask whether a day lies between two others
+/// (`WorkoutPeriod`).
+extension WorkoutDay: Comparable {
+    static func < (lhs: WorkoutDay, rhs: WorkoutDay) -> Bool {
+        (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 }

@@ -124,8 +124,10 @@ final class AgentToolGoldenTests: XCTestCase {
         // Build 7d: every finished session's date+id, NEWEST first (bench day-3 before pull day-5),
         // unit-invariant. `.sortedKeys` places "sessions" between "sessionCount" and "status".
         let sessions = #""sessions":[{"date":"\#(day(3))","sessionId":"11111111-1111-1111-1111-111111111111"},{"date":"\#(day(5))","sessionId":"22222222-2222-2222-2222-222222222222"}]"#
-        let kg = "{\(span),\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeKg\":2035,\"unit\":\"kg\",\"volumeIsPartial\":false}"
-        let lbs = "{\(span),\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeLbs\":4486.5,\"unit\":\"lbs\",\"volumeIsPartial\":false}"
+        // `excludedSetCount` (the range's stack/band working sets — none here) sorts between "dateSpan" and
+        // "perExerciseSessionCounts"; with nothing excluded there is no `excludedVolumeNote`.
+        let kg = "{\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeKg\":2035,\"unit\":\"kg\",\"volumeIsPartial\":false}"
+        let lbs = "{\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeLbs\":4486.5,\"unit\":\"lbs\",\"volumeIsPartial\":false}"
         try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_3_months"}"#, kg)
         try await expect(ctx, "lbs", "get_training_summary", #"{"range":"last_3_months"}"#, lbs)
     }

@@ -150,15 +150,18 @@ struct AgentToolRegistry: ToolExecutor {
 
     private func trainingSummary(_ args: [String: Any]) throws -> String {
         let range = dateInterval(for: args["range"] as? String)
+        // ONE set of workouts — the range's, by their day (the period rule) — and every figure below is read from
+        // exactly these: the count, the span, the list, the per-exercise counts and the volume. No second filter.
         let sessions = try finishedSessions(in: range)
         guard !sessions.isEmpty else { return ToolResult.empty("No finished sessions in this range.") }
 
-        // Per-exercise session counts (a session counts once per distinct exercise it contains).
+        // Per-exercise session counts: a session counts once per distinct exercise it holds a WORKING set of — a
+        // warm-up alone does not count it.
         var perExercise: [String: Int] = [:]
         for session in sessions {
             let sid = session.id
             let exIDs = Set(try context.fetch(FetchDescriptor<WorkoutSet>(
-                predicate: #Predicate { $0.sessionID == sid })).map { $0.exerciseID })
+                predicate: #Predicate { $0.sessionID == sid && $0.setKind == "working" })).map { $0.exerciseID })
             for id in exIDs { perExercise[id, default: 0] += 1 }
         }
         let perExerciseCounts: [AgentExerciseSessionCount] = perExercise
@@ -183,7 +186,9 @@ struct AgentToolRegistry: ToolExecutor {
         // The span is the earliest and the latest of the workouts' DAYS in range — over every session, not the day
         // of the min/max `startedAt`, so a stored day that runs against its moment still falls inside it.
         let days = sessions.map { Self.day($0) }
-        let total = try repo.totalVolume(range: range)
+        // The volume of exactly these sessions; `usedRepsOnlyFallback` only for an unweighable kg-bearing set, the
+        // stack/band working sets counted apart.
+        let total = try repo.workingVolume(of: sessions)
 
         // Every finished session's date + id, NEWEST FIRST (Build 7d). Total comparator: `startedAt`
         // descending, then `id` ascending — the SAME ordering `get_noted_sessions` uses. Two sessions
@@ -207,6 +212,8 @@ struct AgentToolRegistry: ToolExecutor {
             perExerciseSessionCounts: perExerciseCounts,
             totalVolume: w(total.volumeKg),
             volumeIsPartial: total.usedRepsOnlyFallback,
+            excludedSetCount: total.excludedNonKgSetCount,
+            excludedVolumeNote: SetFormatting.excludedVolumeNote(total.excludedNonKgSetCount),
             sessions: dateList,
             sessionsNote: sessionsNote)
         return ToolResult.data(summary.jsonObject(unit: unit))
@@ -658,9 +665,10 @@ struct AgentToolRegistry: ToolExecutor {
             predicate: #Predicate { $0.status == "finished" })).map { $0.id })
     }
 
+    /// The finished workouts of `range` by their day — the one period rule (`WorkoutPeriod`, through
+    /// `WorkoutRepository.finishedSessions(range:)`); nil = every finished workout. Unsorted.
     private func finishedSessions(in range: DateInterval?) throws -> [WorkoutSession] {
-        try context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" }))
-            .filter { range?.contains($0.startedAt) ?? true }
+        try repo.finishedSessions(range: range)
     }
 
     private func dateInterval(for range: String?) -> DateInterval? {

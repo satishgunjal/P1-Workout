@@ -51,15 +51,18 @@ final class FinishedWorkoutEditWritePathTests: XCTestCase {
     /// 11:00 (`status` "finished"; "active" → no `finishedAt`) — with flat sets F1 (orderIndex 1, 10:05, 60 × 5, RIR 2)
     /// and F2 (3, 10:15, 62.5 × 5, RIR 1) and incline sets I1 (2, 10:10, 40 × 10) and I2 (7, 10:25, 42.5 × 8), all
     /// external working sets, saved.
-    private func fixture(status: String = "finished") throws -> Fixture {
+    /// `storedDayOfMoments`: the session's stored day is the local day of its start (`DateFormatter.localDayKey`)
+    /// rather than the fixed `dayKey` — for a test that reads the workout by its day through a range.
+    private func fixture(status: String = "finished", storedDayOfMoments: Bool = false) throws -> Fixture {
         let schema = Schema(fitLogModels)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
         let todayStart = Calendar.current.startOfDay(for: Date())
         let day = todayStart.addingTimeInterval(-5 * 86_400)
         func at(_ hour: Int, _ minute: Int) -> Date { day.addingTimeInterval(TimeInterval(hour * 3600 + minute * 60)) }
+        let storedDay = storedDayOfMoments ? DateFormatter.localDayKey(from: at(10, 0)) : dayKey
         let session = WorkoutSession(startedAt: at(10, 0), finishedAt: status == "finished" ? at(11, 0) : nil,
-                                     dayKey: dayKey, status: status, lastInteractionAt: at(10, 55))
+                                     dayKey: storedDay, status: status, lastInteractionAt: at(10, 55))
         ctx.insert(session)
         func makeSet(_ key: String, _ attributes: [String: String], order: Int, at time: Date, kg: Double, reps: Int,
                      rir: Int?) -> WorkoutSet {
@@ -214,7 +217,8 @@ final class FinishedWorkoutEditWritePathTests: XCTestCase {
     /// The edited and the added set count in a past range covering the workout's day and never in today's.
     /// PLANT: stamp the edited set's `loggedAt`, or build the added set with `loggedAt` now → RED (past short, today > 0).
     func testCorrection_countsOnTheWorkoutsDay_neverToday() throws {
-        let fx = try fixture()
+        // The workout's stored day is the day of its moments, five days ago — a range takes it by that day.
+        let fx = try fixture(storedDayOfMoments: true)
         let repo = WorkoutRepository(context: fx.ctx)
         let pastRange = DateInterval(start: fx.day, end: fx.todayStart.addingTimeInterval(-1))
         let todayRange = DateInterval(start: fx.todayStart, duration: 86_400)

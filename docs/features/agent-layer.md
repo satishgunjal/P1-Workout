@@ -708,7 +708,15 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 
 - `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used.
 - `get_training_summary(range)` — session count, date span, per-exercise session counts, total volume, and every
-  finished session's date and id, newest first, capped at 120 (`sessionCount` stays the true total).
+  finished session's date and id, newest first, capped at 120 (`sessionCount` stays the true total). It takes the
+  workouts of its range by their day (the period rule below) and reads EVERY figure from those same workouts — the
+  count, the span, `sessions`, the per-exercise counts and the total volume (`WorkoutRepository.workingVolume(of:)`
+  over exactly those sessions), never a second filter. An exercise counts a workout only when the workout holds at
+  least one WORKING set of it; a warm-up alone does not count it. `volumeIsPartial` is true only when a kg-bearing
+  working set could not be weighed (a bodyweight set whose workout stored no body weight); a stack or band set never
+  sets it. `excludedSetCount` — always present, 0 included — is the stack/band working sets of those workouts, and
+  `excludedVolumeNote`, present only when it is above 0, is exactly `SetFormatting.excludedVolumeNote(count)` ("1 set
+  not counted (stack/band)"). Guarded by `AgentPeriodSummaryTests` and the summary golden in `AgentToolGoldenTests`.
 - `get_noted_sessions(range, limit)` — finished sessions with a note, newest first, hard cap 20 with the true
   total: notes, volume, duration, density, average RIR, excluded-set count and each exercise's `bestSet` (with
   e1RM for loaded exercises). Every note carries `hasAudio` and, when recorded, `audioSeconds` — `hasAudio` is
@@ -749,12 +757,21 @@ range, not the day of the earliest or latest `startedAt`), `get_noted_sessions` 
 summary's `date`) return are the workout's day as "yyyy-MM-dd": the stored `dayKey` text when it is readable, otherwise
 the day of `startedAt` in the phone's zone of now — read through `WorkoutDay` (`WorkoutDay(session).dayKey`), never an
 empty date. So after travel Coach names the same day as the History list. The order of every list stays by `startedAt`
-descending then id ascending, and the range filter stays on `startedAt`. Guarded by `AgentToolStoredDayTests`.
+descending then id ascending. Guarded by `AgentToolStoredDayTests`.
+
+**A range holds whole workouts by their day.** `get_training_summary` and `get_noted_sessions` take the workouts of
+their range through the one period rule, `WorkoutPeriod` (through `WorkoutRepository.finishedSessions(range:)`; owned
+by `docs/features/progress.md` "Which workouts a range holds"): the range's first day is the calendar day of its start,
+its last day the calendar day of its end, in the phone's time zone; a finished workout is in when its day (as above)
+lies from the first day to the last, both included, with every one of its sets, whatever a set's own `loggedAt`; a
+workout in progress never. `get_variation_trend` reads `progressSeries`, which follows the same rule. The range
+values and `dateInterval(for:)` are unchanged. Guarded by `AgentPeriodSummaryTests` (`testSummary_oneSetOfWorkouts_byDay`,
+`testNotedSessions_byDay`).
 
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
 Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
-`Agent/DisplayUnitProvider.swift`.
+`Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Repository/WorkoutRepository+Period.swift`.
 
 ### Health tools
 

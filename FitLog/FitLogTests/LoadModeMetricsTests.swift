@@ -17,11 +17,12 @@ final class LoadModeMetricsTests: XCTestCase {
     }
 
     @discardableResult
-    private func finishedSession(_ ctx: ModelContext, day: String, bodyweight: Double? = 80) -> UUID {
+    private func finishedSession(_ ctx: ModelContext, day: String, bodyweight: Double? = 80,
+                                 startedAt: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> UUID {
         let id = UUID()
         let s = WorkoutSession(id: id, dayKey: day, status: "finished", bodyweightKg: bodyweight)
-        s.startedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        s.finishedAt = Date(timeIntervalSince1970: 1_800_003_600)
+        s.startedAt = startedAt
+        s.finishedAt = startedAt.addingTimeInterval(3600)
         ctx.insert(s)
         return id
     }
@@ -129,13 +130,16 @@ final class LoadModeMetricsTests: XCTestCase {
     /// different variation earlier reached a higher pin (never compared across exercises).
     func testNewPRCount_stack_higherPinThanBeforeInItsVariation_countsAsHeaviestPR() throws {
         let (repo, ctx) = try makeRepo()
-        let sid = finishedSession(ctx, day: "2026-06-01")
-        set(ctx, session: sid, exercise: "cable_row", vk: "cable_row", mode: .stack, pin: 20, reps: 10, minute: 0)
-        set(ctx, session: sid, exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 8, reps: 12, minute: 1)
-        set(ctx, session: sid, exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 14, reps: 6, minute: 2)
+        // Each set in its own finished workout on its own day (days 0, 1, 2 — moments in increasing order), so a range
+        // covering one workout's day holds exactly that workout: a range takes whole workouts by their day.
+        let starts = (0..<3).map { Date(timeIntervalSince1970: 1_800_000_000 + Double($0) * 86_400) }
+        let w = starts.map { finishedSession(ctx, day: DateFormatter.localDayKey(from: $0), startedAt: $0) }
+        set(ctx, session: w[0], exercise: "cable_row", vk: "cable_row", mode: .stack, pin: 20, reps: 10, minute: 0)
+        set(ctx, session: w[1], exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 8, reps: 12, minute: 1441)
+        set(ctx, session: w[2], exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 14, reps: 6, minute: 2881)
         try ctx.save()
 
-        XCTAssertEqual(try repo.newPRCount(range: window(around: 2)), 1,
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 2881)), 1,
                        "pin 14 beats leg press's pin 8 — a heaviest PR (cable row's pin 20 is another exercise)")
         // All time: cable row first-ever heaviest + reps (2); leg press pin 8 first-ever heaviest + reps (2);
         // pin 14 heaviest (1). No e1RM or volume for stack.
@@ -145,12 +149,14 @@ final class LoadModeMetricsTests: XCTestCase {
     /// A band set never counts as a heaviest PR — band labels have no order — only most reps.
     func testNewPRCount_band_neverCountsAsHeaviestPR() throws {
         let (repo, ctx) = try makeRepo()
-        let sid = finishedSession(ctx, day: "2026-06-01")
-        set(ctx, session: sid, exercise: "band_row", vk: "band_row", mode: .band, band: "Red", reps: 12, minute: 0)
-        set(ctx, session: sid, exercise: "band_row", vk: "band_row", mode: .band, band: "Black", reps: 10, minute: 1)
+        // Each set in its own finished workout on its own day (days 0 and 1), so the range of day 1 holds one set.
+        let starts = (0..<2).map { Date(timeIntervalSince1970: 1_800_000_000 + Double($0) * 86_400) }
+        let w = starts.map { finishedSession(ctx, day: DateFormatter.localDayKey(from: $0), startedAt: $0) }
+        set(ctx, session: w[0], exercise: "band_row", vk: "band_row", mode: .band, band: "Red", reps: 12, minute: 0)
+        set(ctx, session: w[1], exercise: "band_row", vk: "band_row", mode: .band, band: "Black", reps: 10, minute: 1441)
         try ctx.save()
 
-        XCTAssertEqual(try repo.newPRCount(range: window(around: 1)), 0,
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 1441)), 0,
                        "a 'heavier-looking' band with fewer reps is no PR of any kind")
         XCTAssertEqual(try repo.newPRCount(), 1, "only the first band set's most-reps PR")
     }
@@ -158,15 +164,17 @@ final class LoadModeMetricsTests: XCTestCase {
     /// External sets count exactly as before: e1RM, heaviest (kg), volume and most reps.
     func testNewPRCount_external_countsExactlyAsBefore() throws {
         let (repo, ctx) = try makeRepo()
-        let sid = finishedSession(ctx, day: "2026-06-01")
+        // Each set in its own finished workout on its own day (days 0 and 1), so the range of day 1 holds one set.
+        let starts = (0..<2).map { Date(timeIntervalSince1970: 1_800_000_000 + Double($0) * 86_400) }
+        let w = starts.map { finishedSession(ctx, day: DateFormatter.localDayKey(from: $0), startedAt: $0) }
         let vk = "bench_press|angle=flat|equipment=barbell"
-        set(ctx, session: sid, exercise: "bench_press", vk: vk, mode: .external, kg: 100, reps: 5, minute: 0)
-        set(ctx, session: sid, exercise: "bench_press", vk: vk, mode: .external, kg: 90, reps: 8, minute: 1)
+        set(ctx, session: w[0], exercise: "bench_press", vk: vk, mode: .external, kg: 100, reps: 5, minute: 0)
+        set(ctx, session: w[1], exercise: "bench_press", vk: vk, mode: .external, kg: 90, reps: 8, minute: 1441)
         try ctx.save()
 
         // 100 × 5, first-ever → all four kinds. 90 × 8 → e1RM 114 < 116.7 and lighter, but volume 720 > 500 and
         // reps 8 > 5 → 2. Total 6.
-        XCTAssertEqual(try repo.newPRCount(range: window(around: 1)), 2)
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 1441)), 2)
         XCTAssertEqual(try repo.newPRCount(), 6)
     }
 

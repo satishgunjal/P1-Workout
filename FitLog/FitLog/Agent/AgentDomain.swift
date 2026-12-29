@@ -266,7 +266,15 @@ struct AgentTrainingSummary {
     let to: String
     let perExerciseSessionCounts: [AgentExerciseSessionCount]
     let totalVolume: Double
+    /// True ONLY when a kg-bearing working set could not be weighed (a bodyweight set whose workout stored no body
+    /// weight), so the volume leaves it out. A stack/band set never sets it — it is in `excludedSetCount`.
     let volumeIsPartial: Bool
+    /// The stack/band working sets of the range's workouts — no kilograms, so excluded from the volume. Always
+    /// encoded, 0 included.
+    let excludedSetCount: Int
+    /// The plain-language "N sets not counted (stack/band)" line (`SetFormatting.excludedVolumeNote`), when there is
+    /// one; nil (and omitted) when nothing was excluded.
+    let excludedVolumeNote: String?
     /// EVERY finished session's date + id in the range, NEWEST FIRST — note-gated or not (Build 7d). This
     /// is the gap it closes: `get_noted_sessions` shows only NOTED sessions, so an un-noted session's date
     /// and id were unreachable by any tool. Capped below the true total when large (see `sessionsNote`);
@@ -285,7 +293,9 @@ struct AgentTrainingSummary {
             "unit": unit.token,
             unit.key("totalVolume"): totalVolume,
             "volumeIsPartial": volumeIsPartial,
+            "excludedSetCount": excludedSetCount,
         ]
+        if let excludedVolumeNote { object["excludedVolumeNote"] = excludedVolumeNote }
         if let sessionsNote {
             object["sessionsTruncated"] = true
             object["sessionsNote"] = sessionsNote

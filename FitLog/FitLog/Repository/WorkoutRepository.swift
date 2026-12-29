@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 struct WorkoutRepository {
-    private let context: ModelContext
+    let context: ModelContext
     /// Recording-folder override for `deleteSession`/`deleteVariation` — for tests only, so they never touch
     /// the real `Application Support/VoiceNotes/`. nil in production → `VoiceNoteStore.directory()`.
     var audioDirectoryOverride: URL? = nil
@@ -410,18 +410,15 @@ struct WorkoutRepository {
     // MARK: - Progress metric series
 
     /// Per-day metric values across finished sessions matching `variationKey`, sorted
-    /// chronologically. `range` filters by `loggedAt`. e1RM yields an empty series for
-    /// bodyweight variations — callers use `.addedLoad` / `.topReps` instead.
+    /// chronologically. `range` takes whole workouts by their day (`WorkoutPeriod`), never a set's `loggedAt`.
+    /// e1RM yields an empty series for bodyweight variations — callers use `.addedLoad` / `.topReps` instead.
     func progressSeries(
         variationKey: String,
         metric: ProgressMetric,
         range: DateInterval? = nil
     ) throws -> [(dayKey: String, value: Double)] {
         let map = try finishedSessionsMap()
-        var sets = try finishedWorkingSets(variationKey: variationKey)
-        if let range = range {
-            sets = sets.filter { range.contains($0.loggedAt) }
-        }
+        let sets = try periodWorkingSets(variationKey: variationKey, range: range)
         guard !sets.isEmpty else { return [] }
 
         let grouped = Dictionary(grouping: sets) { map[$0.sessionID]?.dayKey ?? "" }
@@ -476,13 +473,11 @@ struct WorkoutRepository {
         try progressSeries(variationKey: variationKey, metric: metric, range: range).last?.value
     }
 
-    /// The heaviest added-load working set for `variationKey` within the window — the
-    /// source of a bodyweight lift's headline (e.g. "+45 × 6"). Ties broken by most
+    /// The heaviest added-load working set for `variationKey` in the workouts of the window (by their day,
+    /// `WorkoutPeriod`) — the source of a bodyweight lift's headline (e.g. "+45 × 6"). Ties broken by most
     /// recent. nil when there are no qualifying sets.
     func topAddedLoadSet(variationKey: String, range: DateInterval? = nil) throws -> WorkoutSet? {
-        var sets = try finishedWorkingSets(variationKey: variationKey)
-        if let range = range { sets = sets.filter { range.contains($0.loggedAt) } }
-        return sets
+        try periodWorkingSets(variationKey: variationKey, range: range)
             .filter { $0.externalLoadKg != nil }
             .max { a, b in
                 let (la, lb) = (a.externalLoadKg ?? 0, b.externalLoadKg ?? 0)
@@ -490,34 +485,17 @@ struct WorkoutRepository {
             }
     }
 
-    /// Total working-set volume across all variations within the window: Σ movedLoad×reps.
-    /// `usedRepsOnlyFallback` true if any set couldn't be weighted (bodyweight lift with
-    /// no session bodyweight) — excluded, never counted against 0.
-    /// `excludedNonKgSetCount` (2026-10-10) is how many of the window's working sets are stack/band — the SAME
+    /// Total working-set volume across all variations of the window's workouts — whole workouts by their day
+    /// (`finishedSessions(range:)`, the period rule), every working set of each: Σ movedLoad×reps
+    /// (`workingVolume(of:)`). `usedRepsOnlyFallback` is true ONLY when a kg-bearing working set could not be weighed
+    /// (a bodyweight set whose workout stored no body weight) — excluded, never counted against 0; the meaning it has
+    /// in `sessionVolume`. `excludedNonKgSetCount` is how many of those working sets are stack/band — the SAME
     /// `!resolvedLoadMode.isKgBearing` rule as `sessionVolume`, counted in the same pass that sums the total, so the
-    /// Progress strip's "N sets not counted (stack/band)" note can never disagree with its Volume figure. Adding it
-    /// changes neither `volumeKg` nor `usedRepsOnlyFallback` (a stack/band set still sets the fallback here, as before).
+    /// Progress strip's "N sets not counted (stack/band)" note can never disagree with its Volume figure. A stack or
+    /// band set is counted there alone and never sets the fallback.
     func totalVolume(range: DateInterval? = nil) throws
         -> (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int) {
-        let map = try finishedSessionsMap()
-        let finishedIDs = Set(map.keys)
-        var sets = try context.fetch(
-            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
-        ).filter { finishedIDs.contains($0.sessionID) }
-        if let range = range { sets = sets.filter { range.contains($0.loggedAt) } }
-
-        var volume = 0.0
-        var fallback = false
-        var excludedNonKg = 0
-        for set in sets {
-            if !set.resolvedLoadMode.isKgBearing { excludedNonKg += 1 }   // stack/band: counted for the note
-            if let moved = movedLoadKg(for: set, bodyweightKg: map[set.sessionID]?.bodyweightKg) {
-                volume += moved * Double(set.reps)
-            } else {
-                fallback = true
-            }
-        }
-        return (volume, fallback, excludedNonKg)
+        try workingVolume(of: try finishedSessions(range: range))
     }
 
     // MARK: - Training load rows (docs/metrics.md "Training load", LOCKED 2026-10-25)
@@ -547,20 +525,16 @@ struct WorkoutRepository {
         }
     }
 
-    /// Count of finished sessions whose `startedAt` falls within the window.
+    /// Count of the window's finished workouts — by their day (`finishedSessions(range:)`, the period rule).
     func finishedSessionCount(range: DateInterval? = nil) throws -> Int {
-        let sessions = try context.fetch(
-            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
-        )
-        guard let range = range else { return sessions.count }
-        return sessions.filter { range.contains($0.startedAt) }.count
+        try finishedSessions(range: range).count
     }
 
     /// Number of PR events achieved within the window, across all variations. A set is a
     /// PR when it strictly beats the running best of its category (computed over ALL prior
-    /// history, so records are relative to everything before, not just the window); it is
-    /// counted only when its `loggedAt` falls inside `range`. e1RM is skipped for
-    /// bodyweight lifts. A first-ever set in a category counts (it beats -infinity).
+    /// history, compared in `loggedAt` then `orderIndex` order, so records are relative to everything before, not
+    /// just the window); it is counted only when the workout of that set is in the window (by its day,
+    /// `finishedSessions(range:)`). e1RM is skipped for bodyweight lifts. A first-ever set in a category counts.
     /// "Heaviest" uses the same mode-aware `heaviestMagnitude(for:)` as `personalRecords` and `newPRs`
     /// (docs/metrics.md, per load mode): a stack set by its `stackPosition`, within its variation; a band
     /// set never.
@@ -570,7 +544,7 @@ struct WorkoutRepository {
         let finishedSets = try context.fetch(
             FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
         ).filter { finishedIDs.contains($0.sessionID) }
-
+        let inWindowIDs = Set(try finishedSessions(range: range).map(\.id))
         let byVariation = Dictionary(grouping: finishedSets) { $0.variationKey }
         var count = 0
         for (_, sets) in byVariation {
@@ -582,7 +556,7 @@ struct WorkoutRepository {
             var bestVolume = -Double.infinity
             var bestReps = Int.min
             for set in ordered {
-                let inWindow = range?.contains(set.loggedAt) ?? true
+                let inWindow = inWindowIDs.contains(set.sessionID)
                 let bw = map[set.sessionID]?.bodyweightKg
                 if let e = e1RM(for: set), e > bestE1RM { if inWindow { count += 1 }; bestE1RM = e }
                 if let mag = heaviestMagnitude(for: set), mag > bestHeaviest { if inWindow { count += 1 }; bestHeaviest = mag }
@@ -608,7 +582,7 @@ struct WorkoutRepository {
     ///   silently dropped (v1 — no UI indication).
     /// - Never across sessions: gaps are computed strictly within one (session, exercise).
     /// - Finished sessions only (`status == "finished"`); abandoned/active excluded.
-    /// - `range` scopes by each set's own `loggedAt` (consistent with progressSeries).
+    /// - `range` scopes by each set's own `loggedAt` (Progress's range figures take whole workouts by their day).
     ///
     /// Returns one entry per exercise that was a REST CANDIDATE in range (had ≥2 working
     /// sets in at least one finished session, so a gap was computable), ordered by catalog

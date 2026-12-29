@@ -54,11 +54,15 @@ final class AgentDomainTests: XCTestCase {
         let summary = AgentTrainingSummary(
             sessionCount: 2, from: "2026-08-12", to: "2026-08-14",
             perExerciseSessionCounts: [], totalVolume: 4486.5, volumeIsPartial: true,
+            excludedSetCount: 3, excludedVolumeNote: "3 sets not counted (stack/band)",
             sessions: [AgentSessionDate(date: "2026-08-14",
                                         sessionId: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)],
             sessionsNote: nil)
         XCTAssertEqual(summary.jsonObject(unit: unit)["totalVolumeLbs"] as? Double, 4486.5)
         XCTAssertEqual(summary.jsonObject(unit: unit)["volumeIsPartial"] as? Bool, true)
+        XCTAssertEqual(summary.jsonObject(unit: unit)["excludedSetCount"] as? Int, 3, "the count is echoed as given")
+        XCTAssertEqual(summary.jsonObject(unit: unit)["excludedVolumeNote"] as? String, "3 sets not counted (stack/band)",
+                       "the note is echoed as given")
         // Build 7d: the session date+id list encodes; an absent note omits the truncation fields.
         let encodedSessions = summary.jsonObject(unit: unit)["sessions"] as? [[String: Any]]
         XCTAssertEqual(encodedSessions?.first?["date"] as? String, "2026-08-14")
@@ -67,10 +71,12 @@ final class AgentDomainTests: XCTestCase {
 
         let capped = AgentTrainingSummary(
             sessionCount: 200, from: "d", to: "d", perExerciseSessionCounts: [],
-            totalVolume: 0, volumeIsPartial: false, sessions: [],
+            totalVolume: 0, volumeIsPartial: false, excludedSetCount: 0, excludedVolumeNote: nil, sessions: [],
             sessionsNote: "Showing the 120 most recent of 200 sessions.")
         XCTAssertEqual(capped.jsonObject(unit: unit)["sessionsTruncated"] as? Bool, true)
         XCTAssertNotNil(capped.jsonObject(unit: unit)["sessionsNote"])
+        XCTAssertEqual(capped.jsonObject(unit: unit)["excludedSetCount"] as? Int, 0, "a zero count is still present")
+        XCTAssertNil(capped.jsonObject(unit: unit)["excludedVolumeNote"], "no note → the key is absent, not null")
 
         let trend = AgentTrend(exerciseId: "e", variationKey: "k", metric: "volume",
                                points: [AgentTrendPoint(date: "2026-08-14", value: 0.30000000000000004)])
@@ -84,12 +90,22 @@ final class AgentDomainTests: XCTestCase {
     func testEncoders_doNotConvertBetweenUnits() {
         let summary = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d",
                                            perExerciseSessionCounts: [], totalVolume: 100,
-                                           volumeIsPartial: false, sessions: [], sessionsNote: nil)
+                                           volumeIsPartial: false, excludedSetCount: 2,
+                                           excludedVolumeNote: "2 sets not counted (stack/band)",
+                                           sessions: [], sessionsNote: nil)
         let kg = summary.jsonObject(unit: .kilograms)
         let lbs = summary.jsonObject(unit: .pounds)
         XCTAssertEqual(kg["totalVolumeKg"] as? Double, 100)
         XCTAssertEqual(lbs["totalVolumeLbs"] as? Double, 100,
                        "100 stays 100 — conversion happens in the builder, never here")
+        for json in [kg, lbs] {
+            XCTAssertEqual(json["excludedSetCount"] as? Int, 2, "a set count is unit-free — the same in both units")
+            XCTAssertEqual(json["excludedVolumeNote"] as? String, "2 sets not counted (stack/band)")
+        }
+        let noNote = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d", perExerciseSessionCounts: [],
+                                          totalVolume: 100, volumeIsPartial: false, excludedSetCount: 0,
+                                          excludedVolumeNote: nil, sessions: [], sessionsNote: nil)
+        XCTAssertNil(noNote.jsonObject(unit: .pounds)["excludedVolumeNote"], "nil → absent in either unit")
         XCTAssertEqual(kg["unit"] as? String, "kg")
         XCTAssertEqual(lbs["unit"] as? String, "lbs")
         XCTAssertNil(lbs["totalVolumeKg"], "no stale kg key alongside the lbs one")
