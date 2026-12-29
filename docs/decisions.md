@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — The History list could still freeze after a delete: a new list whenever the workouts change, put back at its place](#2026-12-29--the-history-list-could-still-freeze-after-a-delete-a-new-list-whenever-the-workouts-change-put-back-at-its-place)
 - [2026-12-29 — The app icon is the new barbell](#2026-12-29--the-app-icon-is-the-new-barbell)
 - [2026-12-28 — coach-cards-whole-request, slice 5: the delete cards](#2026-12-28--coach-cards-whole-request-slice-5-the-delete-cards)
 - [2026-12-28 — coach-cards-whole-request, slice 4: the sets card](#2026-12-28--coach-cards-whole-request-slice-4-the-sets-card)
@@ -458,7 +459,38 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 441 entries -->
+<!-- index: 442 entries -->
+
+---
+
+## 2026-12-29 — The History list could still freeze after a delete: a new list whenever the workouts change, put back at its place
+WHY: on 2026-12-29 the pin test of 2026-12-16, `SessionDetailDeleteSetUITests.testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone`, failed twice on clean `main` (6655319) with the app frozen, inside a run of the automatic builder whose own change was not the cause. Two Reader sessions then worked in a scratch clone (61 test runs in all).
+CAUSE, as far as proven: after a workout is deleted, the `LazyVStack` of `HistoryView.sessionList` can place its rows again and again inside one screen update and never settle. It depends on the exact heights in the list, so on the date: of 29 simulated days (15 December to 12 January) the pin test froze on three (15, 22 and 29 December); with the lone-period seed, deleting the NEWEST workout froze on 6 of 7 dates tried, sometimes as the detail closed, with no swipe. It needs a delete: 16 runs without one all passed. It did not end by itself in about 6 minutes. No data is lost: the delete is saved. Why SwiftUI never settles is not known. Not tried on a real iPhone.
+WHAT IT CORRECTS in the entry of 2026-12-16 "Deleting a period's only workout froze the History list: one lazy child for each title and row" (that entry stays as it is written):
+- (1) Its CAUSE: "three things together freeze the app every time: a deletion takes a whole period (This Week, Last Week, a month) off the list, because the workout was alone in it; the list was scrolled down; the list is scrolled afterwards." The freeze needs neither a whole period removed nor a scrolled list.
+- (2) Its fix, one lazy child for each period title and each row, made the freeze rarer and did not remove it. It stays in the code.
+- (3) Its REJECTED (1): "A new `.id` on the list whenever its periods change: it passed too, but it rebuilds the list and may move the scroll position." It is now ADOPTED in another form: the identity is the workouts' ids, not the periods, and the lost place, the reason it was rejected, is cured by the scroll back.
+- (4) Its REJECTED (2), "`LazyVStack` to `VStack`, rejected on 2026-08-08 already.", stays rejected: a `VStack` passed 8 of 8 layouts and was never measured with a long history.
+DECISION (the operator, 2026-12-29, "Yes, build it", to the question "Shall the Writer build the fix that keeps the list's place?", after the figures under MEASURED):
+- (1) `.id(sessions.map(\.id))` on the lazy stack: a NEW list whenever a workout is added or deleted.
+- (2) The list is put back at the workout that was at the top of the screen when it last came to rest, or, if that one was deleted, at the next one that was on screen: a `ScrollViewReader`, and `HistoryListPlace`, a plain class held in `@State` and not observed, which remembers the rows on screen when scrolling comes to rest. Nothing is scrolled when the newest workout was on screen.
+- The alternative he was shown: (1) alone, with the list about 45 workouts away after a delete 100 rows down in a history of 3,000.
+MEASURED in the clone, with 3,000 workouts (one row is about 98 points):
+- (1) `.id` alone moved the list 36 points after a delete about 11 rows down, about 960 at row 31, about 4,500 at row 100.
+- (2) With the scroll back: 0 to 1 points down to row 31; near row 100, 14, 14, 19 and 106 points in four deletes, and 14, 69 and 13 in three later ones; 38 to 68 after Coach adds a workout. An open detail stays open.
+- (3) History is not redrawn while the user scrolls: longest pause 34 to 37 ms, 35 before. After a delete near row 100 the app is idle after 3.0 to 3.1 s, against 2.6 s.
+- (4) For about 0.9 s after the detail closes the list shows other rows before it is put back (seen with 3,000 workouts).
+THE TESTS: the pin test of 2026-12-16, unchanged; `HistoryListAfterDeleteUITests`, new: the newest workout deleted and the whole list walked (`-uitestHistoryLonePeriod`), and a delete about 100 rows down in 3,000 workouts (`-uitestHistoryLong`, simulator-only), where the row below comes to rest within 200 points of the deleted row's place.
+PROOF: /plant after the gate, 2026-12-29. P1 (the `.id` line removed) RED in both freeze tests: "Failed to get matching snapshots: Timed out while evaluating UI query.", the app not idle after 60 s. P2 (the scroll back removed) RED: the row below not on screen and at rest within 10 s, the list at May instead of July. Restored byte for byte; the two classes are green, 8 of 8. Gate: PASS, 2,308 unit (0 failed, 1 skipped) and 201 UI (0 failed), the whole suite; tested tree 32cb3122bfb3. The 15 layouts that froze clean code all passed with the fix in the clone.
+KNOWN:
+- (1) The two freeze tests go red without the fix only on dates whose layout freezes (29 December is one), so P1 depends on the day it runs: roadmap (f833).
+- (2) Far down the list can land about one row off, and it shows other rows for a moment: roadmap (f834).
+- (3) Two deletes in a row far down, with no scroll between, may lose the place; not seen, from reading only: roadmap (f835).
+- (4) The scroll back ran in none of the 15 short layouts that freeze: the newest workout is on screen there, so it is skipped. It ran without a freeze in the long history.
+- (5) Found beside it, not part of this change: after a Coach add the hidden Today tab redraws while History is scrolled (pauses of up to 440 ms on clean `main` with 3,000 workouts).
+ALSO RECORDED:
+- (1) The Reader's /code-review before the gate found two faults in the two new tests (scores 30 and 24; the app never froze with the fix). They were corrected in one fix-up round and run again in the clone. Two of its findings, score 6 each, are roadmap (f834) and (f835).
+- (2) Committed together with the app icon of 2026-12-29 (910aaf6), because the hook blocks a second gated commit from one gate.
 
 ---
 
