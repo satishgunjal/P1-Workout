@@ -143,6 +143,49 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-07-failed-dark")
     }
 
+    // 3e-2) The EMPTY STOP (P12) — a REAL send whose scripted reply has no text and is cut at the reply limit: the
+    //       turn ends degraded with nothing to show. Its line, the question-back line and the debug line, in that order;
+    //       the question back in the field; nothing in the conversation; and NO keyboard. PLANT: a view that drops the
+    //       debug line, or that focuses the field on an empty stop → RED.
+    @MainActor func testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown() throws {
+        openCoach("-uitestCoachStoppedEmpty")
+        let question = "How did my last session go?"
+        let field = app.textFields["coachInputField"].exists
+            ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
+        field.tap()
+        field.typeText(question)
+        // PRECONDITION: a software keyboard is up now, so the no-keyboard checks below prove something.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: UITestWait.element),
+                      "a software keyboard is on screen while typing")
+        app.buttons["coachSendButton"].tap()
+
+        let reason = app.staticTexts["coachReasonLine"]
+        XCTAssertTrue(reason.waitForExistence(timeout: UITestWait.element), "the empty stop shows its line")
+        XCTAssertEqual(reason.label, "Coach stopped before it could answer.")
+        let followUp = app.staticTexts["coachReasonFollowUpLine"]
+        XCTAssertTrue(followUp.waitForExistence(timeout: UITestWait.element), "the question-back line shows")
+        XCTAssertEqual(followUp.label, "Your question is back in the box — try asking for less at once.")
+        let debugLine = app.staticTexts["coachStopCauseDebugLine"]
+        XCTAssertTrue(debugLine.waitForExistence(timeout: UITestWait.element), "the debug line shows")
+        XCTAssertEqual(debugLine.label, "Debug: stopped by the reply length limit (16,000).")
+        XCTAssertGreaterThan(followUp.frame.minY, reason.frame.minY, "the question-back line comes after the line")
+        XCTAssertGreaterThan(debugLine.frame.minY, followUp.frame.minY, "the debug line comes last")
+
+        XCTAssertEqual(field.value as? String, question, "the question is back in the box")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 0,
+                       "no exchange joined the conversation")
+
+        // NO KEYBOARD: it went down on send and nothing raises it again — also not a late refocus.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: UITestWait.element),
+                      "the keyboard is down after the empty stop")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stays down — the field was not focused")
+
+        scrollUntilFullyVisible(debugLine, in: app)
+        shot("coach-31-stopped-empty-dark")
+    }
+
     // 3e-4) The one-card copy (feature "Coach — copy a workout in one card", slice 5, P25) — a copy card built by the
     //       REAL plan and words (`-uitestCoachCopyCard`) from the seeded history's newest finished workout
     //       (`-uitestSeedHistory`'s S1): its set at orderIndex 2 changed to RIR 0, its last set left out, its note kept.

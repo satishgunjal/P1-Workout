@@ -66,15 +66,18 @@ struct CoachView: View {
             // clear, and resigning focus ends that session. Resigning focus is correct behaviour on its
             // own terms regardless — but if the device symptom persists after this, the investigation
             // reopens; do not treat the cause as established. See docs/decisions.md 2026-08-23.
-            .onChange(of: model.phase) { _, newPhase in
-                if newPhase == .running {
+            .onChange(of: model.phase) { oldPhase, newPhase in
+                // An EMPTY STOP keeps the keyboard down. One that started and settled between two renders never
+                // showed `.running` here, so the start's resign is done on its settle instead.
+                if newPhase == .running
+                    || (newPhase == .degraded && model.settledAsEmptyStop && oldPhase != .running) {
                     inputFocused = false
-                } else if newPhase == .degraded && !model.input.isEmpty {
-                    // The ONLY path that lands on .degraded with the question restored is a cap-BLOCKED
-                    // send (`CoachModel.settle` .capReached puts `input` back BEFORE setting the phase, so
-                    // it is already non-empty here). Re-focus so the user can edit and retry at once. A
-                    // normal .degraded turn settles with an empty field and is not re-focused. This
-                    // coupling is why settle's ordering (restore input, then set phase) must not be flipped.
+                } else if newPhase == .degraded && !model.input.isEmpty && !model.settledAsEmptyStop {
+                    // A cap-BLOCKED send (`CoachModel.settle` .capReached puts `input` back BEFORE setting the
+                    // phase, so it is already non-empty here). Re-focus so the user can edit and retry at once.
+                    // A .degraded turn with something to show settles with an empty field and is not re-focused;
+                    // an EMPTY STOP also puts its question back but keeps the keyboard down (`settledAsEmptyStop`).
+                    // This coupling is why settle's ordering (restore input, then set phase) must not be flipped.
                     // (A FAILED turn also restores its question — Slice 1 — but is deliberately NOT re-focused:
                     // the keyboard would cover the error line the user needs to read; send is one tap away.)
                     inputFocused = true
@@ -209,6 +212,13 @@ struct CoachView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("coachReasonFollowUpLine")
             }
+
+            // DEBUG builds only: which limit stopped the turn just settled (`Views/CoachStopCauseDebugLine.swift`).
+            #if DEBUG
+            if let debugLine = model.stopCauseDebugLine {
+                CoachStopCauseDebugLine(text: debugLine)
+            }
+            #endif
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)

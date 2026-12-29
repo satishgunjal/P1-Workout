@@ -100,9 +100,16 @@ final class CoachModel {
     /// A plain one-line reason for `degraded`, or — for `failed` — the approved category copy
     /// (`AgentFailureCopy`, coach.md LOCKED #12). Raw provider/network text NEVER lands here.
     private(set) var reason: String?
-    /// A second plain line shown AFTER `reason` (Slice 1), or nil. One use: the "question is back in the box" hint
-    /// after a failed USER turn whose question was restored (E4).
+    /// A second plain line shown AFTER `reason` (Slice 1), or nil. Two uses: the "question is back in the box" hint
+    /// after a failed USER turn whose question was restored (E4), and the empty stop's (`CoachModelStopped.swift`).
     private(set) var reasonFollowUp: String?
+    /// Why the turn just settled stopped — read from its loop, set ONLY for a run turn that ended `degraded`, nil for
+    /// every other outcome; cleared when the next turn starts and on a resting state. Memory only. Its debug line is
+    /// `stopCauseDebugLine` (`CoachModelStopped.swift`).
+    private(set) var stopCause: AgentStopCause?
+    /// True after an EMPTY STOP (`CoachModelStopped.swift`): `CoachView` never focuses the field for it. Cleared when
+    /// the next turn starts.
+    private(set) var settledAsEmptyStop = false
 
     /// What the user has typed. A starter fills this; nothing sends in this build.
     var input: String = ""
@@ -271,6 +278,7 @@ final class CoachModel {
         answer = ""
         reason = "Coach needs to send your workout data to answer. You can allow it any time."
         reasonFollowUp = nil
+        stopCause = nil
         phase = .consentDeclined
     }
 
@@ -656,6 +664,8 @@ final class CoachModel {
         answer = ""
         reason = nil
         reasonFollowUp = nil
+        stopCause = nil
+        settledAsEmptyStop = false
         switch kind {
         case .user(let question): pendingUserText = question   // shown above the stream
         case .continuation:       pendingUserText = nil        // a continuation has no question to show
@@ -701,21 +711,23 @@ final class CoachModel {
             await consumer.value      // drain buffered deltas before settling
             // The CATEGORY of a failure (Slice 1) — read from the loop that ran it (one loop per turn), so the
             // copy is chosen from the classification, never parsed back out of the recorded text.
-            self.settle(outcome, failure: loop.lastFailure)
+            self.settle(outcome, failure: loop.lastFailure, cause: loop.lastStopCause)
         }
     }
 
-    /// Put a failed USER turn's question back in the input (E4) — but NEVER over text the user has already
-    /// typed: the field stays editable while a turn runs, so a non-blank `input` here is the user's own newer
-    /// text and wins. Returns whether the question was restored (the hint is shown only when it was).
+    /// Put a failed USER turn's question back in the input (E4) — or an empty stop's, or a cap-blocked send's — but
+    /// NEVER over text the user has already typed: the field stays editable while a turn runs, so a non-blank `input`
+    /// here is the user's own newer text and wins. Returns whether the question was restored (the hint is shown only
+    /// when it was).
     private func restoreQuestionIfInputEmpty(_ question: String) -> Bool {
         guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         input = question
         return true
     }
 
-    private func settle(_ outcome: AgentRunOutcome, failure: AgentFailure? = nil) {
+    private func settle(_ outcome: AgentRunOutcome, failure: AgentFailure? = nil, cause: AgentStopCause? = nil) {
         reasonFollowUp = nil
+        stopCause = nil   // set below only for a run turn that ended `degraded`
         // This turn's Health seam — its ask (the card) and its re-read (decision 16). Read once, cleared on every outcome.
         let healthSeam = pendingHealthSeam, askedForHealth = (pendingHealthSeam?.accessAsks ?? 0) > 0
         pendingHealthSeam = nil
@@ -731,7 +743,21 @@ final class CoachModel {
             case .completed:
                 phase = .completed; reason = nil
             case .degraded:
-                phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
+                stopCause = cause
+                if Self.isEmptyStop(turn, proposals: settledProposals, askedForHealth: askedForHealth) {
+                    // THE EMPTY STOP (`CoachModelStopped.swift`): its own line; a typed question put back — never over
+                    // text typed since send — with the second line only when it was; it does not join the thread
+                    // (the rule below needs text, a card or a Health ask); the flag, set BEFORE the phase, keeps
+                    // `CoachView` from focusing the field.
+                    reason = Self.emptyStopLine
+                    settledAsEmptyStop = true
+                    if !turn.userText.isEmpty, restoreQuestionIfInputEmpty(turn.userText) {
+                        reasonFollowUp = Self.emptyStopQuestionBackLine
+                    }
+                    phase = .degraded
+                } else {
+                    phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
+                }
             case .failed:
                 // coach.md LOCKED #12: the approved CATEGORY copy, never the raw text (which stays on
                 // `turn.errorMessage`). No failure in hand → the unknown copy.
@@ -799,8 +825,9 @@ final class CoachModel {
             // most likely to want it again — raise the cap, tap send, done, instead of retyping it.
             //
             // ⚠️ ORDER MATTERS (Build 8a): `input` is restored BEFORE `phase` is set, because `CoachView`
-            // re-focuses the field on the transition to `.degraded` WHEN `input` is non-empty — its signal
-            // for "this was a cap block, let the user edit and retry". Flip these two lines and the field
+            // re-focuses the field on the transition to `.degraded` WHEN `input` is non-empty and the settle was
+            // not an empty stop (`settledAsEmptyStop`, false here) — its signal for "this was a cap block, let the
+            // user edit and retry". Flip these two lines and the field
             // would still be empty at the phase change, so the re-focus would not fire.
             //
             // The SAME non-blank guard as the failed path (Slice 1): text the user typed since send is never
@@ -819,7 +846,7 @@ final class CoachModel {
     var isHealthConsentGranted: Bool { consent.isGranted(.health) }   // the chosen provider's Health consent, now
     var conversationCutoffStore: ConversationCutoffStore { cutoffStore }   // A49: the cutoff and the Health marker
     var conversationContext: ModelContext { context }   // the model's store: the A49 history check, the re-read
-    func returnToRestingState() { phase = .idle; answer = ""; reason = nil; reasonFollowUp = nil }   // cutoff reload
+    func returnToRestingState() { phase = .idle; answer = ""; reason = nil; reasonFollowUp = nil; stopCause = nil }   // cutoff reload
 
     /// Changes one exchange in the thread; an exchange not in it is left alone.
     func updateExchange(_ exchangeID: UUID, _ change: (inout Exchange) -> Void) {

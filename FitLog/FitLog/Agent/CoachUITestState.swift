@@ -109,6 +109,11 @@ struct CoachUITestState {
             // service", which production never produced), and the capture also shows the restored question + hint.
             return state(.idle, "", nil, .fail)
         }
+        if args.contains("-uitestCoachStoppedEmpty") {
+            // An EMPTY STOP: idle + granted; the test types the question and sends, and the scripted reply has no text,
+            // ordinary usage and ends cut at the reply limit → degraded, cause reply length, nothing to show.
+            return state(.idle, "", nil, .degraded(""), question: "How did my last session go?")
+        }
         if args.contains("-uitestCoachCopyCard") {
             // Slice 5 (one-card copy): paired with `-uitestSeedHistory`; the composition seeds ONE copy card for the
             // newest finished session, built by the real plan and words. The `.text` provider answers the one

@@ -193,8 +193,23 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - A degraded turn shows "Stopped before finishing — this is the partial answer." A degraded turn is one that ran
   out of rounds or token budget, or — on Claude — a reply stopped at the reply limit (16,000 tokens): the text that
   arrived stays on screen and in the thread, with the same line and no error message (agent-layer.md "The loop").
-- Files: `Agent/CoachModel.swift`, `Agent/StreamingTapProvider.swift`, `Views/MarkdownText.swift`,
-  `Views/CoachView.swift`.
+  That holds for a degraded turn with something to show — answer text, a card or an ask for Health access.
+- **The empty stop.** A degraded turn with nothing to show — no answer text, no card, no ask for Health access —
+  shows "Coach stopped before it could answer." instead, and does not join the thread. A typed question is put back
+  in the field, only into a blank one (never over text typed since send); when it was put back, a second line
+  follows: "Your question is back in the box — try asking for less at once." When it was not, or for a continuation
+  (no question), the first line shows alone. The phase is `degraded`. The keyboard stays down: an empty stop never
+  focuses the field, whether or not the question was put back (`CoachModel.settledAsEmptyStop`).
+- **The debug line (debug builds only).** Under the reason line and its second line, in the same style, a line names
+  which limit stopped the turn just settled (accessibility identifier `coachStopCauseDebugLine`): "Debug: stopped by
+  the step limit (10).", "Debug: stopped by the token budget (300,000)." or "Debug: stopped by the reply length
+  limit (16,000)." The cause is read from the turn's loop (`AgentLoop.lastStopCause`) into `CoachModel.stopCause`,
+  only for a turn that ended `degraded` — none after a completed, failed or cancelled turn, a cap-blocked send or a
+  consent decline, and none on a state seeded by a `-uitestCoach…` argument. It is cleared when the next turn starts
+  and on a resting state; in memory only. The texts are fixed literals; a Release build holds neither them nor the
+  view (`CoachModel.stopCauseDebugLine` and `Views/CoachStopCauseDebugLine.swift` are wholly `#if DEBUG`).
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelStopped.swift`, `Agent/StreamingTapProvider.swift`,
+  `Views/MarkdownText.swift`, `Views/CoachView.swift`, `Views/CoachStopCauseDebugLine.swift`.
 
 ### Sending, stopping and input focus
 
@@ -205,7 +220,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   typed text stayed in the field after send (device-verified 2026-09-18).
 - A cap-blocked send restores the question and re-focuses the field; settle restores `input` before it sets the
   phase, which is what the view keys on. A failed turn restores its question but does not re-focus (the
-  keyboard would cover the error line).
+  keyboard would cover the error line); neither does an empty stop (above), which keeps the keyboard down — one that
+  started and settled before the screen redrew (so the view never saw `running`) resigns it on its settle instead.
 - Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
 
 ### The empty state and starters
@@ -409,7 +425,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 - A failed USER turn that left no answer and no card puts its question back — only into a blank field — and adds
   "Your question is back in the box — tap send to try again." A failed turn that streamed text keeps its question
-  in the thread with the partial answer.
+  in the thread with the partial answer. A degraded turn is not a failure: its lines, and the empty stop's question
+  put back with "Your question is back in the box — try asking for less at once.", are under "The screen: states,
+  streaming and markdown".
 - A failed continuation shows its error line; text it streamed before failing stays in the thread.
 - conversationTooLong points to Settings → Coach → Clear Conversation because Coach has no new-conversation control
   (C7).
@@ -771,7 +789,14 @@ separately, and reuses an exercise's only variation in the current workout. The 
   UserDefaults.
 - `ScriptedAgentProvider` answers with text only, except a `rounds` script (DEBUG simulator builds only): rounds
   taken in order from one queue shared by every turn of the launch, each one named tool call (which the loop really
-  runs) or a text answer; once the queue is empty, a short fixed answer.
+  runs) or a text answer; once the queue is empty, a short fixed answer. Its `degraded` script streams its text, then
+  ordinary usage and a reply cut at the reply limit; with an empty text it streams no text at all.
+- `-uitestCoachStoppedEmpty`: idle, granted, question "How did my last session go?", and the `degraded` script with
+  no text — the sent turn ends degraded, cause reply length, with nothing to show (an empty stop).
+  `CoachScreenshotTests.testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown` types the question (a
+  software keyboard on screen first), sends, and reads the three lines exactly, in the order `coachReasonLine`,
+  `coachReasonFollowUpLine`, `coachStopCauseDebugLine`; the question back in the field; no `coachRateUp`; and no
+  keyboard, still none after a further two seconds. Picture: `coach-31-stopped-empty-dark`.
 - Every `-uitest…` launch empties the store first (`UITestSeed`), so tests are order-independent.
   (`-uitestClearAgentTurns` is now redundant.)
 - An injected UI-test state must be seeded as a thread entry: a bare `answer` renders a blank body.
@@ -890,6 +915,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentFailureClassifierTests.testNoCopyLine_containsRawProviderMarkers`, `testEveryCategory_showsItsApprovedCopy`;
   `CoachTurnTests` (the raw-message regression).
 - **A failed question is restored, never over typed text.** → `CoachTurnTests.testFailedUserTurn_*`.
+- **The empty stop: its line, the question put back only into a blank field with its second line only when it was,
+  nothing in the thread; a stop with text keeps the partial-answer line, restores nothing and joins the thread.** →
+  `CoachStoppedTurnTests` (`testEmptyStop_putsTheQuestionBack_withTheTwoLines`,
+  `testEmptyStop_neverOverwritesTextTypedDuringTheTurn`, `testStopWithText_keepsThePartialLine_andJoinsTheConversation`).
+  On screen, with the keyboard down → UI `testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown`
+  (`coach-31`). A continuation's empty stop (the first line alone) → NO GUARD.
+- **The debug line names the cause exactly — steps, budget, reply length; none after a completed turn, a failed turn
+  or a cap-blocked send; gone once the next turn starts.** → `CoachStoppedTurnTests.testDebugLine_*` (debug builds);
+  on screen → the UI test above. That a Release build holds no debug text → NO GUARD (the `#if DEBUG`).
 - **A continuation's settle keeps its card and its error: a card proposed with no text still joins the thread; text
   and a card are one exchange; text alone shows its text; a failed continuation shows its error line, and after
   partial text keeps the text.** → `AgentCopyContinuationTests` (`testContinuation_proposalOnlyEmptyText_stillAppendsItsCard`,
@@ -988,7 +1022,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   copy's suites (`AgentWorkoutCopyWordsCardTests`).
 - **A set is added to a finished workout only for a variation already in it, with a dated card; a refused add and a
   waiting add whose variation lost every set give the add line.** → `AgentPastWorkoutAddSetTests`.
-- **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18).
+- **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18). An empty stop
+  keeps the keyboard down → UI `testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown`.
 - **Starter copy is displayed copy (no unit).** → NO GUARD (ui-reviewer checks it).
 - **Coach is unreachable from the logger** (C5). → NO GUARD.
 - **No microphone, no attachments** (C10, C11). → NO GUARD.
