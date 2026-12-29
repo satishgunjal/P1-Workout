@@ -183,9 +183,9 @@ final class AgentLoopTests: XCTestCase {
 
         let turn = try await runGated(loop, "loop forever")
 
-        XCTAssertEqual(turn.statusKind, .degraded, "hitting the 6-iteration cap is degraded")
+        XCTAssertEqual(turn.statusKind, .degraded, "hitting the 10-iteration cap is degraded")
         let count = provider.sendCount
-        XCTAssertEqual(count, AgentLoop.maxIterations, "exactly 6 provider rounds, then stop")
+        XCTAssertEqual(count, 10, "exactly 10 provider rounds, then stop")
     }
 
     // MARK: - 5. Token budget exceeded → degraded, loop stops
@@ -195,7 +195,7 @@ final class AgentLoopTests: XCTestCase {
     func testTokenBudget_exceeded_yieldsDegraded_andStops() async throws {
         let ctx = try makeContext()
         let (loop, provider) = makeLoop([
-            .events([.textDelta("partial"), toolCall(), .usage(inputTokens: 60_000, outputTokens: 40_000, reasoningTokens: 10_000), .completed]),
+            .events([.textDelta("partial"), toolCall(), .usage(inputTokens: 180_000, outputTokens: 120_000, reasoningTokens: 10_000), .completed]),
             .events([.textDelta("should never run"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
@@ -203,8 +203,8 @@ final class AgentLoopTests: XCTestCase {
 
         XCTAssertEqual(turn.statusKind, .degraded)
         XCTAssertEqual(turn.responseText, "partial", "text received so far is preserved")
-        XCTAssertEqual(turn.inputTokens, 60_000)
-        XCTAssertEqual(turn.outputTokens, 40_000)
+        XCTAssertEqual(turn.inputTokens, 180_000)
+        XCTAssertEqual(turn.outputTokens, 120_000)
         XCTAssertEqual(turn.reasoningTokens, 10_000)
         let count = provider.sendCount
         XCTAssertEqual(count, 1, "loop stops immediately on exceeding budget")
@@ -215,13 +215,13 @@ final class AgentLoopTests: XCTestCase {
     func testReasoningTokensAlone_exceedBudget() async throws {
         let ctx = try makeContext()
         let (loop, _) = makeLoop([
-            .events([.textDelta("x"), toolCall(), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 150_000), .completed])
+            .events([.textDelta("x"), toolCall(), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 350_000), .completed])
         ], context: ctx)
 
         let turn = try await runGated(loop, "think hard")
 
         XCTAssertEqual(turn.statusKind, .degraded, "reasoning tokens count toward the cap")
-        XCTAssertEqual(turn.reasoningTokens, 150_000)
+        XCTAssertEqual(turn.reasoningTokens, 350_000)
     }
 
     // MARK: - 7. Retryable error retries then succeeds (and the retry's tokens count)

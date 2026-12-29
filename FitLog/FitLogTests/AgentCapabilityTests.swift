@@ -10,7 +10,7 @@ import SwiftData
 ///   1. **No streaming → the turn does not start**, and says why. It does not hang on a spinner and it
 ///      does not crash.
 ///   2. **A smaller declared window CLAMPS the budget** to the provider's limit, not the configured
-///      100k.
+///      300k.
 ///   3. **The shipped adapter's declaration matches its code** — asserted claim by claim, because a
 ///      declaration that disagrees with the behaviour is worse than no declaration at all.
 @MainActor
@@ -139,7 +139,7 @@ final class AgentCapabilityTests: XCTestCase {
 
     // MARK: - 3. A smaller declared window clamps the budget
 
-    /// The provider reports usage above its OWN declared window but far below the configured 100k.
+    /// The provider reports usage above its OWN declared window but far below the configured 300k.
     /// Pre-#20 that ran happily and the provider would have rejected it; now the loop stops and
     /// degrades.
     func testSmallerContextWindow_clampsTheBudget() async throws {
@@ -147,7 +147,7 @@ final class AgentCapabilityTests: XCTestCase {
         let smallWindow = 1_000
         let provider = CountingProvider(
             capabilities: LLMProviderCapabilities(supportsStreaming: true, maxContextTokens: smallWindow),
-            usage: (input: 900, output: 200, reasoning: 100),   // 1,200 — over 1,000, under 100,000
+            usage: (input: 900, output: 200, reasoning: 100),   // 1,200 — over 1,000, under 300,000
             asksForTool: true)   // the budget stops only a round that asks for tools
 
         let outcome = await loop(ctx, provider).perform(userText: "anything")

@@ -11,9 +11,12 @@ import SwiftData
 ///     the cause is BUDGET (also for a clamped budget, and for reasoning tokens alone).
 /// P5. THE CAUSE OF EACH STOP (`AgentLoop.lastStopCause`): REPLY LENGTH over BUDGET over STEPS; nil for a completed,
 ///     failed or cancelled turn, and cleared by the next turn of the same loop.
+/// P7. THE BUDGET IS 300,000: after a round that asks for a tool, a total of exactly 300,000 lets the second round be
+///     sent; 300,001 ends the turn `degraded` after one request.
 ///
 /// NO live network and NO real key: every turn runs on a recording scripted provider built into a loop directly.
-/// Budgets are written from `AgentLoop.tokenBudgetPerTurn` and steps from `AgentLoop.maxIterations`, never literals.
+/// Budgets are written from `AgentLoop.tokenBudgetPerTurn` and steps from `AgentLoop.maxIterations`, never literals —
+/// except the P7 tests, which pin the budget's own figure and so write their numbers as literals.
 @MainActor
 final class AgentLoopStopTests: XCTestCase {
 
@@ -398,5 +401,44 @@ final class AgentLoopStopTests: XCTestCase {
         XCTAssertEqual(provider.requestCount, 1)
         XCTAssertEqual(executor.executeCount, 0)
         XCTAssertEqual(loop.lastStopCause, .replyLength)
+    }
+
+    // MARK: - P7. The budget is 300,000 (literals)
+
+    func testToolRound_atExactly300000_sendsTheSecondRound() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider(events: [
+            [.textDelta("Let me look."), toolCall(),
+             .usage(inputTokens: 200_000, outputTokens: 90_000, reasoningTokens: 10_000), .completed],   // 300,000
+            [.textDelta("Done."), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 0), .completed],
+        ])
+        let executor = CountingToolExecutor()
+        let loop = makeLoop(provider, executor, context: ctx)
+        guard let turn = await runTurn(loop) else { return }
+
+        XCTAssertEqual(turn.statusKind, .completed, "a total of exactly 300,000 is not over the budget")
+        XCTAssertEqual(provider.receivedRequests.count, 2, "the second round is sent")
+        XCTAssertEqual(executor.executeCount, 1, "the first round's tool ran")
+        XCTAssertEqual(turn.inputTokens + turn.outputTokens + turn.reasoningTokens, 300_000)
+        XCTAssertNil(loop.lastStopCause)
+    }
+
+    func testToolRound_at300001_isDegraded_afterOneRequest() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider(events: [
+            [.textDelta("Let me look."), toolCall(),
+             .usage(inputTokens: 200_000, outputTokens: 90_000, reasoningTokens: 10_001), .completed],   // 300,001
+            [.textDelta("should never be sent"), smallUsage, .completed],
+        ])
+        let executor = CountingToolExecutor()
+        let loop = makeLoop(provider, executor, context: ctx)
+        guard let turn = await runTurn(loop) else { return }
+
+        XCTAssertEqual(turn.statusKind, .degraded, "a total of 300,001 is over the budget")
+        XCTAssertEqual(provider.receivedRequests.count, 1, "no further round is sent")
+        XCTAssertEqual(executor.executeCount, 0, "the stopped round's tool is not executed")
+        XCTAssertEqual(turn.responseText, "Let me look.")
+        XCTAssertEqual(turn.inputTokens + turn.outputTokens + turn.reasoningTokens, 300_001)
+        XCTAssertEqual(loop.lastStopCause, .budget)
     }
 }

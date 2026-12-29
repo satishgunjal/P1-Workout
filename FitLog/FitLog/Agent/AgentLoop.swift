@@ -23,9 +23,9 @@ import SwiftData
 /// invocation" is thus narrowed to "one per turn that actually starts".)
 ///
 /// Bounds (LOCKED #12 + this build's spec):
-/// - **≤ 6 iterations.** An iteration is one provider round. Hitting the cap → `degraded` with the
+/// - **≤ 10 iterations.** An iteration is one provider round. Hitting the cap → `degraded` with the
 ///   text received so far.
-/// - **100,000-token budget PER TURN**, summed as inputTokens + outputTokens + **reasoningTokens**
+/// - **300,000-token budget PER TURN**, summed as inputTokens + outputTokens + **reasoningTokens**
 ///   across EVERY iteration and every retried attempt (reasoning counts — that is the point of #12). The
 ///   budget stops FURTHER WORK only: a finished answer (a round with no tool call and no
 ///   `outputLimitReached`) ends `completed` whatever the total. At the end of a round that asks for tools,
@@ -56,8 +56,8 @@ import SwiftData
 /// isolated; the provider (an async seam) and tool executor are awaited across the actor boundary.
 @MainActor
 final class AgentLoop {
-    static let maxIterations = 6
-    static let tokenBudgetPerTurn = 100_000
+    static let maxIterations = 10
+    static let tokenBudgetPerTurn = 300_000
     static let maxRetries = 2
 
     /// The per-turn token budget ACTUALLY in force, after the provider's declared context window

@@ -516,12 +516,13 @@ All code paths are under `FitLog/FitLog/` unless stated.
   budget, drops it, and a retried attempt starts without one. With no payload the messages are exactly as before.
   The payload is not written to the `AgentTurn` (its text, `toolCallsJSON` or error) and is not in a later turn's
   history window.
-- **Bounds.** At most 6 iterations (rounds); a turn that runs out ends `degraded`. A 100,000-token budget per turn
+- **Bounds.** At most 10 iterations (rounds); a turn that runs out ends `degraded`. A 300,000-token budget per turn
   counts input + output + reasoning across every round and every retried attempt. It stops further work only: a
   finished answer — a round with no tool call and no `outputLimitReached` — ends the turn `completed` whatever the
   total. At the end of a round that asks for tools, a total over the budget ends the turn `degraded`: that round's
-  tools are not run, no further round is sent, and the text so far is kept. A round's stream is always read to its
-  end. A provider's declared `maxContextTokens`, when smaller, clamps the budget, applied the same way. Every tool
+  tools are not run, no further round is sent, and the text so far is kept. "Over" is strictly greater than: after a
+  round that asks for tools, a total of exactly 300,000 lets the next round go, and 300,001 stops it. A round's
+  stream is always read to its end. A provider's declared `maxContextTokens`, when smaller, clamps the budget, applied the same way. Every tool
   result is capped at 12,000 characters: over the cap it is REPLACED by a well-formed truncation object (status, sizes, the leading partial text, a
   hint to narrow the request) — never chopped. Every request carries the reply limit `maxOutputTokens`, 16,000
   tokens — the default of `AgentLoop`'s initialiser, which `AgentLoop.live` does not override — sent as Claude's
