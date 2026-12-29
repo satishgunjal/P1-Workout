@@ -165,9 +165,25 @@ Edit mode is view state only, never stored: it ends when the screen is left (Bac
 so the screen always opens in the plain view, from History and from Today alike; opening and closing the Edit Set
 or Add Set sheet leaves it on. The Back button stays available in edit mode — it is the bar's leading item, "Edit" /
 "Done" the trailing one.
-Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/SessionDetailSetRow.swift` (a
-set row, plain or the "Edit set {n}" button with its "Delete set {n}" trash); `Views/SessionDetailAddSetRow.swift` (a
-card's "Add Set" row); `Views/HistoryView.swift` (the row that opens it).
+**When its workout is no longer stored, the screen closes itself.** The screen judges the workout it was OPENED for:
+it keeps that workout's id (`openedForID`, view state whose first value survives a rebuilt link) and reads the workout
+live, by its id (a second `@Query`, `storedSession`). As soon as that workout is no longer stored — deleted by Coach's
+workout delete card, or by anything else than this screen's own two delete buttons — or a rebuilt link hands the open
+screen another workout, the screen leaves the navigation stack it was pushed on, back to the list it was opened from:
+a History row, Today's "Last Workout" card or one of Today's "Earlier" rows. (Today's card is built from the newest
+finished workout, so once that workout is deleted the card's link names the previous one; the open screen never shows
+that other workout — it draws no header and no card for it while it closes.) In edit mode as in the plain view; and
+also when the workout goes while Coach's cover is over the screen, so closing Coach shows that list, never an empty
+detail nor another workout's (the close waits while the screen is off screen and happens as soon as it shows again —
+`closeIfGone()`, also called from `.onAppear`). It closes ONCE: one guard (`closeOnce()`) is shared with the own
+delete buttons' close, so the list's own screen is never popped with it. Nothing is said about it — no message, toast,
+alert or dialog; Coach's own "Deleted — …" line is the only word about the delete. A change that leaves the workout stored never closes it: an
+exercise deleted (the rest of the cards stay), a set edited, added or deleted — by Coach or on this screen.
+Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`; `closeOnce()`, `closeIfGone()`);
+`Views/SessionDetailSetRow.swift` (a set row, plain or the "Edit set {n}" button with its "Delete set {n}" trash);
+`Views/SessionDetailAddSetRow.swift` (a card's "Add Set" row); `Views/HistoryView.swift` (the row that opens it).
+UI test: `SessionDetailGoneUITests` — Coach's workout delete card confirmed over the open detail closes it to the
+History list, with no row for that workout; Coach's exercise delete card leaves it open, showing the other exercise.
 Screenshots: `screenshots/history/history-10-detail-plain-dark.png` (the plain view: "Edit", no trash button), from
 `SessionDetailEditModeUITests`; `history-11-detail-edit-mode-dark.png` (edit mode: "Done", each card's trash, the set
 rows with their pencil and trash, "Add Set" under each card's last row), from `SessionDetailAddSetUITests`;
@@ -299,7 +315,9 @@ finished workout: a card that names its date", "A set added to a finished workou
   `WriteCommandExecutor.deleteSession`, the exercise card ("Delete this exercise from the workout?") through
   `WriteCommandExecutor.deleteVariation` — so the same one all-or-nothing save below, the recordings removed after
   it. The exercise card is refused at the tap when the workout's sets are no longer the ones the card showed, so it
-  never cascades into the whole workout; a workout's only exercise is offered as the workout card instead. The words
+  never cascades into the whole workout; a workout's only exercise is offered as the workout card instead. Confirming
+  the workout card closes an open detail of that workout, with no word (see "Session detail"), so closing Coach shows
+  the list it was opened from; the exercise card leaves the detail open, showing the remaining exercises. The words
   and checks: `docs/features/coach.md` "Confirmation cards".
 - **Discard (HI2):** discarding the active workout — from the logger's finish sheet, Today's empty-finish choice,
   or Coach — goes through the same `deleteSession`. Nothing keeps a "discarded" status; `FitLogApp`'s one-time

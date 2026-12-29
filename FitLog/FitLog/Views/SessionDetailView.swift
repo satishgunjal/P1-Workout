@@ -11,12 +11,15 @@ import SwiftData
 /// `FinishedWorkoutEdit.deleteQuestion` picks — "Delete Set?" (`SessionDetailSetDeleteDialog`), or for the last set of
 /// an exercise or of the workout this screen's own "Delete Exercise?" / "Delete Workout?". Edit mode is view state
 /// only — never stored — and ends when the screen is left (`docs/features/history.md` "Session detail", "Editing a
-/// finished workout", "Deleting").
+/// finished workout", "Deleting"). The screen closes itself, once and with no word, as soon as its workout is no longer
+/// stored — e.g. Coach's workout delete card was confirmed while it was open — and stays while the workout is stored.
 struct SessionDetailView: View {
     let session: WorkoutSession
 
     @Query private var sets: [WorkoutSet]
     @Query private var notes: [ExerciseNote]
+    /// The workout passed in, read live by its id: empty once it is no longer stored. Only for `closeIfGone()`.
+    @Query private var storedSession: [WorkoutSession]
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
     @Environment(\.modelContext) private var modelContext
@@ -35,44 +38,33 @@ struct SessionDetailView: View {
     @State private var setBeingEdited: SessionDetailSetEditTarget? = nil
     /// The set whose "Delete Set?" dialog is shown (edit mode only). The dialog never changes `isEditing`.
     @State private var setToDelete: SessionDetailSetDeleteTarget? = nil
+    /// Set once this screen asked to leave its stack (own delete or workout gone): it dismisses at most ONCE.
+    @State private var hasClosed = false
+    /// On screen (between `.onAppear` and `.onDisappear`); a workout gone while hidden closes it when it shows again.
+    @State private var isShown = false
+    /// The workout this screen was OPENED for. `@State` keeps it when a rebuilt link hands the open screen another
+    /// session (Today's "Last Workout" card names the previous workout once its own is deleted); the screen then closes.
+    @State private var openedForID: UUID
 
     init(session: WorkoutSession) {
         self.session = session
         let sid = session.id
+        _openedForID = State(initialValue: sid)
         _sets = Query(
             filter: #Predicate<WorkoutSet> { $0.sessionID == sid },
             sort: [SortDescriptor(\.orderIndex)]
         )
         _notes = Query(filter: #Predicate<ExerciseNote> { $0.sessionID == sid })
+        _storedSession = Query(filter: #Predicate<WorkoutSession> { $0.id == sid })
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                header
-                ForEach(variationGroups, id: \.variationKey) { group in
-                    VariationCard(
-                        group: group,
-                        bodyweightKg: session.bodyweightKg,
-                        e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
-                        volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
-                        note: noteEntity(for: group),
-                        player: player,
-                        displayUnit: displayUnit,
-                        isEditing: isEditing,
-                        onDelete: {
-                            isLastVariationDelete = variationGroups.count == 1
-                            variationToDelete = group
-                        },
-                        onEditSet: { set, number in openSetSheet(for: set, mode: .edit(number: number), in: group) },
-                        onDeleteSet: { set, number in requestDelete(of: set, number: number, in: group) },
-                        onAddSet: {
-                            // Filled from the card's LAST set (highest orderIndex), never another card's.
-                            guard let last = FinishedWorkoutEdit.lastSet(variationKey: group.variationKey, in: sets)
-                            else { return }
-                            openSetSheet(for: last, mode: .add, in: group)
-                        }
-                    )
+                // A rebuilt link's other workout is never drawn: the screen shows nothing while it closes.
+                if !isHandedAnotherWorkout {
+                    header
+                    variationCards
                 }
             }
             .padding()
@@ -80,7 +72,7 @@ struct SessionDetailView: View {
             // confirmation dialogs has a view of its own to present from.
             .sessionDetailSetDeleteDialog(target: $setToDelete)
         }
-        .navigationTitle(Self.dateLine(for: session))
+        .navigationTitle(isHandedAnotherWorkout ? "" : Self.dateLine(for: session))
         .navigationBarTitleDisplayMode(.inline)
         // Trailing, so the Back button stays the bar's first (leading) button and stays available in edit mode.
         .toolbar {
@@ -92,6 +84,16 @@ struct SessionDetailView: View {
         .onDisappear {
             player.stop()
             isEditing = false
+            isShown = false
+        }
+        // The workout it was opened for is no longer stored (e.g. Coach deleted it while its cover was over this screen),
+        // or a rebuilt link hands it another workout: leave the stack once, with no message — at once when the screen is
+        // shown, else as soon as it shows again.
+        .onChange(of: storedSession.isEmpty) { _, _ in closeIfGone() }
+        .onChange(of: session.id) { _, _ in closeIfGone() }
+        .onAppear {
+            isShown = true
+            closeIfGone()
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
         // Edit or add a set (docs/features/history.md "Editing a finished workout"): Update / Add saves and closes it;
@@ -120,7 +122,7 @@ struct SessionDetailView: View {
                         return
                     }
                     variationToDelete = nil
-                    dismiss()
+                    closeOnce()
                 }
             } else {
                 Button("Delete", role: .destructive) {
@@ -133,7 +135,7 @@ struct SessionDetailView: View {
                             ErrorReporter.shared.report("Couldn't delete — please try again")
                         }
                         variationToDelete = nil
-                        if gone { dismiss() }
+                        if gone { closeOnce() }
                     }
                 }
             }
@@ -149,6 +151,36 @@ struct SessionDetailView: View {
                          : "Delete \(label)? This removes its \(SetFormatting.setCountLabel(group.sets.count)).")
                 }
             }
+        }
+    }
+
+    // MARK: Cards
+
+    /// One `VariationCard` per variation, in first-appearance order (HI1).
+    private var variationCards: some View {
+        ForEach(variationGroups, id: \.variationKey) { group in
+            VariationCard(
+                group: group,
+                bodyweightKg: session.bodyweightKg,
+                e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
+                volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
+                note: noteEntity(for: group),
+                player: player,
+                displayUnit: displayUnit,
+                isEditing: isEditing,
+                onDelete: {
+                    isLastVariationDelete = variationGroups.count == 1
+                    variationToDelete = group
+                },
+                onEditSet: { set, number in openSetSheet(for: set, mode: .edit(number: number), in: group) },
+                onDeleteSet: { set, number in requestDelete(of: set, number: number, in: group) },
+                onAddSet: {
+                    // Filled from the card's LAST set (highest orderIndex), never another card's.
+                    guard let last = FinishedWorkoutEdit.lastSet(variationKey: group.variationKey, in: sets)
+                    else { return }
+                    openSetSheet(for: last, mode: .add, in: group)
+                }
+            )
         }
     }
 
@@ -269,6 +301,27 @@ struct SessionDetailView: View {
             isLastVariationDelete = true
             variationToDelete = group
         }
+    }
+
+    // MARK: Closing
+
+    /// Leaves the navigation stack this screen was pushed on — at most once, so this screen's own delete and its
+    /// workout's disappearance never dismiss twice (a second dismiss could pop the list it was opened from).
+    private func closeOnce() {
+        guard !hasClosed else { return }
+        hasClosed = true
+        dismiss()
+    }
+
+    /// Whether the session passed in is not the workout this screen was opened for — a rebuilt link handed it another.
+    private var isHandedAnotherWorkout: Bool { session.id != openedForID }
+
+    /// Closes the screen when the workout it was opened for is no longer stored, or a rebuilt link hands it another
+    /// (`docs/features/history.md` "Session detail"); a change that leaves the workout stored never closes it. Only
+    /// while shown — `.onAppear` calls it again. `storedSession` judges the opened-for workout while the two ids agree.
+    private func closeIfGone() {
+        guard isShown, isHandedAnotherWorkout || storedSession.isEmpty else { return }
+        closeOnce()
     }
 
     /// The totals strip's line — volume · set count · "N exercises" · minutes — the volume through
