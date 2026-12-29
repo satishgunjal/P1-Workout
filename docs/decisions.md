@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — coach-stops-ghost-screen-corrections, slice 5: Coach's earlier answers, coach-scope-16](#2026-12-29--coach-stops-ghost-screen-corrections-slice-5-coachs-earlier-answers-coach-scope-16)
 - [2026-12-29 — The History list could still freeze after a delete: a new list whenever the workouts change, put back at its place](#2026-12-29--the-history-list-could-still-freeze-after-a-delete-a-new-list-whenever-the-workouts-change-put-back-at-its-place)
 - [2026-12-29 — The app icon is the new barbell](#2026-12-29--the-app-icon-is-the-new-barbell)
 - [2026-12-28 — After the cards' phone test: the workout screen closes itself, a finished answer is never marked stopped, 10 steps and 300,000 tokens, and Coach does not announce corrections](#2026-12-28--after-the-cards-phone-test-the-workout-screen-closes-itself-a-finished-answer-is-never-marked-stopped-10-steps-and-300000-tokens-and-coach-does-not-announce-corrections)
@@ -460,7 +461,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 443 entries -->
+<!-- index: 444 entries -->
+
+---
+
+## 2026-12-29 — coach-stops-ghost-screen-corrections, slice 5: Coach's earlier answers, coach-scope-16
+WHY: slice 5 of 5, the last, of the feature "coach-stops-ghost-screen-corrections" (its decisions and slice 1 are the 2026-12-28 entry "After the cards' phone test: the workout screen closes itself, a finished answer is never marked stopped, 10 steps and 300,000 tokens, and Coach does not announce corrections", below; that entry is not changed — this log is append-only, so slice 5's facts, the prompt's new version among them, are recorded here, in an entry of its own). This slice builds that entry's DECISION (6): one paragraph in Coach's instructions, as a bet, against announcing corrections. Built in 6a7b575.
+DECISION (as approved 2026-12-28, applied in this slice):
+- (1) Coach's system prompt (`Agent/CoachSystemPrompt.swift`) gains a third paragraph, a universal one, on earlier answers: earlier answers were written from the data as it stood then; when a tool result now differs from what Coach said earlier, it gives the current figure and carries on, without announcing a correction or apologising, and points out an earlier mistake in one short sentence only when the user would otherwise act on a wrong figure.
+- (2) The prompt's version moves from `coach-scope-15` to `coach-scope-16`, so turn stamps tell the two prompts apart.
+THE TESTS: new unit tests `CoachPromptEarlierAnswersTests`; `AgentHealthPromptTests.testEveryOtherParagraph_isUnchanged` now counts thirteen paragraphs; `AgentLayeringTests.testPromptVersion_isCoachScope16`. `docs/features/agent-layer.md` follows. No screen change, no picture, no schema change.
+PROOF: gate 7, the feature's full gate, passed; every property has a RED plant.
+KNOWN:
+- (1) Whether Coach still announces corrections of earlier answers is the model's behaviour and in no test; the feature's phone check tries it; if the habit stays, the matter moves to "How Coach talks": roadmap (f851).
+- (2) The review's doubt about the approved decision 15 of the feature file (R5-1:D15-doubt, HOW OFTEN 3 × HOW BAD 4 = 12; a doubt about the decision, not about the build), for the operator: the paragraph treats a log that changed and an earlier figure that was simply wrong the same, so a wrong earlier figure may be replaced with no word of explanation, and whether the user "would otherwise act on a wrong figure" is the model's guess. Recorded with roadmap (f851).
+ALSO RECORDED:
+- (1) Slice 5 of 5 of the feature "coach-stops-ghost-screen-corrections" is done; the feature's build is complete — its five slices are committed (86073da, cbfc8b6, afa33d4, a7402f3, 6a7b575).
+- (2) The reviews of this slice gave no follow-up. New roadmap follow-up: (f851), from the feature file's section 11.
+- (3) The feature's four phone checks (its section 12) are recorded, unticked, in `docs/device-signoff.md`; they wait for the operator's phone test.
 
 ---
 
