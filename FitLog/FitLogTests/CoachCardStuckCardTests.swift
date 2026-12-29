@@ -70,7 +70,7 @@ final class CoachCardStuckCardTests: XCTestCase {
         let sink = WriteProposalSink()
         let exec = WriteToolExecutor(context: ctx, sink: sink, displayUnitProvider: FixedDisplayUnitProvider("kg"))
         let args: [String: Any] = ["sessionId": session.id.uuidString, "exerciseId": custom.id,
-                                   "variationKey": custom.id, "reps": 8, "loadKg": 40]
+                                   "variationKey": custom.id, "reps": 8, "load": 40, "loadUnit": "kg"]
         let out = try await exec.execute(name: "log_set", argumentsJSON: String(
             decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self))
         let card = try XCTUnwrap(sink.proposals.first, "the real tool offered a card — got \(out)")

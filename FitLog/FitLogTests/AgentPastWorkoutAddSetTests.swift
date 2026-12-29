@@ -113,7 +113,7 @@ final class AgentPastWorkoutAddSetTests: XCTestCase {
 
     /// log_set's arguments: reps 4, RIR 3, warm-up, 70 kg, for `key` in `s`.
     private func addJSON(_ s: WorkoutSession, key: String) -> String {
-        #"{"sessionId":"\#(s.id.uuidString)","exerciseId":"bench_press","variationKey":"\#(key)","reps":4,"rir":3,"setKind":"warmup","loadKg":70}"#
+        #"{"sessionId":"\#(s.id.uuidString)","exerciseId":"bench_press","variationKey":"\#(key)","reps":4,"rir":3,"setKind":"warmup","load":70,"loadUnit":"kg"}"#
     }
 
     /// The canonical args `addJSON` stands for, and today's undated log summary of them.

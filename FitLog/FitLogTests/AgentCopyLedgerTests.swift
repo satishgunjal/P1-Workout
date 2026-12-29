@@ -119,7 +119,7 @@ final class AgentCopyLedgerTests: XCTestCase {
         let active = WorkoutSession(dayKey: "2026-09-21"); ctx.insert(active); try ctx.save()
 
         // A user turn proposes a log_set (bails) → exchange B with its OWN pending card.
-        let logJSON = "{\"sessionId\":\"\(active.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":5,\"loadKg\":60}"
+        let logJSON = "{\"sessionId\":\"\(active.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":5,\"load\":60,\"loadUnit\":\"kg\"}"
         provider.scripts = [[.toolCall(id: "c1", name: "log_set", argumentsJSON: logJSON), .completed],
                             [.textDelta("confirm this set"), .completed],
                             [.textDelta("continued"), .completed]]   // the continuation after confirming B

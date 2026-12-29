@@ -63,7 +63,7 @@ final class CoachCardOlderIdenticalTests: XCTestCase {
     private func logSetCall(_ session: WorkoutSession, reps: Int) -> LLMEvent {
         let args: [String: Any] = ["sessionId": session.id.uuidString, "exerciseId": "bench_press",
                                    "variationKey": "bench_press|angle=flat|equipment=barbell",
-                                   "reps": reps, "loadKg": 60]
+                                   "reps": reps, "load": 60, "loadUnit": "kg"]
         let data = (try? JSONSerialization.data(withJSONObject: args)) ?? Data("{}".utf8)
         return .toolCall(id: "log-\(UUID().uuidString.prefix(6))", name: "log_set",
                          argumentsJSON: String(decoding: data, as: UTF8.self))

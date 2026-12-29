@@ -27,6 +27,10 @@ final class AgentSetsCardDescriptionTests: XCTestCase {
     private let decision21Sentence =
         "To log TWO OR MORE sets in the workout in progress use log_sets (ONE card for all of them), never several log_set calls."
 
+    /// The load words of the old description, and what replaced them (the load as the user said it, `load` + `loadUnit`).
+    private let oldLoadWords = "and the load in the user's own unit is NOT accepted here — pass loadKg (kilograms, the app's internal unit; positive added load, 0 for bodyweight)."
+    private let newLoadWords = "and the load exactly as the user said it — pass load (the number; positive added load, 0 for bodyweight) and, ONLY when the user named a unit, loadUnit (kg or lbs); with no loadUnit the app reads the number in the user's own unit. NEVER convert a load yourself."
+
     private func makeContext() throws -> ModelContext {
         let schema = Schema(fitLogModels)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -45,10 +49,13 @@ final class AgentSetsCardDescriptionTests: XCTestCase {
                              "\(name)'s parameters are a JSON object — got \(json)")
     }
 
-    /// P24a — `log_set`'s description EQUALS its old text, a single space and decision 21's sentence: it keeps every
-    /// sentence it had and ends by naming log_sets. PLANT: a `log_set` description that no longer names `log_sets` → RED.
+    /// P24a — `log_set`'s description EQUALS its old text with the load words replaced (the load as the user said it), a
+    /// single space and decision 21's sentence: it keeps every other sentence it had and ends by naming log_sets.
+    /// PLANT: a `log_set` description that no longer names `log_sets` → RED.
     func testLogSet_description_isTheOldTextPlusDecision21Sentence() throws {
-        XCTAssertEqual(try schema("log_set").description, oldLogSetDescription + " " + decision21Sentence)
+        XCTAssertTrue(oldLogSetDescription.contains(oldLoadWords), "the old text holds the replaced load words")
+        let expected = oldLogSetDescription.replacingOccurrences(of: oldLoadWords, with: newLoadWords)
+        XCTAssertEqual(try schema("log_set").description, expected + " " + decision21Sentence)
     }
 
     /// P24b — `log_sets`' description holds its three sentences, word for word.
@@ -60,7 +67,8 @@ final class AgentSetsCardDescriptionTests: XCTestCase {
     }
 
     /// P24c — `log_sets`' parameters: `sessionId` and `sets`, both required; `sets` an array whose items hold
-    /// exerciseId, variationKey, reps, rir, setKind and loadKg, with exactly exerciseId, variationKey and reps required.
+    /// exerciseId, variationKey, reps, rir, setKind, load and loadUnit and no loadKg, with exactly exerciseId,
+    /// variationKey and reps required.
     func testLogSets_parameters_sessionIdAndSetsRequired_setFields() throws {
         let p = try parameters("log_sets")
         XCTAssertEqual(p["required"] as? [String], ["sessionId", "sets"])
@@ -70,9 +78,10 @@ final class AgentSetsCardDescriptionTests: XCTestCase {
         XCTAssertEqual(sets["type"] as? String, "array")
         let items = try XCTUnwrap(sets["items"] as? [String: Any], "sets' items")
         let itemProperties = try XCTUnwrap(items["properties"] as? [String: Any], "a set's properties")
-        for field in ["exerciseId", "variationKey", "reps", "rir", "setKind", "loadKg"] {
+        for field in ["exerciseId", "variationKey", "reps", "rir", "setKind", "load", "loadUnit"] {
             XCTAssertNotNil(itemProperties[field], "a set holds \(field)")
         }
+        XCTAssertNil(itemProperties["loadKg"], "a set holds no loadKg")
         XCTAssertEqual(Set(try XCTUnwrap(items["required"] as? [String], "a set's required fields")),
                        ["exerciseId", "variationKey", "reps"])
     }

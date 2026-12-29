@@ -322,7 +322,7 @@ final class AgentWorkoutCopyToolTests: XCTestCase {
 
         let result = try await call(executor(ctx, sink), [
             "sourceSessionId": session.id.uuidString, "durationMinutes": 65, "noteMode": "none",
-            "changes": [["setId": stack.id.uuidString, "loadKg": 50]],
+            "changes": [["setId": stack.id.uuidString, "load": 50]],
         ])
 
         assertUnavailable(result, sink, AgentWorkoutCopyRefusal.noKilogramLoad)
@@ -364,7 +364,8 @@ final class AgentWorkoutCopyToolTests: XCTestCase {
     }
 
     /// P24b — the seven parameters; only `sourceSessionId` required; `noteMode`'s enum exactly keep/replace/none;
-    /// `changes` items require `setId` and hold setId, reps, loadKg, setKind, rir. PLANT: a required duration → RED.
+    /// `changes` items require `setId` and hold exactly setId, reps, load, loadUnit, setKind, rir. PLANT: a required
+    /// duration → RED.
     func testSchema_parameters_onlySourceRequired_noteModeEnum_changesShape() throws {
         let json = try schema(try makeContext()).parametersJSON
         let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], json)
@@ -378,7 +379,7 @@ final class AgentWorkoutCopyToolTests: XCTestCase {
         let items = try XCTUnwrap(changes["items"] as? [String: Any])
         XCTAssertEqual(items["required"] as? [String], ["setId"])
         let itemProperties = try XCTUnwrap(items["properties"] as? [String: Any])
-        XCTAssertEqual(Set(itemProperties.keys), ["setId", "reps", "loadKg", "setKind", "rir"])
+        XCTAssertEqual(Set(itemProperties.keys), ["setId", "reps", "load", "loadUnit", "setKind", "rir"])
     }
 
     /// P24c — the write tools' schemas hold `copy_workout`, the executor handles it, and a valid call records a card

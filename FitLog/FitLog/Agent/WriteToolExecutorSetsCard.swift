@@ -12,19 +12,24 @@ extension WriteToolExecutor {
 
     /// log_sets (decision 18) — several sets of the workout in progress. In order, the first failure is the answer and
     /// NO card is recorded for any answer but the last two: a missing `sessionId`, `sets` missing, empty or not a list
-    /// of objects, or a set without `exerciseId`, `variationKey` or `reps` → `error`; a FINISHED workout's id → `error`
-    /// naming log_set; then each set in order, exactly as `log_set` checks one for the workout in progress — a failed
-    /// `ConfirmedAgentWrite.resolve` → `unavailable` with log_set's message and `setIndex` (from 1); a key
+    /// of objects, or a set without `exerciseId`, `variationKey` or `reps` → `error`; a set whose load
+    /// `AgentLoadArgument` refuses (`loadKg` passed, an unknown `loadUnit`, a `load` that is not a number) → `error` with
+    /// that exact line (each set's load is otherwise converted to kilograms once, in its `loadUnit` or else
+    /// `displayUnit`); a FINISHED workout's id → `error` naming log_set; then each set in order, exactly as `log_set`
+    /// checks one for the workout in progress — a failed `ConfirmedAgentWrite.resolve` → `unavailable` with log_set's message and `setIndex` (from 1); a key
     /// `VariationKeyValidator` refuses → `rejected` with its message, `exerciseId`, `dimensions` and `setIndex`; a key
     /// that differs only in formatting is tidied to the canonical key. Exactly ONE set → exactly log_set's pending card;
     /// two or more → ONE pending card, command `logSets`, the sets in the given order, the sets card's text;
     /// `awaiting_confirmation` with that text. Nothing is stored at propose.
     func logSets(_ args: [String: Any], displayUnit: String) -> String {
-        guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty,
-              let sets = LogSetsArgument.parse(args["sets"], sessionID: sessionID)
-        else {
-            return Self.json(["status": "error",
-                              "message": "log_sets needs sessionId and sets — each set with exerciseId, variationKey and reps"])
+        let shapeError = Self.json(["status": "error",
+                                    "message": "log_sets needs sessionId and sets — each set with exerciseId, variationKey and reps"])
+        guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else { return shapeError }
+        let sets: [LogSetArgs]
+        switch LogSetsArgument.parse(args["sets"], sessionID: sessionID, displayUnit: displayUnit) {
+        case .sets(let parsed):          sets = parsed
+        case .malformed:                 return shapeError
+        case .loadRefused(let line):     return Self.json(["status": "error", "message": line])
         }
         if AgentPastWorkoutAdds.finishedDate(sessionID: sessionID, in: context) != nil {
             return Self.json(["status": "error", "message": Self.logSetsFinishedWorkoutMessage])

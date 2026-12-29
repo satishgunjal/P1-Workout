@@ -268,7 +268,7 @@ final class AgentWorkoutCopyRemovalTests: XCTestCase {
         let active = try XCTUnwrap(try activeSessions(ctx).first).id
 
         // A typed turn proposes a log_set for the active workout; confirming it fires its continuation.
-        let logJSON = "{\"sessionId\":\"\(active.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":8,\"setKind\":\"warmup\",\"loadKg\":60}"
+        let logJSON = "{\"sessionId\":\"\(active.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":8,\"setKind\":\"warmup\",\"load\":60,\"loadUnit\":\"kg\"}"
         provider.scripts = [[.toolCall(id: "c1", name: "log_set", argumentsJSON: logJSON), .completed],
                             [.textDelta("confirm below"), .completed],
                             [.textDelta("logged"), .completed]]

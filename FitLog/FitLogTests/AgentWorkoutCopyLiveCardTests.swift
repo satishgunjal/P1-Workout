@@ -90,7 +90,7 @@ final class AgentWorkoutCopyLiveCardTests: XCTestCase {
     private func logSetCall(_ source: WorkoutSession) -> LLMEvent {
         .toolCall(id: "log-\(UUID().uuidString.prefix(6))", name: "log_set",
                   argumentsJSON: json(["sessionId": source.id.uuidString, "exerciseId": "dip", "variationKey": "dip",
-                                       "reps": 8, "loadKg": 0]))
+                                       "reps": 8, "load": 0, "loadUnit": "kg"]))
     }
 
     private func model(_ ctx: ModelContext, _ provider: QueueProvider, pending: [WriteProposal] = []) -> CoachModel {

@@ -931,6 +931,12 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
 - missing or malformed arguments → `status: "error"` (every tool);
+- the four set tools (`log_set`, a set of `log_sets`, `edit_set`, a change of `copy_workout`), their load read by
+  `AgentLoadArgument` in this order: the old `loadKg` passed (any value) → `"error"` with "loadKg is not accepted: pass
+  load, and loadUnit only when the user named a unit."; a `loadUnit` that is not exactly `kg` or `lbs` → `"error"` with
+  "loadUnit must be kg or lbs."; a `load` that is not a JSON number (the string "225" is not) → `"error"` with "load
+  must be a number." (`log_sets`: after its shape errors, for the first set refused, no card for any set; `copy_workout`:
+  its malformed-argument answer, before every other);
 - `log_set` with an unknown session or exercise → `"unavailable"`; its key refused by the validator →
   `"rejected"` with every dimension and its options; on a FINISHED workout, a valid key that no set of that workout
   has (matched by `variationKey`, never by `exerciseID`) → `"unavailable"` with the add line for that label (a
@@ -1113,9 +1119,10 @@ writes once. `CoachModel` has one production-neutral seam, `batchConfirmSaveFaul
 
 **The sets card: propose.** `log_sets(sessionId, sets)` (both required; `WriteToolExecutorSetsCard.swift`) takes each
 set as `log_set` takes one — `exerciseId`, `variationKey` and `reps` required, `rir` (integer or null), `setKind`
-(`working` / `warmup`, default working) and `loadKg` optional, each meaning what it means in `log_set` — and answers in
-this order, NO card for any answer but the last two: the shape errors, the finished workout, and each set's resolve and
-key (all under "Refusals" above); a key that differs only in formatting is tidied to the canonical key. Exactly ONE set
+(`working` / `warmup`, default working) and `load` and `loadUnit` optional, each meaning what it means in `log_set` (the
+load converted to kilograms once, per set, as `log_set` converts it) — and answers in this order, NO card for any answer
+but the last two: the shape errors, a set's load refusal, the finished workout, and each set's resolve and key (all
+under "Refusals" above); a key that differs only in formatting is tidied to the canonical key. Exactly ONE set
 → exactly `log_set`'s pending card for it (command `logSet`, payload `.logSet(LogSetArgs)` with the canonical key,
 `ConfirmedAgentWrite.summary(for:displayUnit:)`, no `finishedWorkoutDate`); two or more → ONE pending card: command
 `logSets`, payload `.logSets(LogSetsArgs)` (the session id and the sets in the given order, each with its canonical
@@ -1163,8 +1170,19 @@ reschedules the stale-workout alert. A confirmed sets card (`logSets`) reschedul
 runs only after the save succeeds. The rules are owned by
 `docs/features/notifications.md` (NO2, NO4).
 
+**The set tools' load: as the user said it, converted once by the app.** The four set tools (`log_set`, each set of
+`log_sets`, `edit_set`, each change of `copy_workout`) take the load as the user said it: `load` (a number; omitted or
+0 = bodyweight on a bodyweight-added exercise, positive = added load, negative = assistance; for `edit_set` and a copy
+change omitted = unchanged) and `loadUnit` (`kg` or `lbs`), passed ONLY when the user named a unit. The app converts it
+ONCE, at propose, when the card is made (`AgentLoadArgument`): `UnitConversion.fromDisplay(load, unit:)` in `loadUnit`
+when it was passed, else in the user's display unit — no other rounding or conversion. The card's arguments still carry
+kilograms (`loadKg` inside the app: `LogSetArgs`, `SetEditArgs`, `AgentWorkoutCopyChange`), and everything after
+propose is unchanged. Each schema holds `load` and `loadUnit` (enum `kg`, `lbs`) and no `loadKg`; each description
+tells the model to pass the number as the user said it, the unit only when they named one, and NEVER to convert a load
+itself. The old `loadKg` is refused ("Refusals" above).
+
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 29 in all):
-- **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
+- **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, load?, loadUnit?)`** — checks the session and
   exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
   options; a formatting variant is tidied to the canonical key. Re-checked on confirm. Load mode, normalized load
@@ -1175,13 +1193,13 @@ runs only after the save succeeds. The rules are owned by
   because none is active (offer `start_session`); its `sessionId` parameter names both. It ends by pointing to
   `log_sets` for two or more sets in the workout in progress (ONE card), never several `log_set` calls.
 - **`log_sets(sessionId, sets)`** — several sets of the ACTIVE workout in ONE card (one set: `log_set`'s card); each
-  set `{exerciseId, variationKey, reps, rir?, setKind?, loadKg?}`, its fields described as `log_set`'s. Its checks, its
+  set `{exerciseId, variationKey, reps, rir?, setKind?, load?, loadUnit?}`, its fields described as `log_set`'s. Its checks, its
   card and its Confirm: above ("The sets card"). Its description says it never writes but shows ONE card that lists
   every set, one tap saving all or none; to use it whenever the user asks for two or more sets, passing `sets` in the
   order they were done, with `log_set`'s variation rules for every set (ask when a dimension was not given; reuse an
   exercise's only variation in this workout); and that a set for a FINISHED workout goes through `log_set`, one at a
   time.
-- **`change_set_rir(setId, rir)`**, **`edit_set(setId, loadKg?, reps?, setKind?, loadMode?)`**,
+- **`change_set_rir(setId, rir)`**, **`edit_set(setId, load?, loadUnit?, reps?, setKind?, loadMode?)`**,
   **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm: for the workout in
   progress, the `id:` in the ACTIVE WORKOUT SESSION context; for a FINISHED workout, the `id` in
   `get_session_detail`'s `setRefs`, and the card names the workout's date (above). The descriptions say both, and
@@ -1200,7 +1218,8 @@ runs only after the save succeeds. The rules are owned by
   this tool."
 - **`copy_workout(sourceSessionId, durationMinutes?, durationSameAsSource?, noteMode?, noteText?, changes?,
   leaveOut?)`** — only `sourceSessionId` is required; `noteMode` is one of `keep`, `replace`, `none`; each change is
-  `{setId, reps?, loadKg?, setKind?, rir?}` (`loadKg` in kilograms as in `edit_set`, `rir` null clears it);
+  `{setId, reps?, load?, loadUnit?, setKind?, rir?}` (`load` and `loadUnit` as in `edit_set`, converted to the change's
+  kilograms at propose; `rir` null clears it);
   `leaveOut` lists set ids; the ids come from `get_session_detail`'s `setRefs`. Its description says the duration and
   the final note are the user's — passed only when the user said them, never chosen or assumed; called without a
   missing one, then the user asked for everything missing in ONE question — that a copy cannot add a set or change a

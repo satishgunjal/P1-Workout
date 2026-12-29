@@ -56,7 +56,7 @@ final class AgentSetsCardProposeTests: XCTestCase {
     private func set(_ exerciseID: String, _ key: String, reps: Int, loadKg: Double? = nil, rir: Int? = nil,
                      kind: String? = nil) -> [String: Any] {
         var s: [String: Any] = ["exerciseId": exerciseID, "variationKey": key, "reps": reps]
-        if let loadKg { s["loadKg"] = loadKg }
+        if let loadKg { s["load"] = loadKg; s["loadUnit"] = "kg" }
         if let rir { s["rir"] = rir }
         if let kind { s["setKind"] = kind }
         return s

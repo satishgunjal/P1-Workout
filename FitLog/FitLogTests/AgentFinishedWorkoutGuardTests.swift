@@ -51,7 +51,7 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
     }
 
     private func logSetJSON(_ s: WorkoutSession) -> String {
-        #"{"sessionId":"\#(s.id.uuidString)","exerciseId":"bench_press","variationKey":"\#(benchKey)","reps":5,"loadKg":60}"#
+        #"{"sessionId":"\#(s.id.uuidString)","exerciseId":"bench_press","variationKey":"\#(benchKey)","reps":5,"load":60,"loadUnit":"kg"}"#
     }
 
     /// The three set tools, each with arguments targeting `set`.
