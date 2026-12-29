@@ -655,11 +655,14 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### System prompt and memory injection
 
-- `CoachSystemPrompt.text` is one constant, version `coach-scope-15`, about 5,000 characters. It sets Coach's
+- `CoachSystemPrompt.text` is one constant, version `coach-scope-16`, about 5,600 characters. It sets Coach's
   scope as purpose; tools first, figures from tools only, with the active-session block as the one other valid
   source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); no
   worked-out one-rep max for a bodyweight exercise such as pull-up or dip — Coach speaks of the top added-load set
-  or the reps instead (a universal rule in the base prompt); resolving
+  or the reps instead (a universal rule in the base prompt); earlier answers written from the data as it stood
+  then — when a tool result now differs, Coach gives the current figure and carries on, without announcing a
+  correction or apologising, and points out an earlier mistake, in one short sentence, only when the user would
+  otherwise act on a wrong figure (a universal rule in the base prompt); resolving
   names with `resolve_exercise` and asking when ambiguous; asking when an answer would match several days or
   records; relative days from the "Today is" message; answer-first with general knowledge under "General", and
   naming the exercise; brevity; volunteering a figure only as a contrast, confirmation or gap; health and injury
@@ -1590,7 +1593,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentHealthPromptTests.testOneRepMaxSentence_exactlyOnce_afterTheUnavailableSentence`,
   `testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows it is measured on the phone and by the
   golden set).
-- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope15`. Bump it with any prompt change.
+- **The earlier-answers paragraph (coach-scope-16): exactly once, the third paragraph, between the tools-first
+  paragraph and the resolve-exercise paragraph.** → `CoachPromptEarlierAnswersTests`,
+  `AgentHealthPromptTests.testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows it is measured on
+  the phone).
+- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope16`. Bump it with any prompt change.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).

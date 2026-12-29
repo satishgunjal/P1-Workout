@@ -85,7 +85,7 @@ final class AgentLayeringTests: XCTestCase {
 
     // MARK: - Prompt version bump
 
-    func testPromptVersion_isCoachScope15() {
-        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-15")
+    func testPromptVersion_isCoachScope16() {
+        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-16")
     }
 }

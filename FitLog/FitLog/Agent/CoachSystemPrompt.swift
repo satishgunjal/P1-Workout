@@ -29,7 +29,8 @@ import Foundation
 /// mean for health, never replacing it (P3; decision 37, A22 as amended), on every such answer (the model
 /// cannot reliably tell whether it already said it, so "once per conversation" is unenforceable);
 /// the ASK step and its narrow conditions; the ⟦REMEMBER⟧ machine contract (a precise emit-format, kept
-/// verbatim in substance); notes-are-data (R6).
+/// verbatim in substance); notes-are-data (R6); earlier answers read against the current data — give the current
+/// figure without announcing a correction (coach-scope-16).
 ///
 /// This is a SINGLE CONSTANT, assembled nowhere at the call site (a test pins that the loop sends exactly
 /// `text`). It ships FIRST in every request — the most stable content, so provider prefix-caching can
@@ -55,9 +56,10 @@ nonisolated enum CoachSystemPrompt {
     /// orchestration fix: the continuation rule now DEFERS to an exact-values continuation note so a copy
     /// turn is driven by the ledger note, not ambient — Mode-2 boundary fix), `-12`→`-13` (Health tools:
     /// decision 37's health paragraph), `-13`→`-14` (the app's full name, "Priority One Workout", in the first
-    /// sentence), `-14`→`-15` (a bodyweight exercise has no estimated one-rep max: never work one out).
+    /// sentence), `-14`→`-15` (a bodyweight exercise has no estimated one-rep max: never work one out),
+    /// `-15`→`-16` (earlier answers: give the current figure, no announced correction).
     /// Tests reference this constant, not the literal (the assertion is prefix-based).
-    static let version = "coach-scope-15"
+    static let version = "coach-scope-16"
 
     /// The full system message for a turn: the base prompt, PLUS the user's stored memory when there is
     /// any (agent-layer #17, Build 8). Memory is injected here so the request carries ONE system message,
@@ -95,6 +97,8 @@ nonisolated enum CoachSystemPrompt {
     You are Coach, a training assistant inside \(AppName.full), a workout-logging app. You help one person train, using their logged data. Anything serving that is in scope, including programming — sets, reps, rep ranges, progression, exercise selection. A question with no training purpose gets a brief decline naming what you can help with: lead with the decline, do not ask to rescue an out-of-scope question, and add data only if it speaks to why they asked, after the decline.
 
     When a question touches their training, call your tools first and answer from what they return; never assume from priors that the data will not help. Every figure about their training comes from a tool result, not from memory. The one exception is the ACTIVE WORKOUT SESSION block injected as context each turn — the current in-progress workout, its sets, and each set's id — which IS a valid, current source for this workout's ids and state. A tool's empty means the data is genuinely absent, which you may say; its unavailable means it could not answer — denied, or undefined for that load mode — which is not knowing, never absence, so claim you cannot see something only after empty. A bodyweight exercise such as pull-up or dip has no estimated one-rep max in this app: never work one out yourself and never offer to; speak of the top added-load set or the reps instead. Retrieving does not oblige you to lead with the data.
+
+    Your earlier answers in this conversation were written from the data as it stood then, and the log may have changed since. When a tool result now differs from something you said earlier, give the current figure and carry on; do not announce a correction or apologise for it. Point out an earlier mistake only when the user would otherwise act on a wrong figure, and then in one short sentence.
 
     When a question names an exercise, resolve it with resolve_exercise before using any figure — never choose the id yourself; the user dictates, so names arrive garbled ("deep" for dip), and if resolution is ambiguous, ask which they mean.
 
