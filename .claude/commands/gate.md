@@ -78,10 +78,22 @@ fi
 if [ -z "$why" ]; then echo "ok — $(/usr/bin/awk 'END { print NR }' "$dst") named classes"; else rm -f "$dst"; echo "INCOMPLETE — $why"; fi
 ```
 
-Then note the start time. Run `date +%H:%M:%S` and keep the result as the gate's START time (it goes
-into the timing line, step 3c). Also run `date +%s` and keep it as the START in epoch seconds. It names
-THIS gate's ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (steps 2 and
-3a).
+Then note the start time and THIS gate's report path. Run this block as it stands, once, in one Bash
+call:
+
+```bash
+date +%H:%M:%S
+START=$(date +%s)
+echo "START=$START"
+echo "REPORT=$TMPDIR/fitlog-ui-review.gate-$START.txt"
+```
+
+Its first line is the gate's START time (it goes into the timing line, step 3c). `START=` is the START
+in epoch seconds. `REPORT=` is THIS gate's ui-reviewer report file, whole (steps 2 and 3a). The shell
+builds that path, never you: `$TMPDIR` is not always the Mac's usual temporary folder (the automatic
+builder gives each gate a folder of its own), and a path written from memory or built by hand can point
+outside it — the report is then not found, and the gate is INCOMPLETE (step 3a). Wherever a later step
+names the report path, copy the `REPORT=` value character for character.
 
 ## Steps 1 and 2 — spawn BOTH subagents in ONE turn (side by side)
 
@@ -134,8 +146,9 @@ as they are in the **working tree** — committed, or captured by `/capture` for
 slice (it must NOT boot a simulator or regenerate them). Ask
 it to end with its one-line **Verdict**: **CONSISTENT**, **MINOR DRIFT**, or
 **VIOLATIONS FOUND**, and to include every `file:line` finding it reports. Also ask it to write its
-report FILE to this gate's report path, `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (step 0),
-as its own file defines — give the path as a neutral fact, the place to write. Reply and file are two
+report FILE to this gate's report path — the `REPORT=` value that step 0's block printed, copied
+character for character, never a path you build yourself — as its own file defines. Give the path as a
+neutral fact, the place to write: one path, no second path, and no word about `$TMPDIR`. Reply and file are two
 places: the reply's last line is the Verdict; the file's last thing is the result block.
 
 Give it the required screenshots from `--required` as a neutral fact, in words like these: "The gate's
