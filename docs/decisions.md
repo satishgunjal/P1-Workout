@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — Coach's figures come from the app](#2026-12-29--coachs-figures-come-from-the-app)
 - [2026-12-29 — The gate prints its report path: the reviewer's file was written outside the gate's own temporary folder](#2026-12-29--the-gate-prints-its-report-path-the-reviewers-file-was-written-outside-the-gates-own-temporary-folder)
 - [2026-12-29 — coach-stops-ghost-screen-corrections, slice 5: Coach's earlier answers, coach-scope-16](#2026-12-29--coach-stops-ghost-screen-corrections-slice-5-coachs-earlier-answers-coach-scope-16)
 - [2026-12-29 — The History list could still freeze after a delete: a new list whenever the workouts change, put back at its place](#2026-12-29--the-history-list-could-still-freeze-after-a-delete-a-new-list-whenever-the-workouts-change-put-back-at-its-place)
@@ -462,7 +463,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 445 entries -->
+<!-- index: 446 entries -->
+
+---
+
+## 2026-12-29 — Coach's figures come from the app
+WHY: the review of 2026-12-27 found that Coach still worked figures out itself, and the code read on 2026-12-29 showed where: the model converted pounds to kilograms for every set it logged; one summary counted workouts by their start and summed volume by each set's time; "last month" meant the month up to the moment of asking; a stack set made a period's volume read as partial; density was divided by whole minutes; a workout's best set compared two variations against the lock of `docs/metrics.md`; and a change in percent, weekly totals, a record's day, the open workout's totals and every weigh-in had to be worked out or could not be read. This entry records the operator's decisions of 2026-12-29 for the whole feature "coach-figures-from-the-app", built slice by slice (8 slices); it is written at slice 1, the load, built in 6f11fd2.
+DECISION (the operator's, 2026-12-29 — questions 1 to 11 of the Feature Design session):
+- (1) The app converts the load, and a bare number is the display unit.
+- (2) A workout belongs to a period by its day, whole, for Coach and for Progress.
+- (3) Periods: calendar periods, rolling days and any two dates.
+- (4) The period figures and the change between two periods come from the app.
+- (5) One best set per variation; the lock of `docs/metrics.md` unchanged.
+- (6) Density by exact time.
+- (7) Records with their day.
+- (8) The logger's own totals for the workout in progress.
+- (9) Weigh-ins read under the workout consent, whose sentence names body weight and whose version rises, so that the user is asked once more.
+- (10) One red card to delete a weigh-in.
+- (11) No security review of every slice, with a test that an old consent no longer opens the gate.
+BUILT SO FAR — SLICE 1 (6f11fd2): DECISION (1), the load. Coach's four set tools (`log_set`, `log_sets`, `edit_set`, `copy_workout`) take the load as the user said it — `load`, and `loadUnit` ("kg" or "lbs") only when the user named a unit — and the app converts it once, when the card is made, with `UnitConversion.fromDisplay` (the named unit, else the display unit); the card's arguments still carry kilograms, and everything after propose is unchanged. A call that still passes `loadKg`, an unknown unit or a non-number load is refused with no card ("loadKg is not accepted: pass load, and loadUnit only when the user named a unit.", "loadUnit must be kg or lbs.", "load must be a number."). The four descriptions and schemas say so: `load` and `loadUnit` (enum `kg`, `lbs`), no `loadKg`, and never convert a load itself. New file `Agent/AgentLoadArgument.swift`; new unit tests `AgentLoadArgumentTests`; the existing tests that passed `loadKg` changed with it. `docs/features/agent-layer.md` ("Refusals", "The sets card: propose", "The set tools' load", "The tools") updated. No screen change, no picture, no schema change. DECISIONS (2) to (11) follow in slices 2 to 8.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f853) to (f855) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f853) `docs/features/agent-layer.md` does not list `Agent/AgentLoadArgument.swift` or tie the new load rule to `AgentLoadArgumentTests`, and its sets-card rule still says `log_set`'s description is otherwise unchanged (score 2); (f854) when `log_sets` refuses one set's load the reply carries no `setIndex`, though its description says a refused set is named by it (score 2); (f855) during the switch-over an older turn in the history still carries `loadKg` with converted kilograms, which Coach might copy as a bare `load`, read in a pounds user's unit; the card shows the wrong figure before anything is saved (score 4).
+ALTERNATIVES REJECTED:
+- (1) Keeping `loadKg` beside the new fields.
+- (2) A week split and a comparison in every summary: too large for the tool-result limit.
+- (3) A judgement of a weight trend.
+- (4) Body weight under the Health consent.
+LOCKS AMENDED (each at its slice): `docs/metrics.md` "Agent access" and agent-layer A38 (`docs/features/agent-layer.md`).
+ALSO RECORDED:
+- (1) Slice 1 of 8 of the feature "coach-figures-from-the-app" is done; slices 2 to 8 follow.
+- (2) Roadmap follow-up closed: (f803) — the app converts the load with the logger's own conversion (`UnitConversion.fromDisplay`), so a load named in the user's unit stores the same kilograms as the same number typed into the logger.
+- (3) New roadmap follow-ups: (f852), the trust-rule feature (four places where a failed action looks like a done one, with the sweep's scored list), analysed on 2026-12-29 and parked by the operator behind the Coach items, its list standing in the Feature Design session's record of that day (unscored, for the operator); (f853) to (f855), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
