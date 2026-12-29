@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — The gate prints its report path: the reviewer's file was written outside the gate's own temporary folder](#2026-12-29--the-gate-prints-its-report-path-the-reviewers-file-was-written-outside-the-gates-own-temporary-folder)
 - [2026-12-29 — coach-stops-ghost-screen-corrections, slice 5: Coach's earlier answers, coach-scope-16](#2026-12-29--coach-stops-ghost-screen-corrections-slice-5-coachs-earlier-answers-coach-scope-16)
 - [2026-12-29 — The History list could still freeze after a delete: a new list whenever the workouts change, put back at its place](#2026-12-29--the-history-list-could-still-freeze-after-a-delete-a-new-list-whenever-the-workouts-change-put-back-at-its-place)
 - [2026-12-29 — The app icon is the new barbell](#2026-12-29--the-app-icon-is-the-new-barbell)
@@ -461,7 +462,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 444 entries -->
+<!-- index: 445 entries -->
+
+---
+
+## 2026-12-29 — The gate prints its report path: the reviewer's file was written outside the gate's own temporary folder
+WHY: the automatic builder starts each gate with a `$TMPDIR` of its own, a sub-folder of the Mac's usual temporary folder. gate.md's step 0 named the ui-reviewer report file in prose (`"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"`) and printed nothing. In three gates of real runs — one on 2026-12-26, two on 2026-12-29 (2 of that run's 7 gates) — the gate session wrote the path into the reviewer's prompt from memory, without the sub-folder. The reviewer wrote where it was told; step 3a's check looked in `$TMPDIR` and found no file; the gate was INCOMPLETE, with every test passed. A gate session that happened to print `$TMPDIR` first gave the right path and passed. Each lost gate cost one whole gate run (8 and 22 minutes on 2026-12-29). The gate was right to refuse: it never repairs or moves a report. Tooling only; no app code, schema or test changes.
+DECISION (operator, 2026-12-29: "Yes, fix it now"): the path comes from the shell. One file changes, `.claude/commands/gate.md`:
+- (1) Step 0 ends with one fixed block, run as it stands in one Bash call, that prints the START time, `START=` (epoch seconds) and `REPORT=` (this gate's report file, whole). Wherever a later step names the report path, the session copies the `REPORT=` value character for character.
+- (2) Step 2 has the session give the reviewer the printed `REPORT=` value: one path, no second path, and no word about `$TMPDIR`.
+WHAT IT REPLACES, verbatim (from `git show 089f22c:.claude/commands/gate.md`):
+- Step 0, the paragraph on the start time:
+  > Then note the start time. Run `date +%H:%M:%S` and keep the result as the gate's START time (it goes
+  > into the timing line, step 3c). Also run `date +%s` and keep it as the START in epoch seconds. It names
+  > THIS gate's ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (steps 2 and
+  > 3a).
+- Step 2, the sentence on the report file (it starts at "Also ask it" and ends at "the place to write."; whole lines quoted):
+  > **VIOLATIONS FOUND**, and to include every `file:line` finding it reports. Also ask it to write its
+  > report FILE to this gate's report path, `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (step 0),
+  > as its own file defines — give the path as a neutral fact, the place to write. Reply and file are two
+WHAT STAYS: both checkers, step 3a's check (`check-ui-review.sh --check … --coverage`), the marker, the verdict words, `--ui-classes`, and the independence rule ("Gate-subagent independence"): the reviewer is still told only where to write.
+PROOF:
+- (1) The Workshop's trial of 2026-12-29 under the automatic gate's own rules (its settings, "don't ask" mode, a `$TMPDIR` that is a sub-folder, stand-ins for `xcodebuild` and `xcrun`, a scratch copy): three sessions, and each ran the block as it stands, printed `REPORT=` with its own folder and gave the reviewer exactly that one path. The same reading of the run's records says "outside" for the two INCOMPLETE gates and "inside" for a passed one.
+- (2) The full gate of this commit, run with the changed command: PASS, 2,338 unit (0 failed, 1 skipped) and 204 UI (0 failed), the whole suite; tested tree 8e52021ac25c; the report was found at the printed path.
+KNOWN:
+- (1) No test reads gate.md, so no plant can go red; a whole automatic gate with the new command is first seen in the next run.
+- (2) Step 3a's two lines are still filled in by the session (`<START epoch>`), with `$TMPDIR` expanded by the shell.
+- (3) On this Mac `$TMPDIR` ends in "/", so by hand the path reads `…/T//fitlog-ui-review…`: the same file.
+ALSO RECORDED: the change is commit aae2067, through the guard on that gate's marker, with no override.
 
 ---
 
