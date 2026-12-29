@@ -19,6 +19,10 @@ struct HistoryView: View {
     /// with the chevrons; paging does NOT re-scope the session list.
     @State private var viewedMonth: Date = HistoryView.startOfMonth(Date())
 
+    /// Where the list rests (`HistoryListPlace`). A plain class, not observed: writing it while the user scrolls never
+    /// redraws History, whose body sorts every workout into its period.
+    @State private var place = HistoryListPlace()
+
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     var body: some View {
@@ -27,18 +31,27 @@ struct HistoryView: View {
                 if sessions.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            MonthCalendarView(
-                                viewedMonth: $viewedMonth,
-                                trainedDays: trainedDays,
-                                workoutCount: monthWorkoutCount
-                            )
-                            .padding(.horizontal)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 24) {
+                                MonthCalendarView(
+                                    viewedMonth: $viewedMonth,
+                                    trainedDays: trainedDays,
+                                    workoutCount: monthWorkoutCount
+                                )
+                                .padding(.horizontal)
 
-                            sessionList
+                                sessionList
+                            }
+                            .padding(.vertical)
                         }
-                        .padding(.vertical)
+                        .onScrollPhaseChange { _, phase, context in
+                            if phase == .idle { place.rest(in: context.geometry.containerSize.height) }
+                        }
+                        // The list is a new one now (its `.id`): put the workout that was at the top back where it was.
+                        .onChange(of: sessions.map(\.id)) { old, new in
+                            if let top = place.top(old: old, new: new) { proxy.scrollTo(top.id, anchor: top.anchor) }
+                        }
                     }
                 }
             }
@@ -64,11 +77,12 @@ struct HistoryView: View {
 
     // MARK: Session list, grouped by week
 
-    /// One lazy child per period title and per row — never one child per whole period: a period's removal (its last
-    /// workout deleted) must not take a tall child out of the lazy stack. Without this, deleting the only workout of a
-    /// period while the list was scrolled down froze the app on the next scroll: the stack placed its children again
-    /// and again and never settled. The spacing is the same as before: 8 between a title and its rows and between
-    /// rows, 16 above every title but the first.
+    /// One lazy child per period title and per row, never one child per whole period. That alone did not stop the
+    /// freeze: after a delete the lazy stack could place its children again and again and never settle, depending on
+    /// the exact heights in the list, so on the date. So the list is a NEW one whenever a workout is added or deleted:
+    /// its identity is the workouts' ids. A new list loses its place, so `body` scrolls it back to the workout that was
+    /// at the top of the screen (`HistoryListPlace`). Keep both (docs/features/history.md "Rules for changing it").
+    /// Spacing: 8 between a title and its rows and between rows, 16 above every title but the first.
     private var sessionList: some View {
         let groups = groupedSessions
         return LazyVStack(alignment: .leading, spacing: 8, pinnedViews: []) {
@@ -87,9 +101,13 @@ struct HistoryView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { place.frames[session.id] = $0 }
+                    .onDisappear { place.frames[session.id] = nil }
                 }
             }
         }
+        // A NEW list whenever a workout is added or deleted, or the app can freeze (see above).
+        .id(sessions.map(\.id))
     }
 
     private var groupedSessions: [(title: String, sessions: [WorkoutSession])] {
@@ -145,6 +163,32 @@ struct HistoryView: View {
             f.dateFormat = "LLLL yyyy"
             return f.string(from: day.fixedDate)
         }
+    }
+}
+
+// MARK: - The list's place
+
+/// Which workouts were on screen, and where, when the list last came to rest. Written from the scroll view's callbacks
+/// and read only when a workout is added or deleted.
+private final class HistoryListPlace {
+    /// The rows on screen now, in the scroll view's visible area.
+    var frames: [UUID: CGRect] = [:]
+    private var resting: [(id: UUID, anchor: UnitPoint)] = []
+
+    func rest(in height: CGFloat) {
+        resting = frames.filter { $0.value.maxY > 0 && $0.value.minY < height }
+            .sorted { $0.value.minY < $1.value.minY }
+            // The anchor that puts the row's top back at `minY`: `scrollTo` lays this point of the row on the same
+            // point of the visible area.
+            .map { ($0.key, UnitPoint(x: 0, y: $0.value.minY / max(height - $0.value.height, 1))) }
+    }
+
+    /// The topmost workout of the last rest that is still stored — nil when the newest one was on screen: the top of
+    /// the list keeps its place by itself.
+    func top(old: [UUID], new: [UUID]) -> (id: UUID, anchor: UnitPoint)? {
+        guard let first = resting.first, first.id != old.first else { return nil }
+        let stored = Set(new)
+        return resting.first { stored.contains($0.id) }
     }
 }
 

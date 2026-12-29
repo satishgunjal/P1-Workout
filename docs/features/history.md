@@ -65,8 +65,13 @@ A month calendar (days with a finished workout are filled; today is ringed; "N w
 finished workouts grouped by period ("This Week", "Last Week", …; each workout under its own day's period, see "The
 weeks"), newest first. Each row is a `SessionRow`: the HI7 title and date, the set count, volume and duration, set
 notation from `SetFormatting`, and the excluded-volume note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
-session detail. The list is one `LazyVStack` with one lazy child for each period title and one for each row — never
-one child for a whole period.
+session detail.
+**The list after a workout is added or deleted.** The list is one `LazyVStack` with one lazy child for each period
+title and one for each row — never one child for a whole period. Its identity is the workouts' ids
+(`.id(sessions.map(\.id))`), so it is a NEW list whenever a workout is added or deleted, on this screen, in the logger
+or by Coach. It is then put back at the workout that was at the top of the screen when the list last came to rest, or
+if that one was deleted, at the next one that was on screen (`HistoryListPlace`). When the newest workout was on
+screen, nothing is scrolled: the top of the list keeps its place by itself.
 **A row follows an edit with no relaunch.** An edit of a finished workout changes no `WorkoutSession` (HI9), so
 `SessionRow` reads its sets through a live per-session query (`@Query` filtered by the session's id, in `orderIndex`
 order): its exercise line (`VariationFormatting.sessionExerciseEntries` over those sets — what
@@ -542,21 +547,42 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   swipes the list nor switches a tab between Back and the check, so a rebuilt lazy row cannot hide a stale one. Never
   read a `SessionRow` figure from a one-off fetch alone with nothing live behind it: keep its per-session `@Query` of
   sets, and keep the Last Workout card's count on Today's live working-set query.
-- **The History list has one lazy child for each period title and one for each row, never one for a whole period.**
-  With one tall child per period, deleting the only workout of a period while the list was scrolled down froze the
-  app on the next scroll: the `LazyVStack` placed its children again and again and never settled (the delete itself
-  was saved). → UI `SessionDetailDeleteSetUITests`
-  `testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone`, launched with
-  `-uitestHistoryLonePeriod` beside `-uitestSeedHistory` (`Utilities/UITestSeed+HistoryLonePeriod.swift`: the Dip
-  workout on the 15th of the month two months back, the old bench workout three months back, so on every date the Dip
-  workout is alone in its period and below the fold); it deletes that workout, then scrolls the whole list. Never wrap
-  a period's title and rows in one container inside the lazy stack.
+- **The History list must not freeze after a workout is added or deleted: it has one lazy child for each period title and
+  one for each row, and it is a NEW list each time (its identity is the workouts' ids).** The freeze: the `LazyVStack`
+  places its children again and again inside one screen update and never settles; the delete itself is saved. It depends
+  on the exact heights in the list, so on the date; it needs neither a whole period removed nor a scrolled list. One
+  lazy child for each title and row stays, and did not stop it alone. → UI `SessionDetailDeleteSetUITests`
+  `testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone` (a workout alone in its period, below
+  the fold) and `HistoryListAfterDeleteUITests.testDeleteNewestWorkout_listStaysUsable` (the newest workout; the list
+  walked to its top, down to its last row and up again), both with `-uitestHistoryLonePeriod` beside
+  `-uitestSeedHistory` (`Utilities/UITestSeed+HistoryLonePeriod.swift`: the Dip workout on the 15th of the month two
+  months back, the old bench workout three months back). Without the identity neither goes red on every date (see
+  "Known issues"). Never remove the list's identity, and never wrap a period's title and rows in one
+  container inside the lazy stack.
+- **The new list keeps its place: it is scrolled back to the workout that was at the top of the screen.** A new list
+  alone loses its place — by about 45 workouts after a delete 100 rows down in a history of 3,000. → UI
+  `HistoryListAfterDeleteUITests.testDeleteFarDownInLongHistory_listKeepsItsPlace`, with `-uitestHistoryLong` beside
+  `-uitestSeedHistory` (`Utilities/UITestSeed+HistoryLong.swift`: 3,000 finished workouts, those about 100 rows down
+  Overhead Press · Barbell): the row below the deleted one comes to rest within 200 points (about two rows) of the
+  deleted one's place; it does not depend on the date. That the place is kept when a workout is ADDED → NO GUARD
+  (measured on 2026-12-29). Never remove the scroll-back while the identity stays.
+- **Scrolling never redraws History.** Its body sorts every workout into its period at each redraw (160 to 190 ms with
+  3,000 workouts), so the memory of the rows on screen (`HistoryListPlace`) is a plain class held in `@State`, outside
+  observation. → NO GUARD (measured on 2026-12-29; review). Never make it `@Observable` or an `ObservableObject`, and
+  never keep the rows' frames in a `@State` value.
 
 ## Known issues
 
 - One-frame overlap of the calendar's day numbers when scrolling back to the top with momentum — parked as
   cosmetic. → roadmap: "PARKED — History-tab calendar flicker"
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
+- The two tests of the list's freeze do not go red without the fix on every date: of the dates tried on 2026-12-29, the
+  Dip workout's delete froze on 3 of 29 and the newest workout's on 6 of 7. A test that does so on every date needs a
+  simulated clock. → roadmap: (f833)
+- With 3,000 workouts the list does not come back to exactly its place far down, near row 100: it moved 14, 14, 19 and
+  106 points in four deletes (one row is about 98) and 38 to 68 after an add. For about 0.9 s after the detail closes it
+  shows other rows, months away, before it is put back — seen with 3,000 workouts, not measured with a shorter history.
+  Why is not known. → roadmap: (f834)
 
 ## History
 

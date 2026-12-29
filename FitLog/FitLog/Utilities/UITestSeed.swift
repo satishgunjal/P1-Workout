@@ -291,7 +291,7 @@ enum UITestSeed {
             seedCappedTitle(into: container)
         }
         if arguments.contains("-uitestSeedHistory") {
-            seedHistory(into: container)
+            seedRequestedHistory(into: container, arguments: arguments)
             return
         }
         if arguments.contains("-uitestSeedReadinessTraining") {

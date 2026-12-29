@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-29 — The app icon is the new barbell](#2026-12-29--the-app-icon-is-the-new-barbell)
 - [2026-12-28 — coach-cards-whole-request, slice 5: the delete cards](#2026-12-28--coach-cards-whole-request-slice-5-the-delete-cards)
 - [2026-12-28 — coach-cards-whole-request, slice 4: the sets card](#2026-12-28--coach-cards-whole-request-slice-4-the-sets-card)
 - [2026-12-28 — coach-cards-whole-request, slice 3: the routine card and the add-exercises card](#2026-12-28--coach-cards-whole-request-slice-3-the-routine-card-and-the-add-exercises-card)
@@ -457,7 +458,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 440 entries -->
+<!-- index: 441 entries -->
+
+---
+
+## 2026-12-29 — The app icon is the new barbell
+DECISION (operator, 2026-12-29): the app icon is the operator's new logo, a barbell: a bar, one end piece and five plates — dark gray, two orange, light orange, blue — on black. His words: "Right now, workshop needs to just update the logo. That's it."
+- (1) The same picture for light and dark: `AppIcon-light-1024.png` and `AppIcon-dark-1024.png` in `FitLog/FitLog/Assets.xcassets/AppIcon.appiconset/` are the same file, byte for byte (sha256 begins `1c45c2cfdacb5f11`; 1024 x 1024, no alpha).
+- (2) No tinted picture: the tinted place in `Contents.json` stays empty, as before; `Contents.json` is unchanged.
+- (3) The app's name is not changed by it: the 2026-12-17 entry "The app's visible name: Priority One Workout, and P1 Workout under the icon" stands as it reads.
+WHY: the operator's new logo, for the App Store release. One picture serves light and dark because the logo is drawn on black.
+WHAT IT REPLACES: the two pictures of 9b60727, an orange rising line above a barbell — on light gray for light, on dark gray for dark.
 
 ---
 
