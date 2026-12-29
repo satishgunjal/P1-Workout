@@ -80,7 +80,7 @@ struct ScriptedAgentProvider: LLMProvider {
     enum Script {
         case text(String)       // stream the text, then complete → completed
         case stall(String)      // stream a little, then hang → stays running (for the running shot)
-        case degraded(String)   // stream partial, then report over-budget usage → degraded
+        case degraded(String)   // stream partial, then a reply cut at the reply limit → degraded
         case fail               // an out-of-credit stream error event, through the REAL decoder → failed
         #if DEBUG && targetEnvironment(simulator)
         case rounds(RoundQueue) // each request takes the next round of ONE queue shared by every turn of the launch
@@ -132,8 +132,10 @@ struct ScriptedAgentProvider: LLMProvider {
                     continuation.finish()
                 case .degraded(let s):
                     continuation.yield(.textDelta(s))
-                    // Over the 100k per-turn budget → the loop stops and returns `degraded`.
-                    continuation.yield(.usage(inputTokens: 120_000, outputTokens: 0, reasoningTokens: 0))
+                    // Ordinary usage, then `outputLimitReached`: a reply cut at the reply limit → the loop stops
+                    // and returns `degraded`.
+                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 300, reasoningTokens: 80))
+                    continuation.yield(.outputLimitReached)
                     continuation.yield(.completed)
                     continuation.finish()
                 #if DEBUG && targetEnvironment(simulator)

@@ -512,21 +512,26 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `previous_response_id`). A throwing tool returns `{"error": …}` to the model rather than crashing. Text from a
   later round is separated from earlier text by a paragraph break. A round's `assistantPayload` goes on the FIRST
   function-call echo of that round only — never on a second call's echo, never on a later round's — and stays
-  there in the turn's own message list for the rest of the turn; a round with no tool call, or one that hits the
+  there in the turn's own message list for the rest of the turn; a round with no tool call, or one stopped by the
   budget, drops it, and a retried attempt starts without one. With no payload the messages are exactly as before.
   The payload is not written to the `AgentTurn` (its text, `toolCallsJSON` or error) and is not in a later turn's
   history window.
 - **Bounds.** At most 6 iterations (rounds); a turn that runs out ends `degraded`. A 100,000-token budget per turn
-  counts input + output + reasoning across every round; exceeding it ends the turn `degraded`. A provider's
-  declared `maxContextTokens`, when smaller, clamps the budget. Every tool result is capped at 12,000 characters:
-  over the cap it is REPLACED by a well-formed truncation object (status, sizes, the leading partial text, a
+  counts input + output + reasoning across every round and every retried attempt. It stops further work only: a
+  finished answer — a round with no tool call and no `outputLimitReached` — ends the turn `completed` whatever the
+  total. At the end of a round that asks for tools, a total over the budget ends the turn `degraded`: that round's
+  tools are not run, no further round is sent, and the text so far is kept. A round's stream is always read to its
+  end. A provider's declared `maxContextTokens`, when smaller, clamps the budget, applied the same way. Every tool
+  result is capped at 12,000 characters: over the cap it is REPLACED by a well-formed truncation object (status, sizes, the leading partial text, a
   hint to narrow the request) — never chopped. Every request carries the reply limit `maxOutputTokens`, 16,000
   tokens — the default of `AgentLoop`'s initialiser, which `AgentLoop.live` does not override — sent as Claude's
   `max_tokens` and OpenAI's `max_output_tokens`; on Claude it bounds thinking and answer together, per request.
 - **A reply cut at the limit.** A round whose stream carried `outputLimitReached` ends the turn `degraded`: the text
   that arrived stays and is stored, its usage counts as it arrived, no further round is sent (even if the round also
-  carried tool calls), the turn has no error message, and nothing is retried with a higher limit. The budget check
-  keeps its precedence (a budget hit is already `degraded`). Only Claude's `max_tokens` ending emits the event;
+  carried tool calls, or its usage took the total over the budget), the turn has no error message, and nothing is
+  retried with a higher limit. A degraded turn has one cause, the first that holds of: REPLY LENGTH (the round was
+  cut at the limit) over BUDGET (a round asking for tools ended over the budget) over STEPS (the last allowed round
+  asked for a tool). Only Claude's `max_tokens` ending emits the event;
   OpenAI never does — its `response.incomplete` still ends the turn `completed`.
 - **Retries.** Up to 2, with backoff, and only for `rateLimited`, `serverProblem` and `timeout` — never for a
   round that already produced text or a tool call on that attempt (`assistantPayload`, usage and
@@ -534,7 +539,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **Outcomes.** `.ran(turn)`, `.consentRequired(scope:)` or `.capReached(message:)`. A turn that starts always
   writes exactly one `AgentTurn` — completed, degraded, failed or cancelled. A provider that cannot stream records
   a `failed` turn and sends nothing. `lastFailure` exposes the last turn's classified failure to the surface.
-- Files: `Agent/AgentLoop.swift`, `Agent/ToolExecutor.swift`.
+  `lastStopCause` exposes the last turn's stop cause — reply length, budget or steps; nil unless the turn ended
+  `degraded` — in memory only, never stored.
+- Files: `Agent/AgentLoop.swift`, `Agent/AgentLoopStopCause.swift`, `Agent/ToolExecutor.swift`.
 
 ### Consent and spend
 
@@ -1501,7 +1508,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   Usage headline and the Coach Spend group).
 - **Iteration cap, reasoning-aware budget, window clamp.** → `AgentLoopTests.testIterationCap_yieldsDegraded`,
   `testTokenBudget_exceeded_yieldsDegraded_andStops`, `testReasoningTokensAlone_exceedBudget`;
-  `AgentCapabilityTests.testSmallerContextWindow_clampsTheBudget`.
+  `AgentCapabilityTests.testSmallerContextWindow_clampsTheBudget`. A finished answer completes whatever the total,
+  the budget stops only a round that asks for tools, and the stop cause → `AgentLoopStopTests`.
 - **Retries only for the three categories, never after output.** →
   `AgentLoopTests.testRetryableError_afterTextStreamed_isNotRetried_andTextIsNotDuplicated`,
   `testOutOfCredit_isNeverRetried`;

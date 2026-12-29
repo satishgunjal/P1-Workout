@@ -23,11 +23,15 @@ final class AgentCapabilityTests: XCTestCase {
         private(set) var sendCount = 0
         private let caps: LLMProviderCapabilities
         private let usage: (input: Int, output: Int, reasoning: Int)
+        /// true = every round also asks for a tool (the budget stops only a round that asks for tools).
+        private let asksForTool: Bool
 
         init(capabilities: LLMProviderCapabilities,
-             usage: (input: Int, output: Int, reasoning: Int) = (10, 5, 0)) {
+             usage: (input: Int, output: Int, reasoning: Int) = (10, 5, 0),
+             asksForTool: Bool = false) {
             self.caps = capabilities
             self.usage = usage
+            self.asksForTool = asksForTool
         }
 
         nonisolated var capabilities: LLMProviderCapabilities { caps }
@@ -35,8 +39,13 @@ final class AgentCapabilityTests: XCTestCase {
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             sendCount += 1
             let usage = self.usage
+            let asksForTool = self.asksForTool
             return AsyncThrowingStream { continuation in
                 continuation.yield(.textDelta("An answer."))
+                if asksForTool {
+                    continuation.yield(.toolCall(id: "call_1", name: "get_training_summary",
+                                                 argumentsJSON: #"{"range":"last_month"}"#))
+                }
                 continuation.yield(.usage(inputTokens: usage.input, outputTokens: usage.output,
                                           reasoningTokens: usage.reasoning))
                 continuation.yield(.completed)
@@ -138,7 +147,8 @@ final class AgentCapabilityTests: XCTestCase {
         let smallWindow = 1_000
         let provider = CountingProvider(
             capabilities: LLMProviderCapabilities(supportsStreaming: true, maxContextTokens: smallWindow),
-            usage: (input: 900, output: 200, reasoning: 100))   // 1,200 — over 1,000, under 100,000
+            usage: (input: 900, output: 200, reasoning: 100),   // 1,200 — over 1,000, under 100,000
+            asksForTool: true)   // the budget stops only a round that asks for tools
 
         let outcome = await loop(ctx, provider).perform(userText: "anything")
 
@@ -171,7 +181,8 @@ final class AgentCapabilityTests: XCTestCase {
         let provider = CountingProvider(
             capabilities: LLMProviderCapabilities(supportsStreaming: true,
                                                   maxContextTokens: 10_000_000),
-            usage: (input: AgentLoop.tokenBudgetPerTurn + 1, output: 0, reasoning: 0))
+            usage: (input: AgentLoop.tokenBudgetPerTurn + 1, output: 0, reasoning: 0),
+            asksForTool: true)
 
         let outcome = await loop(ctx, provider).perform(userText: "anything")
 

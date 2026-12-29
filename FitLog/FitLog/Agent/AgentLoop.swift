@@ -26,8 +26,13 @@ import SwiftData
 /// - **≤ 6 iterations.** An iteration is one provider round. Hitting the cap → `degraded` with the
 ///   text received so far.
 /// - **100,000-token budget PER TURN**, summed as inputTokens + outputTokens + **reasoningTokens**
-///   across EVERY iteration (reasoning counts — that is the point of #12). Exceeding it stops the loop
-///   and returns `degraded`.
+///   across EVERY iteration and every retried attempt (reasoning counts — that is the point of #12). The
+///   budget stops FURTHER WORK only: a finished answer (a round with no tool call and no
+///   `outputLimitReached`) ends `completed` whatever the total. At the end of a round that asks for tools,
+///   a total over the budget ends the turn `degraded`: that round's tools are not run, no further round is
+///   sent, and the text so far is kept. A round's stream is always read to its end.
+/// - **The cause of a `degraded` stop** is kept in memory on `lastStopCause` (never stored): reply length,
+///   then budget, then steps — the first that holds wins.
 /// - **Retries (Slice 1, 2026-10-04): by CATEGORY, ≤ 2, with backoff.** Only `rateLimited`,
 ///   `serverProblem` and `timeout` are retried — before the stream or in it — and NEVER a round that has
 ///   already produced output (text or a tool call): that round fails instead, so streamed text is never
@@ -87,6 +92,12 @@ final class AgentLoop {
     /// `errorMessage`. Set by `executeTurn` only — a consent- or cap-blocked turn leaves it untouched (nil on a
     /// fresh loop, which is how `CoachModel` uses it: one loop per turn).
     private(set) var lastFailure: AgentFailure?
+
+    /// Why the LAST turn this loop ran ended `degraded`, or nil when it ended completed, failed or cancelled.
+    /// Exactly one cause per degraded turn; when more than one holds, the first of reply length, budget, steps
+    /// wins. In memory only — `AgentTurn` stores none. Reset at the start of every turn `executeTurn` runs; a
+    /// consent- or cap-blocked turn leaves it untouched, like `lastFailure` (one loop per turn).
+    private(set) var lastStopCause: AgentStopCause?
 
     init(
         provider: LLMProvider,
@@ -246,7 +257,7 @@ final class AgentLoop {
         // consented must not be told about their spend instead.
         //
         // This is a CROSS-TURN bound and is a different thing from `tokenBudgetPerTurn`, which bounds
-        // ONE turn's tokens mid-flight and degrades it. This one decides whether a turn starts at all.
+        // ONE turn's tokens and stops its further tool rounds. This one decides whether a turn starts at all.
         // A continuation is subject to it too (Phase 5.3c): it is a real turn and it costs tokens.
         if spendGate.isAtCap() {
             return .capReached(message: spendGate.capMessage())
@@ -331,6 +342,8 @@ final class AgentLoop {
         // continuation (its "input" is a system signal, not the user's words). An empty `userText` is
         // how `StoreConversationHistory` recognises a continuation turn and re-sends it assistant-only.
         let userText = input.persistedUserText
+        // Reset FIRST, so every turn that executes — the no-streaming failed turn below included — starts with none.
+        lastStopCause = nil
 
         // CAPABILITY CHECK (#20, Build 6) — before any provider call. LOCKED #2 makes streaming a
         // protocol-SHAPE decision, and this loop is built on it: text arrives as `textDelta` events
@@ -394,7 +407,7 @@ final class AgentLoop {
         var text = ""
         var toolRecords: [ToolCallRecord] = []
         // Default is degraded: if the for-loop runs out of iterations without the model finishing,
-        // that IS the cap-hit degraded case.
+        // that IS the cap-hit degraded case (cause: steps, set after the loop).
         var status: AgentTurnStatus = .degraded
         var errorMessage: String?
         lastFailure = nil
@@ -410,16 +423,23 @@ final class AgentLoop {
                 break iterations
             case .cancelled:
                 status = .cancelled; break iterations
-            case .budgetExceeded:
-                status = .degraded; break iterations
             case .outputLimitReached:
                 // The reply was cut at the request's output limit (decision 18 of "coach-claude-default"): the turn
                 // ends degraded with the text and usage that arrived — no further round (even if the round also
-                // carried tool calls), no error message, no retry.
-                status = .degraded; break iterations
+                // carried tool calls), no error message, no retry. REPLY LENGTH is the first cause: it wins over a
+                // budget also exceeded by this round.
+                status = .degraded; lastStopCause = .replyLength; break iterations
             case .answered(let toolCalls, let assistantPayload):
                 if toolCalls.isEmpty {
-                    status = .completed; break iterations   // final text, no tools → done (a payload is dropped)
+                    // A FINISHED ANSWER: final text, no tools → done, whatever the turn's token total — the budget
+                    // stops further work only, and there is none. (A payload is dropped.)
+                    status = .completed; break iterations
+                }
+                // The budget, judged at the end of a round that asks for tools: over it, the turn stops here —
+                // these tools are NOT run, no further round is sent, the text so far is kept, the payload is
+                // dropped. "Over" is strictly greater than.
+                if totals.total > effectiveTokenBudget {
+                    status = .degraded; lastStopCause = .budget; break iterations
                 }
                 // Stateless threading (Build D1 — no previous_response_id): echo the assistant's own
                 // function_call items FIRST, then their matching outputs, in the order the Responses
@@ -451,6 +471,9 @@ final class AgentLoop {
                 // else: loop again, sending the echoed function_call items + tool results back.
             }
         }
+        // Every exit above that ends `degraded` names its cause; still degraded with none means the for-loop ran
+        // out: the last allowed round asked for a tool (whose tools ran, as always) — STEPS.
+        if status == .degraded, lastStopCause == nil { lastStopCause = .steps }
 
         let turn = AgentTurn(
             userText: userText,
@@ -478,8 +501,9 @@ final class AgentLoop {
         case answered([ToolCallEvent], assistantPayload: String?)
         case failed(AgentFailure, retries: Int)   // the classified failure + how many retries were spent
         case cancelled
-        case budgetExceeded
         case outputLimitReached   // the stream carried `LLMEvent.outputLimitReached`: the reply was cut off
+        // No budget case: a round is always read to its end, and the caller judges the budget (it stops only a
+        // round that asks for tools).
     }
 
     private struct ToolCallEvent {
@@ -514,7 +538,6 @@ final class AgentLoop {
                 var toolCalls: [ToolCallEvent] = []
                 // Local to ONE attempt of ONE round: a retried attempt starts without one.
                 var assistantPayload: String?
-                var budgetHit = false
                 // Whether THIS attempt's stream carried `outputLimitReached` (a reply cut at the output limit).
                 var limitReached = false
                 var firstDeltaThisRound = true
@@ -546,17 +569,16 @@ final class AgentLoop {
                         totals.input += input
                         totals.output += output
                         totals.reasoning += reasoning
-                        if totals.total > effectiveTokenBudget { budgetHit = true }
+                        // No budget check here: the stream is read to its end, and the caller judges the total
+                        // once the round is known to ask for tools or not.
                     case .outputLimitReached:
                         // Not output (`producedOutput` untouched): the retry rule is unchanged.
                         limitReached = true
                     case .completed:
                         break
                     }
-                    if budgetHit { break }
                 }
-                // The budget keeps its precedence (a budget hit is already degraded).
-                if budgetHit { return .budgetExceeded }
+                // A cut reply wins over everything else this round carried (tool calls, a total over the budget).
                 if limitReached { return .outputLimitReached }
                 return .answered(toolCalls, assistantPayload: assistantPayload)
             } catch let error as LLMError {

@@ -190,10 +190,12 @@ final class AgentLoopTests: XCTestCase {
 
     // MARK: - 5. Token budget exceeded → degraded, loop stops
 
+    /// The budget stops a round that asks for tools (a finished answer over the budget completes instead — see
+    /// AgentLoopStopTests), so this round carries a tool call.
     func testTokenBudget_exceeded_yieldsDegraded_andStops() async throws {
         let ctx = try makeContext()
         let (loop, provider) = makeLoop([
-            .events([.textDelta("partial"), .usage(inputTokens: 60_000, outputTokens: 40_000, reasoningTokens: 10_000), .completed]),
+            .events([.textDelta("partial"), toolCall(), .usage(inputTokens: 60_000, outputTokens: 40_000, reasoningTokens: 10_000), .completed]),
             .events([.textDelta("should never run"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
@@ -213,7 +215,7 @@ final class AgentLoopTests: XCTestCase {
     func testReasoningTokensAlone_exceedBudget() async throws {
         let ctx = try makeContext()
         let (loop, _) = makeLoop([
-            .events([.textDelta("x"), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 150_000), .completed])
+            .events([.textDelta("x"), toolCall(), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 150_000), .completed])
         ], context: ctx)
 
         let turn = try await runGated(loop, "think hard")
