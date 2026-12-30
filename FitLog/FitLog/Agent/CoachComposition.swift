@@ -86,7 +86,7 @@ enum CoachComposition {
 struct ScriptedAgentProvider: LLMProvider {
     enum Script {
         case text(String)       // stream the text, then complete → completed
-        case stall(String)      // stream a little, then hang → stays running (for the running shot)
+        case stall(String)      // stream a little (no text for ""), then hang → stays running until cancelled
         case degraded(String)   // stream partial (no text for ""), then a reply cut at the reply limit → degraded
         case fail               // an out-of-credit stream error event, through the REAL decoder → failed
         #if DEBUG && targetEnvironment(simulator)
@@ -131,7 +131,8 @@ struct ScriptedAgentProvider: LLMProvider {
                     continuation.yield(.completed)
                     continuation.finish()
                 case .stall(let s):
-                    for chunk in Self.chunks(s).prefix(4) {
+                    // An empty string yields no text at all, not even a space (`-uitestCoachStopBeforeAnswer`).
+                    for chunk in (s.isEmpty ? [] : Self.chunks(s)).prefix(4) {
                         continuation.yield(.textDelta(chunk))
                         try? await Task.sleep(nanoseconds: 120_000_000)
                     }

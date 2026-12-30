@@ -553,7 +553,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   round that already produced text or a tool call on that attempt (`assistantPayload`, usage and
   `outputLimitReached` are not output). A retry does not use an iteration; its tokens count toward the budget.
 - **Outcomes.** `.ran(turn)`, `.consentRequired(scope:)` or `.capReached(message:)`. A turn that starts always
-  writes exactly one `AgentTurn` — completed, degraded, failed or cancelled. A provider that cannot stream records
+  writes exactly one `AgentTurn` — completed, degraded, failed or cancelled. A stop (the turn's task cancelled),
+  before a round or while its stream is read, ends the turn `cancelled` with whatever text arrived, recorded as any
+  other turn — never `completed`, though a cancelled stream simply ends. A provider that cannot stream records
   a `failed` turn and sends nothing. `lastFailure` exposes the last turn's classified failure to the surface.
   `lastStopCause` exposes the last turn's stop cause — reply length, budget or steps; nil unless the turn ended
   `degraded` — in memory only, never stored.

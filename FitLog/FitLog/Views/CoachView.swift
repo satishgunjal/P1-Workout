@@ -68,8 +68,9 @@ struct CoachView: View {
             // reopens; do not treat the cause as established. See docs/decisions.md 2026-08-23.
             .onChange(of: model.phase) { oldPhase, newPhase in
                 // An EMPTY STOP keeps the keyboard down. One that started and settled between two renders never
-                // showed `.running` here, so the start's resign is done on its settle instead.
-                if newPhase == .running
+                // showed `.running` here, so the start's resign is done on its settle instead. A user's STOP
+                // (`.cancelled`) resigns too and never focuses the field, even with its question put back.
+                if newPhase == .running || newPhase == .cancelled
                     || (newPhase == .degraded && model.settledAsEmptyStop && oldPhase != .running) {
                     inputFocused = false
                 } else if newPhase == .degraded && !model.input.isEmpty && !model.settledAsEmptyStop {

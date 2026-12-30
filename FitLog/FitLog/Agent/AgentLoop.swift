@@ -579,6 +579,9 @@ final class AgentLoop {
                         break
                     }
                 }
+                // A stop mid-stream: a cancelled task's stream iterator returns nil rather than throwing, so the loop above
+                // just ends — without this the round would read as answered and the turn record `completed`.
+                if Task.isCancelled { return .cancelled }
                 // A cut reply wins over everything else this round carried (tool calls, a total over the budget).
                 if limitReached { return .outputLimitReached }
                 return .answered(toolCalls, assistantPayload: assistantPayload)

@@ -205,6 +205,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   follows: "Your question is back in the box — try asking for less at once." When it was not, or for a continuation
   (no question), the first line shows alone. The phase is `degraded`. The keyboard stays down: an empty stop never
   focuses the field, whether or not the question was put back (`CoachModel.settledAsEmptyStop`).
+- **The user's stop.** A turn the user stopped ends `cancelled` with one line at most, no second line and no debug
+  line (`CoachModel.stoppedTurnLine`, `Agent/CoachModelStopped.swift`). A typed turn stopped before any text, card or
+  ask for Health access shows "Stopped — your question is back in the box." when its question was put back, or
+  "Stopped." when newer text in the field kept it out ("Sending, stopping and input focus"); it does not join the
+  thread. A stopped turn that left text keeps it in the thread and shows "Stopped before finishing — this is the
+  partial answer." — the degraded turn's line, one constant (`CoachModel.partialAnswerLine`). One that left a card or
+  an ask for Health access and no text joins the thread with no line; a follow-up the app started (no question) that
+  left nothing shows nothing.
 - **The debug line (debug builds only).** Under the reason line and its second line, in the same style, a line names
   which limit stopped the turn just settled (accessibility identifier `coachStopCauseDebugLine`): "Debug: stopped by
   the step limit (10).", "Debug: stopped by the token budget (300,000)." or "Debug: stopped by the reply length
@@ -220,6 +228,12 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 - `sendButtonState` is `disabled` (empty or whitespace-only field), `send` (text entered) or `stop` (a turn
   running). Tapping stop cancels the turn; the loop records it `cancelled` with any partial text.
+- **A stopped question comes back.** A typed turn stopped before any text, card or ask for Health access puts its
+  question back in the field — only into a blank one, never over text typed since send (the rule the failed path, the
+  empty stop and the cap path share) — and settle restores `input` before it sets the phase. Its lines are in "The
+  screen: states, streaming and markdown".
+- **The keyboard stays down after every stop.** The view resigns focus on the move to `cancelled`, as on `running`,
+  and never focuses the field for it, also when the question was put back.
 - `model.input` is the only copy of the field's text. `startTurn` empties it at once. The view resigns the
   keyboard when a turn starts, so it never sits over a streaming answer; this fixed, on device, a symptom where
   typed text stayed in the field after send (device-verified 2026-09-18).
@@ -227,7 +241,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   phase, which is what the view keys on. A failed turn restores its question but does not re-focus (the
   keyboard would cover the error line); neither does an empty stop (above), which keeps the keyboard down — one that
   started and settled before the screen redrew (so the view never saw `running`) resigns it on its settle instead.
-- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelStopped.swift`, `Views/CoachView.swift`.
 
 ### The empty state and starters
 
@@ -829,7 +843,18 @@ separately, and reuses an exercise's only variation in the current workout. The 
 - `ScriptedAgentProvider` answers with text only, except a `rounds` script (DEBUG simulator builds only): rounds
   taken in order from one queue shared by every turn of the launch, each one named tool call (which the loop really
   runs) or a text answer; once the queue is empty, a short fixed answer. Its `degraded` script streams its text, then
-  ordinary usage and a reply cut at the reply limit; with an empty text it streams no text at all.
+  ordinary usage and a reply cut at the reply limit; with an empty text it streams no text at all. Its `stall` script
+  streams a little of its text, then hangs until cancelled; with an empty text it streams no text at all.
+- `-uitestCoachCancelled`: a settled partial answer the user stopped, with the line production gives it, "Stopped
+  before finishing — this is the partial answer." `CoachScreenshotTests.testCancelled` finds the partial text and reads
+  `coachReasonLine` exactly. Picture: `coach-08-cancelled-dark`.
+- `-uitestCoachStopBeforeAnswer`: idle, granted, question "How did my last session go?", and the `stall` script with
+  no text — the sent turn runs with nothing to show until it is stopped.
+  `CoachScreenshotTests.testStoppedBeforeAnswer_questionBack_keyboardDown` types the question (a software keyboard on
+  screen first), sends, waits for "Thinking…" with the control reading "Stop", taps stop, and reads `coachReasonLine`
+  exactly "Stopped — your question is back in the box."; the question back in the field; no
+  `coachReasonFollowUpLine`, no `coachStopCauseDebugLine`, no `coachRateUp`; and no keyboard, still none after a
+  further two seconds. Picture: `coach-33-stopped-question-back-dark`.
 - `-uitestCoachStoppedEmpty`: idle, granted, question "How did my last session go?", and the `degraded` script with
   no text — the sent turn ends degraded, cause reply length, with nothing to show (an empty stop).
   `CoachScreenshotTests.testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown` types the question (a
@@ -902,7 +927,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The same model on reopen; a turn survives with no view** (C9). →
   `CoachTurnTests.testShellReturnsTheSameCoachModel_soReopeningReattaches`, `testTurnSurvivesWithNoViewAtAll_andCompletes`.
 - **Send/stop has three states** (C8). → `CoachShellTests.testSendButton_*`; UI `testRunning`.
-- **Stop records a cancelled turn.** → `CoachTurnTests.testStopCancelsARunningTurn`. Partial text kept → NO GUARD.
+- **Stop records a cancelled turn.** → `CoachTurnTests.testStopCancelsARunningTurn`.
+- **The user's stop: a typed turn stopped before any text puts its question back only into a blank field, with "Stopped
+  — your question is back in the box.", or keeps newer text with "Stopped.", and joins no thread; a stop after text
+  keeps the text in the thread with "Stopped before finishing — this is the partial answer."; a stopped follow-up
+  that left nothing shows no line; no debug line after a stop.** → `CoachStoppedQuestionBackTests` (P14:
+  `testStopBeforeText_putsTheQuestionBack_withItsLine`, `testStopBeforeText_withNewerText_keepsItAndSaysStopped`,
+  `testStopAfterText_keepsThePartialAnswerWithItsLine`, `testStoppedFollowUp_leavingNothing_showsNoLine`). On screen,
+  with the keyboard down → UI `testStoppedBeforeAnswer_questionBack_keyboardDown` (`coach-33`); the partial answer's
+  line → UI `testCancelled` (`coach-08`). A stop that left only a card or a Health ask (no line) → NO GUARD.
 - **Three live starter groups, no ACT; a tap fills the field** (C12). →
   `CoachShellTests.testStarterGroups_areAllLive_andThereIsNoInertACTGroup`, `testTappingAStarter_fillsTheFieldWithItsPrompt`.
   The empty state → `testEmptyStateShows_onlyWhenIdleAndNothingTyped` (its empty-thread clause → NO GUARD).
@@ -1089,7 +1122,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **A set is added to a finished workout only for a variation already in it, with a dated card; a refused add and a
   waiting add whose variation lost every set give the add line.** → `AgentPastWorkoutAddSetTests`.
 - **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18). An empty stop
-  keeps the keyboard down → UI `testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown`.
+  keeps the keyboard down → UI `testStoppedEmpty_twoLinesAndDebugLine_questionBack_keyboardDown`. A user's stop keeps
+  the keyboard down → UI `testStoppedBeforeAnswer_questionBack_keyboardDown`.
 - **Starter copy is displayed copy (no unit).** → NO GUARD (ui-reviewer checks it).
 - **Coach is unreachable from the logger** (C5). → NO GUARD.
 - **No microphone, no attachments** (C10, C11). → NO GUARD.

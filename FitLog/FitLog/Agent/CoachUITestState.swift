@@ -119,6 +119,12 @@ struct CoachUITestState {
             // ordinary usage and ends cut at the reply limit → degraded, cause reply length, nothing to show.
             return state(.idle, "", nil, .degraded(""), question: "How did my last session go?")
         }
+        if args.contains("-uitestCoachStopBeforeAnswer") {
+            // A USER'S STOP before any text: idle + granted; the test types the question, sends, and taps stop while
+            // "Thinking…" shows. The scripted reply sends no text at all and hangs until cancelled → cancelled, the
+            // question back in the box.
+            return state(.idle, "", nil, .stall(""), question: "How did my last session go?")
+        }
         if args.contains("-uitestCoachCopyCard") {
             // Slice 5 (one-card copy): paired with `-uitestSeedHistory`; the composition seeds ONE copy card for the
             // newest finished session, built by the real plan and words. The `.text` provider answers the one
@@ -164,8 +170,9 @@ struct CoachUITestState {
             return s
         }
         if args.contains("-uitestCoachCancelled") {
-            // A partial answer the user stopped. `.cancelled` was previously unreachable for capture.
-            return state(.cancelled, "Looking at your squat sessions over the last three months,", nil,
+            // A partial answer the user stopped, with the line production's `settle` gives it (`CoachModelStopped.swift`).
+            return state(.cancelled, "Looking at your squat sessions over the last three months,",
+                         "Stopped before finishing — this is the partial answer.",
                          .stall(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachConsentDeclined") {

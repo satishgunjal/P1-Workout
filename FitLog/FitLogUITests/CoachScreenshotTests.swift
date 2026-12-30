@@ -251,13 +251,61 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-25-copy-confirmed-dark")
     }
 
-    // 3f) Cancelled — partial text the user stopped. Previously uncapturable (no launch argument).
+    // 3f) Cancelled — partial text the user stopped, and its line (P15). PLANT: a view that shows no line for a
+    //     cancelled turn → RED.
     @MainActor func testCancelled() throws {
         openCoach("-uitestCoachCancelled")
         let partial = staticText(containing: "Looking at your squat sessions", in: app)
         XCTAssertTrue(partial.waitForExistence(timeout: 10))
         scrollUntilFullyVisible(partial, in: app)
+        let reason = app.staticTexts["coachReasonLine"]
+        XCTAssertTrue(reason.waitForExistence(timeout: UITestWait.element), "the stopped partial answer shows its line")
+        XCTAssertEqual(reason.label, "Stopped before finishing — this is the partial answer.")
+        scrollUntilFullyVisible(reason, in: app)
         shot("coach-08-cancelled-dark")
+    }
+
+    // 3f-2) A USER'S STOP before any text (P15) — a REAL send whose scripted reply sends no text and hangs; the test
+    //       taps stop while "Thinking…" shows. The line "Stopped — your question is back in the box.", the question back
+    //       in the field, no second line, no debug line, nothing in the conversation, and NO keyboard. PLANT: a view
+    //       that shows no line for a cancelled turn, or that focuses the field after a stop → RED.
+    @MainActor func testStoppedBeforeAnswer_questionBack_keyboardDown() throws {
+        openCoach("-uitestCoachStopBeforeAnswer")
+        let question = "How did my last session go?"
+        let field = app.textFields["coachInputField"].exists
+            ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
+        field.tap()
+        field.typeText(question)
+        // PRECONDITION: a software keyboard is up now, so the no-keyboard checks below prove something.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: UITestWait.element),
+                      "a software keyboard is on screen while typing")
+        let send = app.buttons["coachSendButton"]
+        send.tap()
+
+        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: UITestWait.element)
+                      || app.staticTexts["Thinking…"].waitForExistence(timeout: UITestWait.element),
+                      "the turn is running")
+        XCTAssertEqual(send.label, "Stop", "the one control is Stop while the turn runs")
+        send.tap()   // stop
+
+        let reason = app.staticTexts["coachReasonLine"]
+        XCTAssertTrue(reason.waitForExistence(timeout: UITestWait.element), "the stop shows its line")
+        XCTAssertEqual(reason.label, "Stopped — your question is back in the box.")
+        XCTAssertEqual(field.value as? String, question, "the question is back in the box")
+        XCTAssertFalse(app.staticTexts["coachReasonFollowUpLine"].exists, "one line only")
+        XCTAssertFalse(app.staticTexts["coachStopCauseDebugLine"].exists, "no limit stopped the turn — no debug line")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 0,
+                       "no exchange joined the conversation")
+
+        // NO KEYBOARD: it went down on send and nothing raises it again — also not a late refocus.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: UITestWait.element),
+                      "the keyboard is down after the stop")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stays down — the field was not focused")
+
+        scrollUntilFullyVisible(reason, in: app)
+        shot("coach-33-stopped-question-back-dark")
     }
 
     // 3g) The THREAD — several exchanges, oldest at top, newest at bottom (L8).

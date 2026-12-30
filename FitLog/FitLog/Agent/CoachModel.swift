@@ -726,11 +726,11 @@ final class CoachModel {
         }
     }
 
-    /// Put a failed USER turn's question back in the input (E4) — or an empty stop's, or a cap-blocked send's — but
-    /// NEVER over text the user has already typed: the field stays editable while a turn runs, so a non-blank `input`
-    /// here is the user's own newer text and wins. Returns whether the question was restored (the hint is shown only
-    /// when it was).
-    private func restoreQuestionIfInputEmpty(_ question: String) -> Bool {
+    /// Put a failed USER turn's question back in the input (E4) — or an empty stop's, a user's stop's, or a cap-blocked
+    /// send's — but NEVER over text the user has already typed: the field stays editable while a turn runs, so a non-blank
+    /// `input` here is the user's own newer text and wins. Returns whether the question was restored (the hint is shown
+    /// only when it was). Internal, not private: `CoachModelStopped.swift` calls it.
+    func restoreQuestionIfInputEmpty(_ question: String) -> Bool {
         guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         input = question
         return true
@@ -767,7 +767,7 @@ final class CoachModel {
                     }
                     phase = .degraded
                 } else {
-                    phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
+                    phase = .degraded; reason = Self.partialAnswerLine
                 }
             case .failed:
                 // coach.md LOCKED #12: the approved CATEGORY copy, never the raw text (which stays on
@@ -782,7 +782,9 @@ final class CoachModel {
                 }
                 phase = .failed
             case .cancelled:
-                phase = .cancelled; reason = nil
+                // The user's stop (`CoachModelStopped.swift`): its line; a question put back BEFORE the phase is set.
+                reason = stoppedTurnLine(turn, proposals: settledProposals, askedForHealth: askedForHealth)
+                phase = .cancelled
             case .none:
                 phase = .idle; reason = nil
             }
