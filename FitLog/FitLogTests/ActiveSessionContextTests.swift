@@ -35,7 +35,16 @@ final class ActiveSessionContextTests: XCTestCase {
                       sets: [.init(id: a, label: "60 kg × 5"),
                              .init(id: b, label: "62.5 kg × 5", newPRKinds: [.e1RM, .heaviest, .volume])]),
                 .init(variation: "Squat", variationKey: "squat|bar=high|stance=medium",
-                      sets: [.init(id: c, label: "100 kg × 5")])])
+                      sets: [.init(id: c, label: "100 kg × 5")])],
+            // The totals of these sets (decision 26): the whole workout, then each exercise in first-set order.
+            totals: WorkoutTotals(workingCount: 3, warmupCount: 0, volumeKg: 1112.5, hadUnweighted: false,
+                                  excludedCount: 0),
+            exerciseTotals: [
+                .init(exercise: "Bench Press", totals: WorkoutTotals(workingCount: 2, warmupCount: 0, volumeKg: 612.5,
+                                                                     hadUnweighted: false, excludedCount: 0)),
+                .init(exercise: "Squat", totals: WorkoutTotals(workingCount: 1, warmupCount: 0, volumeKg: 500,
+                                                               hadUnweighted: false, excludedCount: 0))],
+            displayUnit: "kg")
         // RECONCILED (follow-up bh, 2026-10-06): "Started:" was the raw UTC instant ("1970-01-01T00:00:00Z"); it is now
         // the user's local start time, through SessionFormatting.startTimeLabel — here a start "today" (fixed clock, UTC,
         // en_US) reads as the time of day. Exact text kept; the system's narrow no-break space before "AM" is normalised.
@@ -43,6 +52,10 @@ final class ActiveSessionContextTests: XCTestCase {
         ACTIVE WORKOUT SESSION
         Session id: 11111111-1111-1111-1111-111111111111
         Started: 12:00 AM
+        Totals so far: 3 working sets · 1112.5 kg · 60 min
+        By exercise:
+          Bench Press · 2 working sets · 612.5 kg
+          Squat · 1 working set · 500 kg
         Logged so far:
         To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.
         To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note.

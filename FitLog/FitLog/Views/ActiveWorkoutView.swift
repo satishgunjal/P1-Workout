@@ -513,7 +513,7 @@ struct ActiveWorkoutView: View {
         let t = exerciseTotals
         return VStack(alignment: .leading, spacing: 2) {
             Text(ActiveWorkoutTotalsLine.line(
-                exercise: currentExercise?.name ?? "Exercise", working: t.working, warmup: t.warmup,
+                exercise: currentExercise?.name ?? "Exercise", working: t.workingCount, warmup: t.warmupCount,
                 volumeKg: t.volumeKg, hadUnweighted: t.hadUnweighted, displayUnit: displayUnit))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -910,22 +910,10 @@ struct ActiveWorkoutView: View {
         displayUnit == "lbs" ? 0.5 : 0.25
     }
 
-    // Exercise-level sums (all variations) for the totals strip; its line is `ActiveWorkoutTotalsLine`.
-    private var exerciseTotals: (working: Int, warmup: Int, volumeKg: Double, hadUnweighted: Bool, excludedCount: Int) {
-        let working = loggedSetsForExercise.filter { $0.setKind == "working" }
-        let warmup = loggedSetsForExercise.filter { $0.setKind == "warmup" }.count
-        var volumeKg = 0.0
-        var hadUnweighted = false   // ANY working set that contributed no kg (stack/band OR reps-only)
-        for set in working {
-            if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
-                volumeKg += moved * Double(set.reps)
-            } else {
-                hadUnweighted = true
-            }
-        }
-        // Note count is STACK/BAND ONLY (the reps-only case is NOT "(stack/band)" — it only ends the line early).
-        let excluded = repo.excludedWorkingSetCount(loggedSetsForExercise)
-        return (working.count, warmup, volumeKg, hadUnweighted, excluded)
+    // Exercise-level sums (all variations) for the totals strip — the shared `WorkoutTotals`, which Coach's block also
+    // uses; its line is `ActiveWorkoutTotalsLine`.
+    private var exerciseTotals: WorkoutTotals {
+        WorkoutTotals.of(loggedSetsForExercise, bodyweightKg: session.bodyweightKg, repo: repo)
     }
 
     private var bodyweightInputLabel: String {
@@ -1546,28 +1534,21 @@ private struct LoggerVariationCard: View {
 
     private var workingSets: [WorkoutSet] { sets.filter { $0.setKind == "working" } }
 
-    /// STACK/BAND working sets omitted from this exercise's kg volume — same definition as the session-level
-    /// excludedNonKgSetCount (via the repo), scoped per-exercise. Feeds the note; NOT the reps-only case.
-    private var excludedWorkingSetCount: Int {
-        repo.excludedWorkingSetCount(sets)
-    }
+    /// This variation's sums — the shared `WorkoutTotals` the strip and Coach's block use.
+    private var totals: WorkoutTotals { WorkoutTotals.of(sets, bodyweightKg: bodyweightKg, repo: repo) }
 
-    /// The worded excluded-volume note (nil when no stack/band set) — a separate line, matching SessionRow /
-    /// the session surfaces, instead of the old inline "*" suffix.
+    /// The worded excluded-volume note (nil when no stack/band working set; NOT the reps-only case) — a separate line,
+    /// matching SessionRow / the session surfaces, instead of the old inline "*" suffix.
     private var excludedVolumeNote: String? {
-        SetFormatting.excludedVolumeNote(excludedWorkingSetCount)
+        SetFormatting.excludedVolumeNote(totals.excludedCount)
     }
 
+    /// "—" with no working sets, or with 0 kg while some working set brought no kg (stack/band OR reps-only).
     private var volumeLabel: String {
-        var kg = 0.0
-        var hadUnweighted = false   // ANY set contributing no kg (stack/band OR reps-only) — drives "—"
-        for s in workingSets {
-            if let m = repo.movedLoadKg(for: s, bodyweightKg: bodyweightKg) { kg += m * Double(s.reps) }
-            else { hadUnweighted = true }
-        }
-        if workingSets.isEmpty { return "—" }
-        if kg == 0 && hadUnweighted { return "—" }
-        let v = UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: displayUnit))
+        let t = totals
+        if t.workingCount == 0 { return "—" }
+        if t.volumeKg == 0 && t.hadUnweighted { return "—" }
+        let v = UnitConversion.formatValue(UnitConversion.toDisplay(t.volumeKg, unit: displayUnit))
         return "\(v) \(displayUnit)"
     }
 

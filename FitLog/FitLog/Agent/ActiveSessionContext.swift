@@ -63,18 +63,65 @@ struct ActiveSessionContext: Equatable {
         var setCount: Int { sets.count }
     }
 
+    /// One EXERCISE's totals (all its variations together — what the logger's strip sums for that exercise): its
+    /// display name (the same name the entries use) and the shared `WorkoutTotals` of its sets.
+    struct ExerciseTotals: Equatable {
+        let exercise: String
+        let totals: WorkoutTotals
+    }
+
     let sessionID: UUID
     let startedAt: Date
     /// Variations in FIRST-APPEARANCE order (the order their earliest set appears in the session, i.e.
     /// ascending `orderIndex`), matching `get_session_detail`'s variation ordering. Grouping is by the
     /// canonical `variationKey`, so two variations of one exercise are separate entries.
     let entries: [Entry]
+    /// The whole workout's totals (`WorkoutTotals.of` over all its sets) — nil renders no totals lines.
+    let totals: WorkoutTotals?
+    /// Per-exercise totals, exercises in the order of their first set (lowest `orderIndex`).
+    let exerciseTotals: [ExerciseTotals]
+    /// The display unit the totals' volumes are written in.
+    let displayUnit: String
+
+    init(sessionID: UUID, startedAt: Date, entries: [Entry], totals: WorkoutTotals? = nil,
+         exerciseTotals: [ExerciseTotals] = [], displayUnit: String = "kg") {
+        self.sessionID = sessionID
+        self.startedAt = startedAt
+        self.entries = entries
+        self.totals = totals
+        self.exerciseTotals = exerciseTotals
+        self.displayUnit = displayUnit
+    }
+
+    /// The totals lines between "Started:" and "Logged so far:" (decision 26) — every figure from the logger's own
+    /// functions: "Totals so far: {set count} · {volume} · {m} min" (the volume left out with its separator exactly
+    /// when `ActiveWorkoutTotalsLine.volumeText` is nil; m = whole minutes from the start to `now`), the
+    /// excluded-volume note when stack/band working sets are left out, "By exercise:", and per exercise two spaces
+    /// and `ActiveWorkoutTotalsLine.line`. None without totals.
+    private func totalsLines(now: Date) -> [String] {
+        guard let t = totals else { return [] }
+        let volume = ActiveWorkoutTotalsLine.volumeText(volumeKg: t.volumeKg, hadUnweighted: t.hadUnweighted,
+                                                        workingCount: t.workingCount, displayUnit: displayUnit)
+        let minutes = Int(now.timeIntervalSince(startedAt)) / 60
+        let parts = [ActiveWorkoutTotalsLine.countText(working: t.workingCount, warmup: t.warmupCount)]
+            + [volume].compactMap { $0 } + ["\(minutes) min"]
+        var lines = ["Totals so far: " + parts.joined(separator: " \u{00B7} ")]
+        if let note = SetFormatting.excludedVolumeNote(t.excludedCount) { lines.append(note) }
+        lines.append("By exercise:")
+        for e in exerciseTotals {
+            lines.append("  " + ActiveWorkoutTotalsLine.line(
+                exercise: e.exercise, working: e.totals.workingCount, warmup: e.totals.warmupCount,
+                volumeKg: e.totals.volumeKg, hadUnweighted: e.totals.hadUnweighted, displayUnit: displayUnit))
+        }
+        return lines
+    }
 
     /// The pure formatter → the injected block string. `nil` (no active session) → the EXACT single line
     /// "No active workout session."; otherwise the multi-line ACTIVE WORKOUT SESSION block. This is the
     /// ONLY place the block text is authored. Each variation lists its sets IN ORDER, each set's id present
     /// with a load×reps hint, so the model can target change_set_rir/edit_set/delete_set by a real id. A set that
-    /// newly sets records carries " · new PR: {kinds}" after its label and before its id (`newPRMark`).
+    /// newly sets records carries " · new PR: {kinds}" after its label and before its id (`newPRMark`). A workout with
+    /// sets and totals gains the totals lines (`totalsLines(now:)`) between "Started:" and "Logged so far:".
     ///
     /// "Started:" is the user's LOCAL start time, through the same helper as the "already active" card
     /// (`SessionFormatting.startTimeLabel`, follow-up bh): the model copies this line into answers the user reads, so it
@@ -89,9 +136,10 @@ struct ActiveSessionContext: Equatable {
         Started: \(SessionFormatting.startTimeLabel(ctx.startedAt, now: now, timeZone: timeZone, locale: locale))
         """
         guard !ctx.entries.isEmpty else { return header + "\nLogged so far: nothing logged yet" }
-        var lines = [header, "Logged so far:",
-                     "To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.",
-                     "To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note."]
+        var lines = [header] + ctx.totalsLines(now: now)
+        lines += ["Logged so far:",
+                  "To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.",
+                  "To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note."]
         for entry in ctx.entries {
             let n = entry.sets.count
             lines.append("  \(entry.variation) [\(entry.variationKey)]: \(n) set\(n == 1 ? "" : "s")")
@@ -160,6 +208,23 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
             }
             return ActiveSessionContext.Entry(variation: name, variationKey: key, sets: refs)
         }
-        return ActiveSessionContext(sessionID: session.id, startedAt: session.startedAt, entries: entries)
+
+        // The totals lines: the logger's shared function over all the sets (the whole workout) and over each
+        // exercise's sets (every variation together), exercises in the order of their first set.
+        var exerciseOrder: [String] = []
+        var setsByExercise: [String: [WorkoutSet]] = [:]
+        for set in sets {
+            if setsByExercise[set.exerciseID] == nil { exerciseOrder.append(set.exerciseID) }
+            setsByExercise[set.exerciseID, default: []].append(set)
+        }
+        let bodyweight = session.bodyweightKg
+        let exerciseTotals = exerciseOrder.map { id in
+            ActiveSessionContext.ExerciseTotals(
+                exercise: ExerciseCatalog.exercise(id: id)?.name ?? id,
+                totals: WorkoutTotals.of(setsByExercise[id] ?? [], bodyweightKg: bodyweight, repo: repo))
+        }
+        return ActiveSessionContext(sessionID: session.id, startedAt: session.startedAt, entries: entries,
+                                    totals: WorkoutTotals.of(sets, bodyweightKg: bodyweight, repo: repo),
+                                    exerciseTotals: exerciseTotals, displayUnit: unit)
     }
 }

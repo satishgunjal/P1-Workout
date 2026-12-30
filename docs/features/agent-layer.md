@@ -626,7 +626,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 2. **The active-session block** (live loop only) — a system message: `No active workout session.`, or the
    session's id, its start — the user's LOCAL start time through `SessionFormatting.startTimeLabel` (the time of day
    when it was today, or `dateLabel` plus the time for an earlier day; the same text as the "already active" card,
-   since the model can repeat it to the user) — and, per variation in first-appearance order, the catalog name, the
+   since the model can repeat it to the user) — then, for a workout with at least one set, its totals (below) — and,
+   after "Logged so far:", per variation in first-appearance order, the catalog name, the
    bracketed `[variationKey]`, the set count and each set's line (`SetFormatting.agentSetLine`: load × reps in
    the display unit, `· warmup`, `· RIR n`) with its id. A WORKING set that newly sets records — strictly greater
    than every finished working set of its variation and every earlier working set of this workout
@@ -638,6 +639,20 @@ All code paths are under `FitLog/FitLog/` unless stated.
    `ActiveSessionContextTests.testFormatter_activeSession_exactBlock`. Two header lines name `change_set_rir`, `edit_set` and
    `delete_set` as the consumers of set ids, and `write_exercise_note` as the consumer of `[variationKey]`. It is
    the only in-turn source of active-session set ids. Built fresh each turn; never stored.
+   **The totals lines** sit between "Started:" and "Logged so far:", in this order: `Totals so far: {set count} ·
+   {volume} · {m} min`, where the set count is `ActiveWorkoutTotalsLine.countText` of the whole workout's working and
+   warm-up counts, the volume is `ActiveWorkoutTotalsLine.volumeText` (left out together with its " · " exactly when
+   that is nil — no working sets, or 0 kg with some working set unweighable) and m is the whole minutes from the
+   start to the formatter's injected `now`; when stack or band working sets are left out of the volume, one line of
+   exactly `SetFormatting.excludedVolumeNote` (e.g. "1 set not counted (stack/band)"); the line `By exercise:`; and,
+   per EXERCISE (all its variations together, what the logger's strip sums for it) in the order of its first set, two
+   spaces and exactly `ActiveWorkoutTotalsLine.line` for that exercise's sets, under the same name the entries use.
+   Every figure comes from the logger's shared function `WorkoutTotals.of` (`Utilities/WorkoutTotals.swift`, the one
+   the totals strip and the variation cards' volume call), over the session's sets with its stored body weight, in
+   the display unit; `StoreActiveSessionContext.current()` fills `ActiveSessionContext.totals`, `exerciseTotals` and
+   `displayUnit`, and `block(for:)` writes the lines. A workout with no set keeps `Logged so far: nothing logged yet`
+   and has none of these lines, and a context built without totals renders none. Guarded by
+   `ActiveSessionContextTotalsTests` and `WorkoutTotalsTests` (P23).
 3. **The date anchor** — `Today is <yyyy-MM-dd> (<Weekday>).`, from the injectable clock, in the same date
    format the tools use. The rule for using it lives in the base prompt.
 4. **The conversation window** (below).

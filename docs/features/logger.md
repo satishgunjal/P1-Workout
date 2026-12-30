@@ -113,9 +113,13 @@ with some working set unweighable (stack, band or the reps-only fallback) — so
 ("Bench Press · 1 warmup set", "Lat Pulldown · 1 working set"), never with "—". A real volume above 0 shows also
 when some sets were stack or band. The line's Text carries the identifier `loggerTotalsStripLine`, the strip's
 excluded-volume note `loggerTotalsStripNote`.
-Files: `Views/ActiveWorkoutView.swift` (`exerciseTotalsStrip`, `exerciseTotals` — the sums only),
-`Views/ActiveWorkoutTotalsLine.swift` (`ActiveWorkoutTotalsLine` — the line), `Utilities/SetFormatting.swift`,
-`Repository/WorkoutRepository.swift` (`excludedWorkingSetCount`).
+Files: `Views/ActiveWorkoutView.swift` (`exerciseTotalsStrip`; `exerciseTotals` and the variation card's
+`volumeLabel` and excluded-volume note, which call the shared function), `Utilities/WorkoutTotals.swift`
+(`WorkoutTotals.of` — the shared function: working and warm-up counts, the volume over working sets, whether a
+working set brought no kg, the stack/band working sets left out; the strip, the variation cards' volume and Coach's
+active-workout block call it), `Views/ActiveWorkoutTotalsLine.swift` (`ActiveWorkoutTotalsLine` — the line, and
+`countText`, its set-count words), `Utilities/SetFormatting.swift`, `Repository/WorkoutRepository.swift`
+(`movedLoadKg`, `excludedWorkingSetCount`).
 
 ### Logging, RIR and rest
 Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
@@ -330,8 +334,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   separator the middle dot with one space each side → `LoggerTotalsStripLineTests`. On screen, on
   `-uitestSeedLastTime` — one warm-up ("Bench Press · 1 warmup set", nothing reading "0 working sets"), then a
   working set 175 × 7 ("Bench Press · 1 set · 1 warmup · 1225 lbs"), then a Lat Pulldown stack working set
-  ("Lat Pulldown · 1 working set", the note "1 set not counted (stack/band)") → UI `LoggerTotalsStripUITests`. That
-  the view feeds the line the right sums (`exerciseTotals`) → the UI test only (the view is not unit-testable).
+  ("Lat Pulldown · 1 working set", the note "1 set not counted (stack/band)") → UI `LoggerTotalsStripUITests`. The
+  sums themselves (`WorkoutTotals.of`: counts, the volume over working sets only, the unweighable flag, the
+  stack/band count) → `WorkoutTotalsTests`; that the view feeds them to the line (`exerciseTotals`) → the UI test
+  only (the view is not unit-testable).
 - **Discard and finish return to Today; the cover never strands** (LG18, LG19) → UI `DiscardWorkoutUITests`
   (empty discard, discard with a set, finish).
 - **The finish sheet's chips: each counts its own exercise's sets through `SetFormatting.setCountText`, and they

@@ -26,11 +26,17 @@ enum ActiveWorkoutTotalsLine {
         return "\(UnitConversion.formatValue(UnitConversion.toDisplay(volumeKg, unit: displayUnit))) \(displayUnit)"
     }
 
-    /// The line from its parts: exercise, the set count, and the volume only when non-nil.
-    static func text(exercise: String, working: Int, warmup: Int, volumeText: String?) -> String {
-        let count = warmup == 0
+    /// The set-count words: "N working set(s)" with no warm-up, else the shared count text naming the warm-ups.
+    /// Also the count of the "Totals so far:" line of Coach's active-workout block.
+    static func countText(working: Int, warmup: Int) -> String {
+        warmup == 0
             ? SetFormatting.setCountLabel(working, working: true)
             : SetFormatting.setCountText(working: working, warmup: warmup)
+    }
+
+    /// The line from its parts: exercise, the set count, and the volume only when non-nil.
+    static func text(exercise: String, working: Int, warmup: Int, volumeText: String?) -> String {
+        let count = countText(working: working, warmup: warmup)
         return ([exercise, count] + [volumeText].compactMap { $0 }).joined(separator: " \u{00B7} ")
     }
 

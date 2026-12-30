@@ -1,6 +1,6 @@
 # Ceilings for app Swift files over 1,000 lines — LOCKED, see CLAUDE.md Code style.
 # Only lower or remove an entry; raising or adding one is the operator's decision alone.
-1874 FitLog/FitLog/Views/ActiveWorkoutView.swift
+1855 FitLog/FitLog/Views/ActiveWorkoutView.swift
 1194 FitLog/FitLog/Agent/ConfirmedAgentWrite.swift
 1283 FitLog/FitLog/Repository/WorkoutRepository.swift
 1005 FitLog/FitLog/Utilities/UITestSeed.swift
