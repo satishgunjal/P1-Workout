@@ -53,12 +53,34 @@ final class AgentDomainTests: XCTestCase {
 
         let summary = AgentTrainingSummary(
             sessionCount: 2, from: "2026-08-12", to: "2026-08-14",
-            perExerciseSessionCounts: [], totalVolume: 4486.5, volumeIsPartial: true,
+            perExerciseSessionCounts: [AgentExerciseSessionCount(exerciseId: "bench_press", name: "Bench Press",
+                                                                 sessions: 2, workingSets: 7,
+                                                                 volume: 1885.4444444444443, excludedSetCount: 1)],
+            totalVolume: 4486.5, volumeIsPartial: true,
             excludedSetCount: 3, excludedVolumeNote: "3 sets not counted (stack/band)",
             sessions: [AgentSessionDate(date: "2026-08-14",
                                         sessionId: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)],
-            sessionsNote: nil)
+            sessionsNote: nil,
+            period: AgentPeriodDays(name: "custom", from: "2026-08-01", to: "2026-08-17"),
+            workingSetCount: 11, trainedMinutes: 97,
+            averages: AgentPerWorkoutAverages(workingSets: 5.5, minutes: 48.53333333333333, volume: 2243.3000000000002))
         XCTAssertEqual(summary.jsonObject(unit: unit)["totalVolumeLbs"] as? Double, 4486.5)
+        // The period figures are echoed as given — no recount, no re-division, no rounding.
+        let encoded = summary.jsonObject(unit: unit)
+        XCTAssertEqual(encoded["workingSetCount"] as? Int, 11)
+        XCTAssertEqual(encoded["trainedMinutes"] as? Int, 97)
+        let period = encoded["period"] as? [String: Any]
+        XCTAssertEqual(period?["name"] as? String, "custom")
+        XCTAssertEqual(period?["from"] as? String, "2026-08-01")
+        XCTAssertEqual(period?["to"] as? String, "2026-08-17")
+        let averages = encoded["averagesPerWorkout"] as? [String: Any]
+        XCTAssertEqual(averages?["workingSets"] as? Double, 5.5)
+        XCTAssertEqual(averages?["minutes"] as? Double, 48.53333333333333, "an average is not rounded by the type")
+        XCTAssertEqual(averages?["volumeLbs"] as? Double, 2243.3000000000002)
+        let exercise = (encoded["perExerciseSessionCounts"] as? [[String: Any]])?.first
+        XCTAssertEqual(exercise?["workingSets"] as? Int, 7)
+        XCTAssertEqual(exercise?["volumeLbs"] as? Double, 1885.4444444444443, "the exercise volume is echoed")
+        XCTAssertEqual(exercise?["excludedSetCount"] as? Int, 1)
         XCTAssertEqual(summary.jsonObject(unit: unit)["volumeIsPartial"] as? Bool, true)
         XCTAssertEqual(summary.jsonObject(unit: unit)["excludedSetCount"] as? Int, 3, "the count is echoed as given")
         XCTAssertEqual(summary.jsonObject(unit: unit)["excludedVolumeNote"] as? String, "3 sets not counted (stack/band)",
@@ -72,7 +94,13 @@ final class AgentDomainTests: XCTestCase {
         let capped = AgentTrainingSummary(
             sessionCount: 200, from: "d", to: "d", perExerciseSessionCounts: [],
             totalVolume: 0, volumeIsPartial: false, excludedSetCount: 0, excludedVolumeNote: nil, sessions: [],
-            sessionsNote: "Showing the 120 most recent of 200 sessions.")
+            sessionsNote: "Showing the 120 most recent of 200 sessions.",
+            period: AgentPeriodDays(name: "all", from: nil, to: nil), workingSetCount: 0, trainedMinutes: 0,
+            averages: AgentPerWorkoutAverages(workingSets: 0, minutes: 0, volume: nil))
+        XCTAssertEqual((capped.jsonObject(unit: unit)["period"] as? [String: Any])?.count, 1,
+                       "all has no first or last day: only its name")
+        XCTAssertNil((capped.jsonObject(unit: unit)["averagesPerWorkout"] as? [String: Any])?["volumeLbs"],
+                     "a nil average volume is absent")
         XCTAssertEqual(capped.jsonObject(unit: unit)["sessionsTruncated"] as? Bool, true)
         XCTAssertNotNil(capped.jsonObject(unit: unit)["sessionsNote"])
         XCTAssertEqual(capped.jsonObject(unit: unit)["excludedSetCount"] as? Int, 0, "a zero count is still present")
@@ -89,10 +117,16 @@ final class AgentDomainTests: XCTestCase {
     /// type does not convert, so the number is whatever the builder put in it.
     func testEncoders_doNotConvertBetweenUnits() {
         let summary = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d",
-                                           perExerciseSessionCounts: [], totalVolume: 100,
+                                           perExerciseSessionCounts: [AgentExerciseSessionCount(
+                                               exerciseId: "bench_press", name: "Bench Press", sessions: 1,
+                                               workingSets: 3, volume: 100, excludedSetCount: 0)],
+                                           totalVolume: 100,
                                            volumeIsPartial: false, excludedSetCount: 2,
                                            excludedVolumeNote: "2 sets not counted (stack/band)",
-                                           sessions: [], sessionsNote: nil)
+                                           sessions: [], sessionsNote: nil,
+                                           period: AgentPeriodDays(name: "last_7_days", from: "d", to: "d"),
+                                           workingSetCount: 3, trainedMinutes: 40,
+                                           averages: AgentPerWorkoutAverages(workingSets: 3, minutes: 40, volume: 100))
         let kg = summary.jsonObject(unit: .kilograms)
         let lbs = summary.jsonObject(unit: .pounds)
         XCTAssertEqual(kg["totalVolumeKg"] as? Double, 100)
@@ -101,10 +135,23 @@ final class AgentDomainTests: XCTestCase {
         for json in [kg, lbs] {
             XCTAssertEqual(json["excludedSetCount"] as? Int, 2, "a set count is unit-free — the same in both units")
             XCTAssertEqual(json["excludedVolumeNote"] as? String, "2 sets not counted (stack/band)")
+            XCTAssertEqual(json["workingSetCount"] as? Int, 3, "unit-free")
+            XCTAssertEqual(json["trainedMinutes"] as? Int, 40, "minutes are never converted")
         }
+        XCTAssertEqual((kg["averagesPerWorkout"] as? [String: Any])?["volumeKg"] as? Double, 100)
+        XCTAssertEqual((lbs["averagesPerWorkout"] as? [String: Any])?["volumeLbs"] as? Double, 100,
+                       "the average volume stays 100 in either unit — only its key changes")
+        XCTAssertNil((lbs["averagesPerWorkout"] as? [String: Any])?["volumeKg"])
+        let lbsExercise = (lbs["perExerciseSessionCounts"] as? [[String: Any]])?.first
+        XCTAssertEqual(lbsExercise?["volumeLbs"] as? Double, 100)
+        XCTAssertNil(lbsExercise?["volumeKg"], "no stale kg key on an exercise entry")
+        XCTAssertNil(lbsExercise?["excludedSetCount"], "a zero exercise count is absent")
         let noNote = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d", perExerciseSessionCounts: [],
                                           totalVolume: 100, volumeIsPartial: false, excludedSetCount: 0,
-                                          excludedVolumeNote: nil, sessions: [], sessionsNote: nil)
+                                          excludedVolumeNote: nil, sessions: [], sessionsNote: nil,
+                                          period: AgentPeriodDays(name: "all", from: nil, to: nil),
+                                          workingSetCount: 1, trainedMinutes: 0,
+                                          averages: AgentPerWorkoutAverages(workingSets: 1, minutes: 0, volume: 100))
         XCTAssertNil(noNote.jsonObject(unit: .pounds)["excludedVolumeNote"], "nil → absent in either unit")
         XCTAssertEqual(kg["unit"] as? String, "kg")
         XCTAssertEqual(lbs["unit"] as? String, "lbs")

@@ -87,6 +87,17 @@ final class AgentToolGoldenTests: XCTestCase {
         DateFormatter.localDayKey(from: now.addingTimeInterval(Double(-daysAgo) * 86_400))
     }
 
+    /// The day `daysBack` calendar days before the day of `now`, counted with Calendar.current — the day keys of
+    /// last_90_days's `period` (89 days back, and the day of now).
+    private func calendarDay(_ daysBack: Int) -> String {
+        DateFormatter.localDayKey(from: Calendar.current.date(byAdding: .day, value: -daysBack, to: now) ?? now)
+    }
+
+    /// The `period` a last_90_days result carries.
+    private var last90Period: String {
+        #""period":{"from":"\#(calendarDay(89))","name":"last_90_days","to":"\#(calendarDay(0))"}"#
+    }
+
     // MARK: - The goldens
     //
     // Captured from the PRE-REFACTOR registry on 2026-08-21 and pasted verbatim. Only the day keys are
@@ -126,18 +137,23 @@ final class AgentToolGoldenTests: XCTestCase {
         let sessions = #""sessions":[{"date":"\#(day(3))","sessionId":"11111111-1111-1111-1111-111111111111"},{"date":"\#(day(5))","sessionId":"22222222-2222-2222-2222-222222222222"}]"#
         // `excludedSetCount` (the range's stack/band working sets — none here) sorts between "dateSpan" and
         // "perExerciseSessionCounts"; with nothing excluded there is no `excludedVolumeNote`.
-        let kg = "{\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeKg\":2035,\"unit\":\"kg\",\"volumeIsPartial\":false}"
-        let lbs = "{\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeLbs\":4486.5,\"unit\":\"lbs\",\"volumeIsPartial\":false}"
-        try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_3_months"}"#, kg)
-        try await expect(ctx, "lbs", "get_training_summary", #"{"range":"last_3_months"}"#, lbs)
+        // The period figures: 4 working sets, 50 + 40 = 90 minutes; per workout 2 sets, 45 minutes and
+        // 2035 / 2 = 1017.5 kg — or, in lbs, 4486.5 / 2 = 2243.25 → 2243.3, which JSONSerialization prints as the
+        // exact Double, 2243.3000000000002. Per exercise: bench 2 sets, 855 kg (1885 lbs); pull-up 2 sets, 1180 kg
+        // (2601.5 lbs). `period` names the days of last_90_days.
+        let kg = "{\"averagesPerWorkout\":{\"minutes\":45,\"volumeKg\":1017.5,\"workingSets\":2},\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1,\"volumeKg\":855,\"workingSets\":2},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1,\"volumeKg\":1180,\"workingSets\":2}],\(last90Period),\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeKg\":2035,\"trainedMinutes\":90,\"unit\":\"kg\",\"volumeIsPartial\":false,\"workingSetCount\":4}"
+        let lbs = "{\"averagesPerWorkout\":{\"minutes\":45,\"volumeLbs\":2243.3000000000002,\"workingSets\":2},\(span),\"excludedSetCount\":0,\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1,\"volumeLbs\":1885,\"workingSets\":2},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1,\"volumeLbs\":2601.5,\"workingSets\":2}],\(last90Period),\"sessionCount\":2,\(sessions),\"status\":\"data\",\"totalVolumeLbs\":4486.5,\"trainedMinutes\":90,\"unit\":\"lbs\",\"volumeIsPartial\":false,\"workingSetCount\":4}"
+        try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_90_days"}"#, kg)
+        try await expect(ctx, "lbs", "get_training_summary", #"{"range":"last_90_days"}"#, lbs)
     }
 
     func testGolden_notedSessions() async throws {
         let ctx = try makeContext(); try seed(ctx)
-        let kg = "{\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":855},{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":1180}],\"status\":\"data\",\"totalMatched\":2}"
-        let lbs = "{\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":1885},{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":2601.5}],\"status\":\"data\",\"totalMatched\":2}"
-        try await expect(ctx, "kg", "get_noted_sessions", #"{"range":"last_3_months"}"#, kg)
-        try await expect(ctx, "lbs", "get_noted_sessions", #"{"range":"last_3_months"}"#, lbs)
+        // `period` (the days of last_90_days) sorts first.
+        let kg = "{\(last90Period),\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":855},{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":1180}],\"status\":\"data\",\"totalMatched\":2}"
+        let lbs = "{\(last90Period),\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":1885},{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":2601.5}],\"status\":\"data\",\"totalMatched\":2}"
+        try await expect(ctx, "kg", "get_noted_sessions", #"{"range":"last_90_days"}"#, kg)
+        try await expect(ctx, "lbs", "get_noted_sessions", #"{"range":"last_90_days"}"#, lbs)
     }
 
     func testGolden_sessionDetail_loadedLift() async throws {
@@ -177,14 +193,16 @@ final class AgentToolGoldenTests: XCTestCase {
 
     func testGolden_variationTrend() async throws {
         let ctx = try makeContext(); try seed(ctx)
-        let benchArgs = { (m: String) in "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(self.benchKey)\",\"metric\":\"\(m)\",\"range\":\"last_3_months\"}" }
-        try await expect(ctx, "kg", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":76}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
-        try await expect(ctx, "lbs", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\"series\":[{\"date\":\"\(day(3))\",\"valueLbs\":167.5}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
-        try await expect(ctx, "kg", "get_variation_trend", benchArgs("volume"), "{\"exerciseId\":\"bench_press\",\"metric\":\"volume\",\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":855}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+        // Each result carries `period` (the days of last_90_days), sorted between "metric" and "series".
+        let period = last90Period
+        let benchArgs = { (m: String) in "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(self.benchKey)\",\"metric\":\"\(m)\",\"range\":\"last_90_days\"}" }
+        try await expect(ctx, "kg", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\(period),\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":76}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+        try await expect(ctx, "lbs", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\(period),\"series\":[{\"date\":\"\(day(3))\",\"valueLbs\":167.5}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+        try await expect(ctx, "kg", "get_variation_trend", benchArgs("volume"), "{\"exerciseId\":\"bench_press\",\"metric\":\"volume\",\(period),\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":855}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
 
-        let pullArgs = { (m: String) in "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(self.pullKey)\",\"metric\":\"\(m)\",\"range\":\"last_3_months\"}" }
-        try await expect(ctx, "kg", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\"series\":[{\"date\":\"\(day(5))\",\"valueKg\":10}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
-        try await expect(ctx, "lbs", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\"series\":[{\"date\":\"\(day(5))\",\"valueLbs\":22}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
+        let pullArgs = { (m: String) in "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(self.pullKey)\",\"metric\":\"\(m)\",\"range\":\"last_90_days\"}" }
+        try await expect(ctx, "kg", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\(period),\"series\":[{\"date\":\"\(day(5))\",\"valueKg\":10}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
+        try await expect(ctx, "lbs", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\(period),\"series\":[{\"date\":\"\(day(5))\",\"valueLbs\":22}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
     }
 
     // MARK: - Build 7b tools
@@ -256,9 +274,12 @@ final class AgentToolGoldenTests: XCTestCase {
     func testGolden_unavailableAndErrorStates() async throws {
         let ctx = try makeContext(); try seed(ctx)
         try await expect(ctx, "kg", "get_variation_trend",
-                                     "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"last_3_months\"}", #"{"message":"e1RM is not defined for Pull-up (a bodyweight-added exercise). Use heaviest_load or volume.","status":"unavailable"}"#)
+                                     "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"last_90_days\"}", #"{"message":"e1RM is not defined for Pull-up (a bodyweight-added exercise). Use heaviest_load or volume.","status":"unavailable"}"#)
         try await expect(ctx, "kg", "get_variation_trend",
                                      #"{"exerciseId":"nope","variationKey":"x","metric":"volume","range":"all"}"#, #"{"message":"Unknown exercise id 'nope'. Call list_exercises for valid ids.","status":"unavailable"}"#)
+        // A valid exercise and metric with a range value that no longer exists: refused, never a default period.
+        try await expect(ctx, "kg", "get_variation_trend",
+                                     "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(benchKey)\",\"metric\":\"volume\",\"range\":\"last_3_months\"}", #"{"message":"Unknown period 'last_3_months'. Use this_week, last_week, this_month, last_month, this_year, last_year, last_7_days, last_30_days, last_90_days, last_365_days or all — or pass from and to.","status":"unavailable"}"#)
         try await expect(ctx, "kg", "no_such_tool", "{}", #"{"message":"unknown tool 'no_such_tool'","status":"error"}"#)
     }
 
@@ -267,6 +288,8 @@ final class AgentToolGoldenTests: XCTestCase {
         try await expect(ctx, "kg", "list_exercises", "{}", #"{"message":"No finished workouts logged yet.","status":"empty"}"#)
         try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_month"}"#, #"{"message":"No finished sessions in this range.","status":"empty"}"#)
         try await expect(ctx, "kg", "get_noted_sessions", #"{"range":"last_month"}"#, #"{"message":"No sessions with notes in this range.","status":"empty"}"#)
+        // Two dates: the same empty line, word for word.
+        try await expect(ctx, "kg", "get_training_summary", #"{"from":"2026-08-01","to":"2026-08-17"}"#, #"{"message":"No finished sessions in this range.","status":"empty"}"#)
         try await expect(ctx, "kg", "get_session_detail", #"{"sessionId":"not-a-uuid"}"#, #"{"message":"No finished session with id 'not-a-uuid'.","status":"empty"}"#)
     }
 }

@@ -173,7 +173,7 @@ final class AgentNoteAudioTests: XCTestCase {
                  exerciseText: "Also dictated.", exerciseAudio: "voice/e.m4a", exerciseSecs: 3)
 
         let out = decode(try await registry(ctx).execute(
-            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_3_months"}"#))
+            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_90_days"}"#))
         let session = try XCTUnwrap((out["sessions"] as? [[String: Any]])?.first)
         let sessionNote = try XCTUnwrap(session["sessionNote"] as? [String: Any])
         let exerciseNote = try XCTUnwrap((session["exerciseNotes"] as? [[String: Any]])?.first)
@@ -206,7 +206,7 @@ final class AgentNoteAudioTests: XCTestCase {
         try ctx.save()
 
         let out = decode(try await registry(ctx).execute(
-            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_3_months"}"#))
+            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_90_days"}"#))
         let sessions = try XCTUnwrap(out["sessions"] as? [[String: Any]])
         let withAudio = sessions.filter { ($0["sessionNote"] as? [String: Any])?["hasAudio"] as? Bool == true }
 

@@ -24,6 +24,14 @@ struct WorkoutPeriod {
         bounds = (WorkoutDay.day(of: range.start, in: timeZone), WorkoutDay.day(of: range.end, in: timeZone))
     }
 
+    /// The period from the day `first` to the day `last`, both included — built from resolved DAYS (Coach's periods,
+    /// `AgentPeriodReader`), so the days a tool uses are exactly these and never pass through a moment. `timeZone` is
+    /// the zone an unreadable stored day's `startedAt` is read in.
+    init(first: WorkoutDay, last: WorkoutDay, timeZone: TimeZone = .autoupdatingCurrent) {
+        self.timeZone = timeZone
+        bounds = (first, last)
+    }
+
     /// Whether `day` lies from the first day to the last, both included — always, with no range.
     func contains(_ day: WorkoutDay) -> Bool {
         guard let bounds else { return true }

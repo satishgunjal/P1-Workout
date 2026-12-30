@@ -121,6 +121,23 @@ extension WorkoutDay {
         }
     }
 
+    /// This day moved by `days` whole days (negative: earlier), counted in `fixedCalendar` — never through a zone, so
+    /// 2026-12-29 less 89 days is 2026-10-01 wherever the phone is. Coach's periods are counted with it
+    /// (docs/features/agent-layer.md "Read tools"). Every day this type makes is a real Gregorian date, so the calendar
+    /// always moves it; the day itself stands in only to avoid a force-unwrap.
+    func adding(days: Int) -> WorkoutDay {
+        let fixed = Self.fixedCalendar
+        guard let date = fixed.date(byAdding: .day, value: days, to: fixedDate) else { return self }
+        return Self.day(of: date, in: fixed.timeZone)
+    }
+
+    /// The first day of the seven-day week that holds this day, a week beginning on `firstWeekday` (1 = Sunday …
+    /// 7 = Saturday, as `Calendar.firstWeekday`) — counted in `fixedCalendar`, as `weekPlace` counts.
+    func weekStart(firstWeekday: Int) -> WorkoutDay {
+        let back = (Self.fixedCalendar.component(.weekday, from: fixedDate) - firstWeekday + 7) % 7
+        return adding(days: -back)
+    }
+
     /// The Gregorian day of `date` in `timeZone` — also how `WorkoutPeriod` reads a range's first and last day.
     static func day(of date: Date, in timeZone: TimeZone) -> WorkoutDay {
         var calendar = Calendar(identifier: .gregorian)

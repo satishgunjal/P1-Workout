@@ -707,23 +707,55 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 (tie-broken by id).
 
 - `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used.
-- `get_training_summary(range)` — session count, date span, per-exercise session counts, total volume, and every
-  finished session's date and id, newest first, capped at 120 (`sessionCount` stays the true total). It takes the
-  workouts of its range by their day (the period rule below) and reads EVERY figure from those same workouts — the
-  count, the span, `sessions`, the per-exercise counts and the total volume (`WorkoutRepository.workingVolume(of:)`
-  over exactly those sessions), never a second filter. An exercise counts a workout only when the workout holds at
-  least one WORKING set of it; a warm-up alone does not count it. `volumeIsPartial` is true only when a kg-bearing
-  working set could not be weighed (a bodyweight set whose workout stored no body weight); a stack or band set never
-  sets it. `excludedSetCount` — always present, 0 included — is the stack/band working sets of those workouts, and
-  `excludedVolumeNote`, present only when it is above 0, is exactly `SetFormatting.excludedVolumeNote(count)` ("1 set
-  not counted (stack/band)"). Guarded by `AgentPeriodSummaryTests` and the summary golden in `AgentToolGoldenTests`.
-- `get_noted_sessions(range, limit)` — finished sessions with a note, newest first, hard cap 20 with the true
-  total: notes, volume, duration, density, average RIR, excluded-set count and each exercise's `bestSet` (with
-  e1RM for loaded exercises). Every note carries `hasAudio` and, when recorded, `audioSeconds` — `hasAudio` is
-  independent of `kind` (a dictated note is `kind: "text"` with `hasAudio: true`), and `audioSeconds` is seconds,
-  never converted. A voice note with no transcript says so. `bestSet` is a different set from
-  `get_variation_trend`'s `heaviest_load` (best e1RM or most reps versus heaviest load per day); both descriptions
-  say so.
+- `get_training_summary(range | from+to, weekly, compareRange | compareFrom+compareTo)` — for one period (see
+  "Coach's periods" below): session count, date span, per-exercise figures, total volume, the period figures, and
+  every finished session's date and id, newest first, capped at 120 (`sessionCount` stays the true total; a capped
+  list carries `sessionsTruncated` and `sessionsNote`, "Showing the {n} most recent of {total} sessions (cap 120). Ask
+  for an earlier period to see older dates."). It takes the workouts of its period by their day (the period rule
+  below) and reads EVERY figure from those same workouts and their WORKING sets, fetched once
+  (`WorkoutRepository.workingSetsBySession(of:)`) — the count, the span, `sessions`, the per-exercise figures, the
+  total volume and the period figures — never a second filter; volume follows the one rule,
+  `WorkoutRepository.workingSetVolume(_:)`, the pass `workingVolume(of:)` also uses. An exercise counts a workout only
+  when the workout holds at least one WORKING set of it; a warm-up alone does not count it. `volumeIsPartial` is true
+  only when a kg-bearing working set could not be weighed (a bodyweight set whose workout stored no body weight); a
+  stack or band set never sets it. `excludedSetCount` — always present, 0 included — is the stack/band working sets of
+  those workouts, and `excludedVolumeNote`, present only when it is above 0, is exactly
+  `SetFormatting.excludedVolumeNote(count)` ("1 set not counted (stack/band)").
+  - **The period figures.** `workingSetCount` — every working set of the period's workouts (stack/band included,
+    warm-ups never); `trainedMinutes` — the sum of each workout's `WorkoutRepository.durationMinutes(for:)`, a workout
+    with no end counting 0; `averagesPerWorkout` — `workingSets`, `minutes` and the unit-named `volumeKg`/`volumeLbs`,
+    each the figure AS THE RESULT SHOWS IT (the count, the minutes, the converted total volume) divided by
+    `sessionCount` and rounded to one decimal; the volume average is left out when `volumeIsPartial` is true. Each
+    entry of `perExerciseSessionCounts` (order unchanged: sessions descending, then name, then id) carries `sessions`,
+    `workingSets`, the unit-named volume of that exercise's working sets — left out when it is 0 and a working set of
+    the exercise brought no kilograms (stack/band, or a bodyweight set with no body weight) — and `excludedSetCount`
+    only when above 0. Weights convert through `w(_:)`; the estimated one-rep max is in none of these.
+  - **Week by week.** `weekly` true over a period with a first and a last day adds `weeks`: one entry per week that
+    touches the period, oldest first — a week is the seven days from the calendar's `firstWeekday` — the first and
+    last entries cut to the period, each `{from, to, sessionCount, workingSetCount, trainedMinutes, volumeKg|Lbs}`; a
+    week with no workout is listed with zeros. Weeks are of the first period only. For `all` there is no `weeks` but
+    `weeksNote`: "A week-by-week split needs a period with a first and a last day." Without `weekly`, neither key.
+  - **Two periods side by side.** A second period — `compareRange`, or `compareFrom` + `compareTo`, read and refused
+    exactly like the first — adds `comparison` (the second period's `period`, `sessionCount`, `workingSetCount`,
+    `trainedMinutes`, total volume, `volumeIsPartial`, `excludedSetCount` and `averagesPerWorkout`; with no workout in
+    it every figure is 0, the volume average present as 0) and `change`: for `sessionCount`, `workingSetCount`,
+    `trainedMinutes`, the total volume and each average, `{difference, percent}`. `difference` is the first period's
+    figure minus the second's, from the two figures AS SHOWN (a whole number for counts and minutes; volumes and
+    averages rounded to one decimal); `percent` is that difference as a whole-number percentage of the SECOND
+    period's shown figure, rounded half away from zero, left out when that figure is 0. The total-volume and
+    average-volume entries are left out when either period's volume is partial. With no workout in the FIRST period
+    the result is `empty`, as without a second period. The description tells the model to repeat every difference,
+    percent and average as given and never work one out, and that an absent change could not be worked out.
+  Built in `Agent/AgentToolRegistry+Summary.swift`; the values are in `Agent/AgentDomainPeriod.swift`. Guarded by
+  `AgentPeriodSummaryTests`, `AgentPeriodFiguresTests` (P14–P16) and the summary golden in `AgentToolGoldenTests`.
+- `get_noted_sessions(range | from+to, limit)` — finished sessions with a note in the period, newest first, hard cap
+  20 with the true total (a capped list carries `truncated` and `note`, "Showing the {n} most recent of {total} noted
+  sessions (hard cap 20). Ask for an earlier period to see older ones."): notes, volume, duration, density, average
+  RIR, excluded-set count and each exercise's `bestSet` (with e1RM for loaded exercises). Every note carries
+  `hasAudio` and, when recorded, `audioSeconds` — `hasAudio` is independent of `kind` (a dictated note is
+  `kind: "text"` with `hasAudio: true`), and `audioSeconds` is seconds, never converted. A voice note with no
+  transcript says so. `bestSet` is a different set from `get_variation_trend`'s `heaviest_load` (best e1RM or most
+  reps versus heaviest load per day); both descriptions say so.
 - `get_session_detail(sessionId)` — one finished session: every set's line, per-variation metrics, all notes.
   Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
   with exactly `position` (1-based, counted within that variation only, never over the whole workout), `set`
@@ -734,8 +766,10 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   `AgentPastWorkoutSetRefsTests` (interleaved variations inserted out of order, kg and lbs, plus the description)
   and the two `get_session_detail` goldens in `AgentToolGoldenTests`. The ref value is `AgentPastWorkoutSetRef`
   (`Agent/AgentPastWorkoutSetRefs.swift`).
-- `get_variation_trend(exerciseId, variationKey, metric, range)` — `e1RM`, `heaviest_load` or `volume` over
-  time; an unknown exercise id or e1RM on a bodyweight-added exercise returns `unavailable`.
+- `get_variation_trend(exerciseId, variationKey, metric, range | from+to)` — `e1RM`, `heaviest_load` or `volume`
+  over the period's days; an unknown exercise id or e1RM on a bodyweight-added exercise returns `unavailable`, and
+  those checks (and the metric's) come BEFORE the period is read. The series reads exactly the period's days
+  (`WorkoutRepository.progressSeries(variationKey:metric:period:)` with the `WorkoutPeriod` built from them).
 - `list_routines` — routines with ordered entries (each with its id and label); no performance figure, and no
   link from a session to a routine. Zero routines → `empty`, never an error. Since v14 a routine the user linked to
   weekdays carries `weekdays` — FULL English day names in week order ("Monday, Thursday", `RoutineWeekdays.fullNames`),
@@ -759,19 +793,54 @@ the day of `startedAt` in the phone's zone of now — read through `WorkoutDay` 
 empty date. So after travel Coach names the same day as the History list. The order of every list stays by `startedAt`
 descending then id ascending. Guarded by `AgentToolStoredDayTests`.
 
-**A range holds whole workouts by their day.** `get_training_summary` and `get_noted_sessions` take the workouts of
-their range through the one period rule, `WorkoutPeriod` (through `WorkoutRepository.finishedSessions(range:)`; owned
-by `docs/features/progress.md` "Which workouts a range holds"): the range's first day is the calendar day of its start,
-its last day the calendar day of its end, in the phone's time zone; a finished workout is in when its day (as above)
+**A range holds whole workouts by their day.** `get_training_summary`, `get_noted_sessions` and `get_variation_trend`
+take the workouts of their period through the one period rule, `WorkoutPeriod` (owned by `docs/features/progress.md`
+"Which workouts a range holds"), built from the period's resolved DAYS — `WorkoutPeriod(first:last:timeZone:)`, read
+through `WorkoutRepository.finishedSessions(period:)` and `progressSeries(variationKey:metric:period:)` — so the days a
+tool uses are exactly the period's days, never re-read from a moment: a finished workout is in when its day (as above)
 lies from the first day to the last, both included, with every one of its sets, whatever a set's own `loggedAt`; a
-workout in progress never. `get_variation_trend` reads `progressSeries`, which follows the same rule. The range
-values and `dateInterval(for:)` are unchanged. Guarded by `AgentPeriodSummaryTests` (`testSummary_oneSetOfWorkouts_byDay`,
+workout in progress never. Guarded by `AgentPeriodSummaryTests` (`testSummary_oneSetOfWorkouts_byDay`,
 `testNotedSessions_byDay`).
+
+**Coach's periods.** The three tools take `range` — exactly one of this_week, last_week, this_month, last_month,
+this_year, last_year, last_7_days, last_30_days, last_90_days, last_365_days, all — or `from` and `to`; with neither,
+the period is last_90_days (no value is required). "Today" is the phone's day of now, `WorkoutDay.today(now:timeZone:)`
+with the registry's clock and its calendar's zone. this_week is the seven days beginning on the calendar's
+`firstWeekday` that hold today, up to today; last_week the seven days before those, whole; this_month the 1st of this
+month to today; last_month the WHOLE calendar month before this one; this_year 1 January to today; last_year the whole
+calendar year before; last_7_days / last_30_days / last_90_days / last_365_days today and the 6 / 29 / 89 / 364 days
+before it; all every day. `from` and `to` are both required together, each written yyyy-MM-dd and a real date
+(`WorkoutDay.stored`, so "2026-12-1" and "2026-02-30" are refused), both included. Every count is done on `WorkoutDay`
+values in `WorkoutDay.fixedCalendar` (`adding(days:)`, `weekStart(firstWeekday:)`), never through a zone. The
+calendar is injectable: `AgentToolRegistry.init(context:now:calendar:…)` takes `calendar: Calendar = .current`, whose
+`firstWeekday` and `timeZone` the periods use. Reading and refusing is `AgentPeriodReader` (`Agent/AgentPeriod.swift`).
+- **Refused, never guessed.** An unknown `range` value returns `unavailable` with exactly "Unknown period '{value}'.
+  Use this_week, last_week, this_month, last_month, this_year, last_year, last_7_days, last_30_days, last_90_days,
+  last_365_days or all — or pass from and to." ({value} as passed); `range` with `from` or `to`, one date without the
+  other, a date not written yyyy-MM-dd or not a real date, or `from` after `to` return exactly "Pass either range, or
+  from and to together: two dates written yyyy-MM-dd, from on or before to." The summary's second period
+  (`compareRange` / `compareFrom` / `compareTo`) is refused by the same two lines and rules. In `get_variation_trend`
+  the exercise-id and metric checks come first. last_3_months and last_6_months no longer exist (no alias).
+- **Every result says which days it used.** A `data` result of the three tools carries `period`: `{"name": <the range
+  value, or "custom" for from/to>, "from": "yyyy-MM-dd", "to": "yyyy-MM-dd"}` — the first and last day used; for all
+  only `{"name": "all"}`. The `empty` results are unchanged and carry no period ("No finished sessions in this
+  range.", "No sessions with notes in this range.", "No {metric} data for that variation in this range.").
+- **The schemas.** In all three, `range` is `{"type":"string","enum":[the eleven values in that order],"description":"A
+  named period: see get_training_summary."}`, with `from` and `to` strings beside it and `range` not required (the
+  trend keeps exerciseId, variationKey and metric required); the summary also has `weekly` (boolean), `compareRange`
+  (the same enum), `compareFrom` and `compareTo`. `get_training_summary`'s description names the periods, `period`,
+  `weekly`, the comparison and that every difference, percent and average is the app's to repeat, never the model's
+  to work out; the other two descriptions are unchanged.
+Guarded by `AgentPeriodNamedTests` (P12 the named periods and the first weekday, P13 from/to and the exact refusals),
+`AgentPeriodFiguresTests` (P14–P16) and `AgentPeriodDescriptionTests` (P34: the summary description word for word, the
+three schemas, the two capped notes' last sentences).
 
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
-Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
-`Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Repository/WorkoutRepository+Period.swift`.
+Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentToolRegistry+Summary.swift`, `Agent/AgentPeriod.swift`,
+`Agent/AgentDomain.swift`, `Agent/AgentDomainPeriod.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
+`Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Utilities/WorkoutDay.swift`,
+`Repository/WorkoutRepository+Period.swift`.
 
 ### Health tools
 

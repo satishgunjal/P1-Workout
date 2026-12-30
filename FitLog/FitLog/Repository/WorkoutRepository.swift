@@ -409,16 +409,16 @@ struct WorkoutRepository {
 
     // MARK: - Progress metric series
 
-    /// Per-day metric values across finished sessions matching `variationKey`, sorted
-    /// chronologically. `range` takes whole workouts by their day (`WorkoutPeriod`), never a set's `loggedAt`.
+    /// Per-day metric values across finished sessions matching `variationKey`, sorted chronologically. `period`
+    /// takes whole workouts by their day (`WorkoutPeriod`), never a set's `loggedAt`; the `range:` form is in +Period.
     /// e1RM yields an empty series for bodyweight variations — callers use `.addedLoad` / `.topReps` instead.
     func progressSeries(
         variationKey: String,
         metric: ProgressMetric,
-        range: DateInterval? = nil
+        period: WorkoutPeriod
     ) throws -> [(dayKey: String, value: Double)] {
         let map = try finishedSessionsMap()
-        let sets = try periodWorkingSets(variationKey: variationKey, range: range)
+        let sets = try periodWorkingSets(variationKey: variationKey, period: period)
         guard !sets.isEmpty else { return [] }
 
         let grouped = Dictionary(grouping: sets) { map[$0.sessionID]?.dayKey ?? "" }

@@ -77,14 +77,26 @@ struct AgentExerciseSummary {
     }
 }
 
-/// How many sessions in a range contained a given exercise.
+/// How many sessions in a period contained a given exercise (through a WORKING set), with that exercise's working
+/// sets and their volume.
 struct AgentExerciseSessionCount {
     let exerciseId: String
     let name: String
     let sessions: Int
+    /// The exercise's working sets in the period's workouts (stack/band included; warm-ups never).
+    let workingSets: Int
+    /// The volume of those working sets, in the display unit; nil — the key absent — when it is 0 and a working set
+    /// brought no kilograms (stack/band, or a bodyweight set whose workout stored no body weight).
+    let volume: Double?
+    /// The exercise's stack/band working sets; encoded only when above 0.
+    let excludedSetCount: Int
 
-    var jsonObject: [String: Any] {
-        ["exerciseId": exerciseId, "name": name, "sessions": sessions]
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var object: [String: Any] = ["exerciseId": exerciseId, "name": name, "sessions": sessions,
+                                     "workingSets": workingSets]
+        if let volume { object[unit.key("volume")] = volume }
+        if excludedSetCount > 0 { object["excludedSetCount"] = excludedSetCount }
+        return object
     }
 }
 
@@ -280,26 +292,50 @@ struct AgentTrainingSummary {
     /// and id were unreachable by any tool. Capped below the true total when large (see `sessionsNote`);
     /// `sessionCount` above is ALWAYS the true total, capped or not.
     let sessions: [AgentSessionDate]
-    /// Non-nil ONLY when `sessions` was capped below the true total — states the cap and that narrowing
-    /// the range gives the older dates. nil (and omitted) in the common uncapped case.
+    /// Non-nil ONLY when `sessions` was capped below the true total — states the cap and that an earlier
+    /// period gives the older dates. nil (and omitted) in the common uncapped case.
     let sessionsNote: String?
+    /// The days the summary used (`"period"`).
+    let period: AgentPeriodDays
+    /// Every working set of the period's workouts (stack/band included; warm-ups never).
+    let workingSetCount: Int
+    /// The whole minutes trained — each workout's duration, a workout with no end counting 0.
+    let trainedMinutes: Int
+    /// The averages per workout, already divided and rounded by the builder.
+    let averages: AgentPerWorkoutAverages
+    /// The week-by-week split (`weekly` true and a period with a first and a last day); nil = absent.
+    var weeks: [AgentWeekFigures]? = nil
+    /// In place of `weeks` for a period with no first and last day; nil = absent.
+    var weeksNote: String? = nil
+    /// The second period's figures, when two periods are compared; nil = absent.
+    var comparison: AgentComparisonFigures? = nil
+    /// The change from the second period to the first, when two periods are compared; nil = absent.
+    var change: AgentPeriodChange? = nil
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
         var object: [String: Any] = [
             "sessionCount": sessionCount,
             "dateSpan": ["from": from, "to": to],
-            "perExerciseSessionCounts": perExerciseSessionCounts.map { $0.jsonObject },
+            "perExerciseSessionCounts": perExerciseSessionCounts.map { $0.jsonObject(unit: unit) },
             "sessions": sessions.map { $0.jsonObject },
             "unit": unit.token,
             unit.key("totalVolume"): totalVolume,
             "volumeIsPartial": volumeIsPartial,
             "excludedSetCount": excludedSetCount,
+            "period": period.jsonObject,
+            "workingSetCount": workingSetCount,
+            "trainedMinutes": trainedMinutes,
+            "averagesPerWorkout": averages.jsonObject(unit: unit),
         ]
         if let excludedVolumeNote { object["excludedVolumeNote"] = excludedVolumeNote }
         if let sessionsNote {
             object["sessionsTruncated"] = true
             object["sessionsNote"] = sessionsNote
         }
+        if let weeks { object["weeks"] = weeks.map { $0.jsonObject(unit: unit) } }
+        if let weeksNote { object["weeksNote"] = weeksNote }
+        if let comparison { object["comparison"] = comparison.jsonObject(unit: unit) }
+        if let change { object["change"] = change.jsonObject(unit: unit) }
         return object
     }
 }
@@ -333,15 +369,19 @@ struct AgentTrend {
     let variationKey: String
     let metric: String
     let points: [AgentTrendPoint]
+    /// The days the series used (`"period"`); nil = absent (a value built without a period).
+    var period: AgentPeriodDays? = nil
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
-        [
+        var object: [String: Any] = [
             "exerciseId": exerciseId,
             "variationKey": variationKey,
             "metric": metric,
             "unit": unit.token,
             "series": points.map { ["date": $0.date, unit.key("value"): $0.value] },
         ]
+        if let period { object["period"] = period.jsonObject }
+        return object
     }
 }
 

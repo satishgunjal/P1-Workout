@@ -83,15 +83,18 @@ final class AgentTrainingSummaryDatesTests: XCTestCase {
 
     // MARK: - 2. Range filtering + empty range
 
+    /// last_month is the WHOLE calendar month before this one: `now` is 2026-08-17, so it is July 2026 — a session 30
+    /// days ago (July) is in; one 10 days ago (August, this month) and one 200 days ago are not.
     func testRangeFiltering_and_emptyRange() async throws {
         let ctx = try makeContext()
-        let recent = UUID()
-        finished(ctx, id: recent, daysAgo: 10)     // in last_month
+        let july = UUID()
+        finished(ctx, id: july, daysAgo: 30)       // in last_month (July 2026)
+        finished(ctx, id: UUID(), daysAgo: 10)     // August: this month, not last_month
         finished(ctx, id: UUID(), daysAgo: 200)    // outside last_month
         try ctx.save()
 
         let month = try await result(ctx, range: "last_month")
-        XCTAssertEqual(sessionIds(month), [recent.uuidString], "only the in-range session")
+        XCTAssertEqual(sessionIds(month), [july.uuidString], "only the in-range session")
 
         // Empty range → empty (not an error, not a crash).
         let emptyCtx = try makeContext()

@@ -106,7 +106,7 @@ final class AgentToolRegistryTests: XCTestCase {
     func testTrainingSummary_data_computesVolumePerMetrics() async throws {
         let ctx = try makeContext()
         _ = try seedBench(ctx); _ = try seedPullup(ctx)
-        let r = decode(try await registry(ctx).execute(name: "get_training_summary", argumentsJSON: #"{"range":"last_3_months"}"#))
+        let r = decode(try await registry(ctx).execute(name: "get_training_summary", argumentsJSON: #"{"range":"last_90_days"}"#))
         XCTAssertEqual(r["status"] as? String, "data")
         XCTAssertEqual(r["sessionCount"] as? Int, 2)
         // Total volume = bench 855 + pull-up 1180 = 2035 (docs/metrics.md: load×reps; bodyweight (bw+added)×reps).

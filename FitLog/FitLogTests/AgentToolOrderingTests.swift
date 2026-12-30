@@ -109,7 +109,7 @@ final class AgentToolOrderingTests: XCTestCase {
         try ctx.save()
 
         let out = decode(try await registry().execute(
-            name: "get_training_summary", argumentsJSON: #"{"range":"last_3_months"}"#))
+            name: "get_training_summary", argumentsJSON: #"{"range":"last_90_days"}"#))
         let counts = out["perExerciseSessionCounts"] as? [[String: Any]]
         let ids = counts?.compactMap { $0["exerciseId"] as? String }
 
@@ -137,7 +137,7 @@ final class AgentToolOrderingTests: XCTestCase {
         try ctx.save()
 
         let out = decode(try await registry().execute(
-            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_3_months"}"#))
+            name: "get_noted_sessions", argumentsJSON: #"{"range":"last_90_days"}"#))
         let ids = (out["sessions"] as? [[String: Any]])?.compactMap { $0["sessionId"] as? String }
 
         XCTAssertEqual(ids, [low.uuidString, high.uuidString],
