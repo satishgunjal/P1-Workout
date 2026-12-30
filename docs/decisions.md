@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — coach-figures-from-the-app, slice 4: a workout's figures from the app — density by exact minutes, one average RIR, one best set per variation](#2026-12-30--coach-figures-from-the-app-slice-4-a-workouts-figures-from-the-app--density-by-exact-minutes-one-average-rir-one-best-set-per-variation)
 - [2026-12-30 — coach-figures-from-the-app, slice 3: Coach's periods by name or by two dates, and the period figures from the app](#2026-12-30--coach-figures-from-the-app-slice-3-coachs-periods-by-name-or-by-two-dates-and-the-period-figures-from-the-app)
 - [2026-12-29 — coach-figures-from-the-app, slice 2: one period rule — a workout belongs to a range by its day, whole](#2026-12-29--coach-figures-from-the-app-slice-2-one-period-rule--a-workout-belongs-to-a-range-by-its-day-whole)
 - [2026-12-29 — Coach's figures come from the app](#2026-12-29--coachs-figures-come-from-the-app)
@@ -465,7 +466,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 448 entries -->
+<!-- index: 449 entries -->
+
+---
+
+## 2026-12-30 — coach-figures-from-the-app, slice 4: a workout's figures from the app — density by exact minutes, one average RIR, one best set per variation
+WHY: slice 4 of 8 of the feature "coach-figures-from-the-app" (its decisions and slice 1 are the 2026-12-29 entry "Coach's figures come from the app", below; that entry is not changed — this log is append-only, so slice 4's facts, and the note on how this slice read decision 19, are recorded here, in an entry of its own, as slices 2 and 3's are in theirs). This slice builds that entry's DECISION (5) — one best set per variation, the lock of `docs/metrics.md` unchanged — and its DECISION (6) — density by exact time — with one average RIR read by the Analytics chart and by Coach. Built in 3ad781e.
+DECISION (as approved 2026-12-29, applied in this slice):
+- (1) Density is the workout's volume in kg ÷ its EXACT minutes (the seconds from `startedAt` to `finishedAt` ÷ 60); none without an end, under 60 seconds or with 0 volume. ONE function computes it, `WorkoutRepository.sessionDensityKgPerMinute(for:)` (new file `Repository/WorkoutRepository+SessionFigures.swift`): the Analytics density chart (`sessionDensitySeries`) plots it, and Coach's session summary (`densityKgPerMin`/`densityLbsPerMin`) shows it through `UnitConversion.toDisplay` only. The chart's values are unchanged.
+- (2) ONE average-RIR function, `WorkoutRepository.averageRIR(of:)` — the mean RIR of the working sets that have one; a missing RIR left out, a logged 0 kept: the Analytics RIR chart (`sessionAverageRIRSeries`) plots it, and Coach shows it rounded to one decimal, absent when no working set has an RIR.
+- (3) `get_noted_sessions` and `get_session_detail` give `bestSetsPerVariation` in place of `topSetsPerExercise`: one entry per variation of the workout that has a working set, with `variationKey` and `label`, ordered by label then variationKey; the e1RM of two variations is never compared. `get_noted_sessions`' description says so.
+HOW THIS SLICE READ DECISION 19: Coach's density is exactly the number the Analytics chart displays — `UnitConversion.toDisplay` of the kg/min value (nearest 0.25 kg or 0.5 lb per minute), with no further one-decimal rounding — so a figure Coach used to give as 17.1 kg/min is now 17 (and the old whole-minute figure, 111.1 for a 2,750-second 5,000 kg workout, is now 109, the chart's number).
+THE TESTS: new unit tests `AgentToolSessionFiguresTests` (density in kg and lbs, and none under 60 seconds; the average RIR; one best set per variation; `get_noted_sessions`' description); `DurationDensityTests` and `RIRTrendTests` each gain a test of the chart's series; `AgentDomainTests`, `AgentToolGoldenTests`, `AgentToolOrderingTests` and `AgentToolRegistryTests` changed with it. `docs/features/agent-layer.md` ("Read tools", the session summary's figures) follows. `Repository/WorkoutRepository.swift`'s ceiling lowered 1,378 → 1,362. No screen change, no picture, no schema change; no LOCKED decision amended in this slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their one follow-up is (f864) in `docs/roadmap.md`, recorded there word for word as the review gave it; in short: (f864) `docs/features/analytics.md` still points only to `Repository/WorkoutRepository.swift` for density and average RIR, and its "Duration and density" and "RIR trend" lines do not say that the chart and Coach share one function (score 1).
+KNOWN:
+- (1) The golden set's known-good figures were written under the old period rule and the old best set: roadmap (f863), to re-read at the next golden run.
+- (2) `docs/features/analytics.md` does not name the shared functions: roadmap (f864).
+- (3) The Analytics charts keep their ranges by `startedAt` and `loggedAt`: roadmap (f857), unchanged.
+ALSO RECORDED:
+- (1) Slice 4 of 8 of the feature "coach-figures-from-the-app" is done; slices 5 to 8 follow.
+- (2) No roadmap follow-up closed.
+- (3) New roadmap follow-ups: (f863), the feature's record edit for this slice; (f864), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
