@@ -184,9 +184,13 @@ code reads as an empty cell, never a crash. Owner doc: `docs/features/healthkit.
 Committed pre-migration store snapshots, each opened by its migration test after a copy-to-temp
 (opening writes the migration, so the committed fixture must stay pristine):
 
+**Public copy:** all rows in these files are made up. `store-v5` to `store-v7` always were. In `store-v8` to `store-v13`, invented rows
+replaced the first files before this repo became public. The number of rows, the empty fields and the schema are the same. Where a line below says that a file holds real
+data or came from a phone or a backup, it describes the first file.
+
 - `store-v5.sqlite`, `store-v6.sqlite`, `store-v7.sqlite` — earlier small captures (proving v6/v7/v8
   migrations; see `VoiceNoteMigrationTests`, `SessionVoiceNoteMigrationTests`, `RoutineMigrationTests`).
-- `store-v8.sqlite` (added Phase 4 Build 0 — 335,872 B). **The first REAL-DATA fixture**, captured
+- `store-v8.sqlite` (added Phase 4 Build 0 — 118,784 B). **The first REAL-DATA fixture**, captured
   from the operator's physical device and WAL-checkpointed via the `sqlite3` CLI
   (`PRAGMA wal_checkpoint(TRUNCATE)`; the device store carried a 2.97 MB WAL that had to be folded in —
   NEVER open a capture through SwiftData or it may auto-migrate/checkpoint it; work on a fresh copy).
@@ -199,20 +203,20 @@ Committed pre-migration store snapshots, each opened by its migration test after
     or active-session branches MUST be proven by SYNTHETIC unit tests — it cannot be validated by this
     fixture alone. Real data ≠ exhaustive data.
   - Proven by `LoadModeMigrationTests` (v8→v9) — the first test to consume it.
-- `store-v9.sqlite` (added Phase 4 Build 3a — 335,872 B). **DERIVED, not device-captured**: the real
+- `store-v9.sqlite` (added Phase 4 Build 3a — 118,784 B). **DERIVED, not device-captured**: the real
   `store-v8.sqlite` migrated through v8→v9 (`LoadModeBackfill` resolving loadMode) then checkpointed —
   so it INHERITS store-v8's coverage gap (no assisted, no nil loads; no active sessions). Shape is v8's
   rows + resolved loadMode (67 external / 56 bodyweight / 12 added), NO `CustomExercise` table. Proven by
   `CustomExerciseMigrationTests` (v9→v10). A true v9 store: WorkoutSet has the v9 fields but the store
   predates v10, so it exercises the real v9→v10 model-add migration.
-- `store-v10.sqlite` (added Phase 5.1 Build A — 356,352 B). **DERIVED, not device-captured**: the
+- `store-v10.sqlite` (added Phase 5.1 Build A — 135,168 B). **DERIVED, not device-captured**: the
   committed `store-v9.sqlite` opened once under the v10 schema (the real v9→v10 `CustomExercise` model-add)
   then WAL-checkpointed via the SQLite `PRAGMA wal_checkpoint(TRUNCATE)`. It carries store-v9's rows
   (15 sessions / 135 sets / 16 notes / 1 bodyweight / 6 routines / 22 routine-exercises) PLUS an empty
   `CustomExercise` table, and predates v11 (no `AgentTurn` table). Inherits store-v8's coverage gap (no
   assisted, no nil loads, no active sessions). Proven by `AgentTurnMigrationTests` (v10→v11 model-add) —
   this migration's OWN fixture (each schema change gets one; the derived-fixture recipe matches store-v9).
-- `store-v11.sqlite` (added Phase 5.2 Build 8 — 360,448 B). **DERIVED, not device-captured**: the committed
+- `store-v11.sqlite` (added Phase 5.2 Build 8 — 139,264 B). **DERIVED, not device-captured**: the committed
   `store-v10.sqlite` opened once under the v11 schema (the real v10→v11 `AgentTurn` model-add) then
   WAL-checkpointed via `PRAGMA wal_checkpoint(TRUNCATE)`. It carries store-v10's rows (15/135/16/1/6/22 +
   empty `CustomExercise`) PLUS an empty `AgentTurn` table, and predates v12 (no `AgentMemory` table).
@@ -220,7 +224,7 @@ Committed pre-migration store snapshots, each opened by its migration test after
   `AgentMemoryMigrationTests` (v11→v12 model-add) — this migration's OWN fixture; captured via a throwaway
   test that opened a copy under an explicit 8-model v11 `Schema` (so the derivation is correct even after
   `fitLogModels` moved to v12), then deleted.
-- `store-v12.sqlite` (added Phase 5.2, the golden-set fixture capture — 159,744 B). **RESTORED — a NEW recipe,
+- `store-v12.sqlite` (added Phase 5.2, the golden-set fixture capture — 151,552 B). **RESTORED — a NEW recipe,
   neither device-captured (store-v8) nor migrated-from-a-prior-store (store-v9/v10/v11).** Built by restoring
   the operator's **2026-08-29 4.0 backup** (`payload.json` + `VoiceNotes/`) through the REAL
   `BackupService.importContainer` into a FRESH empty v12 store, via a throwaway test (deleted before commit):
@@ -240,7 +244,7 @@ Committed pre-migration store snapshots, each opened by its migration test after
   compares — so this file is never opened, and the harness's frozen shape (`GoldenFixtureReset.referenceShape`) is
   unchanged. Its first migration consumer. Its own coverage gap (measured with `sqlite3`, 2026-11-01): no active
   session, no assisted (negative) or nil load, and no stack or band set. See `docs/decisions.md` 2026-08-29 (store-v12 fixture capture).
-- `store-v13.sqlite` (added Phase 5.4, routines linked to weekdays — 172,032 B). **DERIVED, not device-captured**: the
+- `store-v13.sqlite` (added Phase 5.4, routines linked to weekdays — 159,744 B). **DERIVED, not device-captured**: the
   committed `store-v12.sqlite` copied and opened ONCE under the v13 schema — BEFORE `Routine` gained its v14 field (a
   field-add's fixture can't be captured after the model changes) — through a throwaway test (deleted before commit;
   `Schema(fitLogModels)` at v13 → the real v12 → v13 `ReadinessDay` model-add → `save()` → container released), then

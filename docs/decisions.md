@@ -4,6 +4,10 @@ Chronological log of design/architecture decisions (newest first). Check this
 file — especially Rejected/Reverted entries — before making any architectural
 proposal. Entry format: date · title · Status · Decision · Why · Alternatives.
 
+> **Public copy:** some notes below call the test databases, the golden set or two screenshots real data. In this
+> public copy they hold invented data, in every version. The figures, dates and workout notes quoted from them are
+> invented too.
+
 ## Index
 
 Date-descending map of every entry below (generated). It exists because the log is newest-first by

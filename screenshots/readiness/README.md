@@ -10,7 +10,7 @@ Every detail-screen shot shows the "Last 7 days" strip of the daily readiness hi
 `-uitestSeedReadinessHistory` its six earlier days are empty rings and only today's cell, the live card's, has a colour.
 Saved here by `/capture`; 1206 × 2622, the pinned simulator, dark. Owner doc: `docs/features/healthkit.md`.
 
-Until Phase 5.4 slice 2b, `readiness-01` and `home/home-06` were captured BY HAND on the operator's phone ((hd)). Both are now test-made under the same names.
+In this public copy, every version of these pictures is test-made.
 
 | File | Test (`ReadinessScreenshotTests` unless named) | What it documents |
 | --- | --- | --- |

@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not share an API key or your real workout or health data. For a security problem, use the Security tab."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you saw and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat it?
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: iPhone and iOS version
+      placeholder: iPhone 17, iOS 26.4
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or date of your copy
+      description: If you know it.
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures or anything else

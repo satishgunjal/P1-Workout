@@ -14,6 +14,9 @@ not a feature doc).
 > the `#if DEBUG` on-device runner (agent-layer.md "Evaluation"), and the throwaway `tools/agent-benchmark/`
 > (prior art — see the last section).
 
+> **Public copy:** the figures, notes and dates in the golden set and in `store-v12.sqlite` are invented.
+> They match each other. They do not match anyone's real training.
+
 ## 1. What the golden set is
 
 A fixed list of questions with known-good answers, shipped as a **versioned bundled JSON asset**
@@ -110,10 +113,10 @@ This is the design that lived only in a design chat. Written down:
 - **The golden set is a JSON asset in the repo** — readable outside the app, no build required.
 - **The tool layer is Swift** (`AgentToolRegistry`, `WorkoutRepository`, `SetFormatting`, the LOCKED metric
   code) — so the same code that serves the phone can run outside it.
-- **The repo commits real training data as fixtures** — the harness runs against **`store-v12.sqlite`**, the
+- **The repo commits a full training log as a fixture** (invented in this public copy) — the harness runs against **`store-v12.sqlite`**, the
   2026-08-29 snapshot the golden set is pinned to (restored from the operator's backup; `store-v11.sqlite` and
   the earlier stores stay migration fixtures — see `docs/data-model.md`). **So a harness can run the REAL tools
-  against a REAL copy of the data — not a mock.** That is what makes an off-device comparison faithful, and it is the
+  against a real store file — not a mock.** That is what makes an off-device comparison faithful, and it is the
   key upgrade over `tools/agent-benchmark/`, which answered every tool call from a hand-authored
   `fixture.json` (synthetic tool outputs, not the real tools).
 - **The on-device runner STAYS** (agent-layer.md "Evaluation"). It proves the whole stack end-to-end against the live
@@ -138,7 +141,7 @@ share ONE snapshot** (e.g. `summarise-three-months` pins 20 sessions / ~84,002 l
 `store-v11.sqlite`, per `docs/data-model.md`, is an EARLIER, SMALLER capture: **15 finished sessions,
 2026-07-06 → 2026-08-06, 135 sets, 16 exercise notes, 1 bodyweight entry, 6 routines, 22 routine-exercises**
 (derived from the operator's `store-v8` device capture). It is NOT the 2026-08-29 snapshot and was left
-untouched. **`store-v12.sqlite` is now CAPTURED** (159,744 B) — restored from the held 2026-08-29 4.0 backup
+untouched. **`store-v12.sqlite` is now CAPTURED** (151,552 B) — restored from the held 2026-08-29 4.0 backup
 through the real `BackupService.importContainer` into a fresh v12 store, then checkpointed (the RESTORE recipe;
 see `docs/data-model.md`). Its shape was asserted at capture and re-measured via `sqlite3`: 20 sessions (all
 finished), 180 sets, 6 routines, 22 routine-exercises, 3 custom, 1 memory, 1 bodyweight, 19 notes, 18

@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest something new, or a change to what is there.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for your idea. Please look at the open issues first. If your idea is there, add a comment to it."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do, and what gets in the way?
+      placeholder: "When I train ..., I want to ..., but ..."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Say it in your own words. You do not need to know how to build it.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the app?
+      options:
+        - Logging a workout
+        - Routines
+        - History and progress
+        - Readiness and Apple Health
+        - Coach
+        - Backup and settings
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures or anything else
+      description: Please use invented data in pictures.

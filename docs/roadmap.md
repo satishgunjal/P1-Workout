@@ -1,5 +1,8 @@
 # Roadmap & status
 
+> **New here?** This is the project's working log, so it is long, and much of it is history. Newer notes stand above older
+> ones, and a newer note wins. "The operator" is the owner of the app. The open work is under "NEXT" and in the follow-up lists.
+
 The current phase, what comes next, and every open item: follow-ups, deferred work, candidates, features
 and release readiness. CLAUDE.md's CURRENT PHASE line points here. This file holds CURRENT state only.
 History lives elsewhere: the full roadmap as it stood on 2026-10-06 — every done item, build-by-build
@@ -68,7 +71,7 @@ Note (2026-12-15, coach-health-readiness — Phase 5.4 slice 5, Coach's Health t
 
 Note (2026-12-15, coach-health-readiness — Phase 5.4 slice 5, Coach's Health tools behind a separate Health permission; slice 5 of 6 ✅ DONE (2026-12-15, 263d5e1), after slice 1 (2026-12-14, 09aa267), slice 2 (2026-12-15, 377d516), slice 3 (2026-12-15, 1c3f7b5) and slice 4 (2026-12-15, b53faf6); `docs/decisions.md` 2026-12-14 and 2026-12-15): Settings → Coach's first group, "Permissions" — the switches Workout Data and Health Data (the chosen provider's consent records), their alerts ("Send workout data to AI?", "Send Health data to AI?" — Cancel / Allow; "Turn Off Health Data?" — Cancel / Turn Off) and a footnote by provider; Turn Off records a declined Health consent and sets the conversation cutoff to now; Coach's screen follows the cutoff — each time the Coach cover appears, a thread loaded under another cutoff than the stored one is reloaded, so Clear Conversation and Turn Off take effect with no relaunch; (as) closed; `CoachModel.swift`'s ceiling 1577 → 1576; pictures settings-34, settings-35, settings-36; follow-ups (f720)–(f723); no new phone check (the feature's phone checks are written at the last slice); slice 3's two phone checks stay in `docs/device-signoff.md`; next: slice 6 of the feature "coach-health-readiness".
 
-Note (2026-12-13, coach-claude-provider — its ten slices are done, the last in 1486553; `docs/decisions.md` 2026-12-12 and 2026-12-13): Coach can run on Claude in debug builds (coach-claude-provider); the default is still OpenAI; next for the operator: the golden run on the Mac for `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-opus-5-5` against `gpt-5.6-terra`, then his choice.
+Note (2026-12-13, coach-claude-provider — its ten slices are done, the last in 1486553; `docs/decisions.md` 2026-12-12 and 2026-12-13): Coach can run on Claude in debug builds (coach-claude-provider); the default was still OpenAI then (now it is Claude); next for the operator: the golden run on the Mac for `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-opus-5-5` against `gpt-5.6-terra`, then his choice.
 
 Just done: **uitest-lost-tap-sent-again, slice 2 — the Settings row tap is sent again and every later tap says so** ✅ DONE (2026-11-30, 026a66a). Test-only. The row tap of the shared `openSettingsScreen` in `FitLogUITests/ScreenshotVisibility.swift` now goes through `tapUntilTaken`: it is sent again only while the same navigation bars show and the row can still be tapped, inside `UITestWait.nav`, with the same message. The later taps of `pickSettingsMenuOption`, `setSettingsSwitch` and `openSettingsMenu` now write log lines opening with the fixed words `TAP SENT AGAIN: `; in `FitLogUITests/` those words stand only in `ScreenshotVisibility.swift`. Gate 2 passed on its first run; the code review found no blocking finding. P8 and P9 (the Backup and Restore row) became phone checks by the operator's accept (questions q6 and q7) after the plant review called their two plants not valid (the test fails at the setup step that opens the Backup screen). No test method's name changed, none added, removed or skipped, no time limit changed, no sleep added, no picture added, retaken or renamed; no app code, no lock changed, no schema change, no new text (`docs/decisions.md` 2026-11-30, uitest-lost-tap-sent-again, its slice-2 part). Follow-ups (vu), (vv) and (vw) from the review; (vx) — the cause of the lost tap is not known — and (vy) — the taps left as one tap —, both for the operator. No phone item was given for this slice, so nothing is added to `docs/device-signoff.md`. The feature "uitest-lost-tap-sent-again" is built — its two slices are done (40e6b4e, 026a66a). NEXT: the operator's phone test of the feature "uitest-lost-tap-sent-again".
 
@@ -1667,9 +1670,7 @@ the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate a
   `screenshots/readiness/README.md`.
 
 **Found 2026-10-28, Phase 5.4 slice 2b (the Readiness card), its code reviews, its gate and its /plant**
-- (hx) PRIVACY — git history still holds the old hand-captured `readiness-01-detail-connected-dark.png` and
-  `home-06-readiness-connected-dark.png` ((hd) closed them for the working tree
-  only). Rewrite history before the repo is ever made public. Owner: `docs/features/healthkit.md` ("Screenshots").
+- (hx) PRIVACY — done in this public copy: the two pictures are replaced in every version.
 - (hz) Settings' "Connected" row opens the Readiness detail screen without the training load, so the training-context
   line is missing there (`SettingsView.swift` ~:687; ui-reviewer, the slice 2b gate). Owner:
   `docs/features/healthkit.md`.
@@ -2209,9 +2210,7 @@ Before an App Store release:
   the App Store, not Phase 3; its wording is kept in `docs/device-signoff.md` → "Retired and moved checks".
 - **Exercise-library expansion** (Phase 4 carry (f)): growing the catalog past six is a DATA task — edit
   `Resources/exercise-catalog.json`, bump `catalogVersion`; no code, no migration.
-- **Store fixtures hold real personal data** (Phase 4 carry (g)): `store-v8.sqlite` / `store-v9.sqlite` are
-  the operator's training history — a deliberate re-decision (scrub, synthesize or exclude) if the repo is
-  ever made public.
+- **Store fixtures** (Phase 4 carry (g)) — done in this public copy: `store-v8.sqlite` to `store-v13.sqlite` hold invented data.
 
 ## Scope
 
