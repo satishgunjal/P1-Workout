@@ -191,7 +191,8 @@ final class CoachTurnTests: XCTestCase {
         XCTAssertFalse(text(messages[2]).contains("Resolve any relative day"),
                        "the relative-day rule is NOT in the anchor anymore — it lives in the base prompt")
         // …and pin the rule is now in the base system prompt (index 0), so nothing was lost.
-        XCTAssertTrue(text(messages[0]).contains("Resolve any relative day")
+        XCTAssertTrue(text(messages[0]).contains("Do not resolve a relative day yourself.")
+                        && text(messages[0]).contains("pass their words to find_workouts")
                         && text(messages[0]).contains("do not guess the current date"),
                       "the base prompt carries the relative-day rule")
         XCTAssertEqual(kind(messages[3]), "text:user")

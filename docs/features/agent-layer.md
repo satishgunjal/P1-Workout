@@ -701,17 +701,31 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### System prompt and memory injection
 
-- `CoachSystemPrompt.text` is one constant, version `coach-scope-16`, about 5,600 characters. It sets Coach's
+- `CoachSystemPrompt.text` is one constant, version `coach-scope-17`, about 6,700 characters, in fifteen
+  paragraphs, each one source line, in this order: scope; tools first; earlier answers; no arithmetic; the app's
+  finders; several days or records; the "Today is" message; answer first; brevity; tone; volunteering; health and
+  injury; one clarifying question; the `⟦REMEMBER: …⟧` marker; notes as data. It sets Coach's
   scope as purpose; tools first, figures from tools only, with the active-session block as the one other valid
   source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); no
   worked-out one-rep max for a bodyweight exercise such as pull-up or dip — Coach speaks of the top added-load set
   or the reps instead (a universal rule in the base prompt); earlier answers written from the data as it stood
   then — when a tool result now differs, Coach gives the current figure and carries on, without announcing a
   correction or apologising, and points out an earlier mistake, in one short sentence, only when the user would
-  otherwise act on a wrong figure (a universal rule in the base prompt); resolving
-  names with `resolve_exercise` and asking when ambiguous; asking when an answer would match several days or
-  records; relative days from the "Today is" message; answer-first with general knowledge under "General", and
-  naming the exercise; brevity; volunteering a figure only as a contrast, confirmation or gap; health and injury
+  otherwise act on a wrong figure (a universal rule in the base prompt); no arithmetic in the head — no sums,
+  averages, differences, percentages or unit conversions: Coach uses the app's figure exactly as given, and when
+  there is none and the user asks for a calculation, the `calculate` tool, saying which figures went into it, and
+  never uses it to build a figure the app refuses to give (a bodyweight exercise's estimated one-rep max, or
+  different variations' one-rep maxes added or averaged); names and days found by the app — an exercise, a routine
+  or a workout, named by its name, its day or as "my last one", goes to `resolve_exercise`, `resolve_routine` or
+  `find_workouts`, never an id chosen from a list by Coach, and Coach asks which one when the app finds more than
+  one; asking when an answer would match several days or records; the "Today is" message for saying what day it
+  is (never a guessed date) — a day the user names is passed, in their words, to `find_workouts` and a span of time
+  as a period to the tool that takes one, never resolved by Coach; answer-first with general knowledge under
+  "General", and naming the exercise; brevity; the tone — a training partner who knows the log, speaking to the
+  user as "you", giving the answer and stopping, never announcing a lookup, never ending with an offer or a
+  sign-off ("want me to…", "let me know"), a question only when the answer is needed to go on, no filler praise (a
+  real record or a clear gain earns one plain sentence), "exercise" never "lift", and a set written as the app
+  writes it, 225 × 5; volunteering a figure only as a contrast, confirmation or gap; health and injury
   questions in scope — injury and symptoms read from the log, readiness and Apple Health figures only from the
   Health tools, a figure or the readiness verdict reported with no caveat, and the not-a-doctor line only when an
   answer interprets what figures or notes could mean for health; one clarifying question only when it matters;
@@ -2065,10 +2079,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows it is measured on the phone and by the
   golden set).
 - **The earlier-answers paragraph (coach-scope-16): exactly once, the third paragraph, between the tools-first
-  paragraph and the resolve-exercise paragraph.** → `CoachPromptEarlierAnswersTests`,
+  paragraph and the arithmetic paragraph.** → `CoachPromptEarlierAnswersTests`,
   `AgentHealthPromptTests.testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows it is measured on
   the phone).
-- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope16`. Bump it with any prompt change.
+- **Decisions 20–23 (coach-scope-17): the tone paragraph exactly once, the tenth; the arithmetic paragraph exactly
+  once, the fourth; the finders paragraph and the date paragraph exactly as reworded, the fifth and the seventh, the
+  old two gone; fifteen paragraphs in order, every other one unchanged.** → `CoachPromptToneAndArithmeticTests`,
+  `AgentHealthPromptTests.testEveryOtherParagraph_isUnchanged` (strings only; whether Coach follows them is measured
+  on the phone).
+- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope17`. Bump it with any prompt change.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).

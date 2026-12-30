@@ -74,18 +74,22 @@ final class AgentLayeringTests: XCTestCase {
         XCTAssertFalse(anchor.contains("Resolve any relative day"), "the rule is not in the anchor anymore")
     }
 
-    /// PLANT: remove the relative-day rule from the base prompt → RED (the guarantee moved here, not deleted).
+    /// PLANT: remove the relative-day rule from the base prompt, or bring back "Resolve any relative day" → RED.
+    /// Since coach-scope-17 (decision 22) the rule hands a named day to find_workouts instead of resolving it.
     func testBasePrompt_carriesRelativeDayRule() {
         let p = CoachSystemPrompt.text
-        XCTAssertTrue(p.contains("Resolve any relative day"), "the relative-day rule now lives in the base prompt")
+        XCTAssertTrue(p.contains("pass their words to find_workouts and let the app resolve the day"),
+                      "the relative-day rule lives in the base prompt: a named day goes to find_workouts")
+        XCTAssertTrue(p.contains("Do not resolve a relative day yourself."), "…and Coach never resolves one itself")
         XCTAssertTrue(p.contains("do not guess the current date"), "…including the do-not-guess guard")
         // It must reference the separate per-turn date message so it works with the date in its own message.
         XCTAssertTrue(p.contains("beginning \"Today is\""), "the rule points at the separate 'Today is' message")
+        XCTAssertFalse(p.contains("Resolve any relative day"), "the old resolve-it-yourself rule is gone")
     }
 
     // MARK: - Prompt version bump
 
-    func testPromptVersion_isCoachScope16() {
-        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-16")
+    func testPromptVersion_isCoachScope17() {
+        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-17")
     }
 }
