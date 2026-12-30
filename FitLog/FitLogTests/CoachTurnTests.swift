@@ -178,7 +178,8 @@ final class CoachTurnTests: XCTestCase {
         // pinned by the direct-AgentLoop tests that control `now` (AgentLoopBoundsTests), so no coverage is lost.
         XCTAssertEqual(messages.count, 4, "system prompt, active-session block, date anchor, current message")
         XCTAssertEqual(kind(messages[0]), "text:system")
-        XCTAssertEqual(text(messages[0]), CoachSystemPrompt.text, "index 0 is the system prompt")
+        XCTAssertEqual(text(messages[0]), CoachSystemPrompt.text + "\n\n" + AgentThings.block,
+                       "index 0 is the system prompt, then the app's-things block")
         XCTAssertEqual(kind(messages[1]), "text:system")
         XCTAssertEqual(text(messages[1]), "No active workout session.", "index 1 is the active-session block")
         XCTAssertEqual(kind(messages[2]), "text:system", "index 2 is the per-turn date anchor (a system message)")

@@ -283,7 +283,7 @@ final class AgentToolGoldenTests: XCTestCase {
         try await expect(ctx, "kg", "get_variation_trend",
                                      "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"last_90_days\"}", #"{"message":"e1RM is not defined for Pull-up (a bodyweight-added exercise). Use heaviest_load or volume.","status":"unavailable"}"#)
         try await expect(ctx, "kg", "get_variation_trend",
-                                     #"{"exerciseId":"nope","variationKey":"x","metric":"volume","range":"all"}"#, #"{"message":"Unknown exercise id 'nope'. Call list_exercises for valid ids.","status":"unavailable"}"#)
+                                     #"{"exerciseId":"nope","variationKey":"x","metric":"volume","range":"all"}"#, #"{"message":"Unknown exercise id 'nope'. Resolve the exercise's name with resolve_exercise.","status":"unavailable"}"#)
         // A valid exercise and metric with a range value that no longer exists: refused, never a default period.
         try await expect(ctx, "kg", "get_variation_trend",
                                      "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(benchKey)\",\"metric\":\"volume\",\"range\":\"last_3_months\"}", #"{"message":"Unknown period 'last_3_months'. Use this_week, last_week, this_month, last_month, this_year, last_year, last_7_days, last_30_days, last_90_days, last_365_days or all — or pass from and to.","status":"unavailable"}"#)

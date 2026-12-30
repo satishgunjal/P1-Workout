@@ -241,7 +241,10 @@ Files: `Utilities/CustomExerciseNameRule.swift`, `Utilities/NameRule.swift`, `Vi
 and matches a built-in exercise by one of its nicknames too (an exercise's own name always wins over a nickname).
 Coach's gated custom-exercise writes (set dimensions, set loadKind, delete) are freeze-first: they read
 `referenceCount` live at propose — never a remembered `setsLogged` — and again at confirm; archive and unarchive are
-never reference-gated. (Owned by `docs/features/agent-layer.md`.)
+never reference-gated. **Two variations at most on Coach's path, as on the screen:** `create_custom_exercise` and
+`set_custom_exercise_dimensions` refuse more than two dimensions (`CustomExerciseVariationLimit.maxDimensions`) with
+"An exercise can have up to two variations." and no card; the screen's own limit is unchanged. (Owned by
+`docs/features/agent-layer.md`.)
 
 ## Rules for changing it
 
@@ -263,13 +266,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Unique names, one shared rule.** → `CustomExerciseNameRuleTests`, `NameRuleTests`,
   `AgentCustomExerciseUniqueNameTests`; UI `CustomExercisesScreenshotTests.testAddExercise_builtInName_showsInlineMessage_andDisablesSave`.
 - **Coach's custom-exercise writes** → `AgentCustomExerciseWritesB3Tests`, `AgentCustomExerciseFrozenWritesB4Tests`,
-  `AgentCustomExerciseDefaultsUnitTests`, `AgentLibraryToolsTests` (owned by `docs/features/agent-layer.md`).
+  `AgentCustomExerciseDefaultsUnitTests`, `AgentLibraryToolsTests`, `AgentCustomExerciseVariationLimitTests` (the
+  two-variation limit) (owned by `docs/features/agent-layer.md`).
 - **The Exercises screens** → `CustomExercisesScreenshotTests`.
 
 ## Known issues
 
-- `ExerciseCatalog.all` never sorts the bundled exercises; it relies on the JSON being written in `sortOrder`. And Coach's
-  `create_custom_exercise` does not cap variations at 2 — the limit is only in the tool's description. → roadmap: (cy)
+- `ExerciseCatalog.all` never sorts the bundled exercises; it relies on the JSON being written in `sortOrder`. →
+  roadmap: (cy)
 - The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, which its whole-pound stepper cannot set. →
   roadmap: (bo)
 - No bundled exercise declares `stack` or `band`; the library has six exercises. → roadmap: "Exercise-library expansion"

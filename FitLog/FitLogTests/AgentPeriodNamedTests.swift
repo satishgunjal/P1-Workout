@@ -181,7 +181,7 @@ final class AgentPeriodNamedTests: XCTestCase {
             ("get_noted_sessions", #"{"range":"last_3_months"}"#, unknown("last_3_months")),
             ("get_variation_trend", "{\(bench),\"metric\":\"volume\",\"range\":\"last_3_months\"}", unknown("last_3_months")),
             ("get_variation_trend", #"{"exerciseId":"nope","variationKey":"x","metric":"volume","range":"last_3_months"}"#,
-             "Unknown exercise id 'nope'. Call list_exercises for valid ids."),
+             "Unknown exercise id 'nope'. Resolve the exercise's name with resolve_exercise."),
             ("get_variation_trend", "{\(bench),\"metric\":\"speed\",\"range\":\"fortnight\"}",
              "Unknown metric 'speed'. Use e1RM, heaviest_load, or volume."),
         ]

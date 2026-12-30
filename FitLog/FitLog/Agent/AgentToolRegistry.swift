@@ -252,7 +252,7 @@ struct AgentToolRegistry: ToolExecutor {
 
         // Matching stays in Swift (LOCKED #6/#8): the exercise id must be a real catalog id.
         guard let def = ExerciseCatalog.exercise(id: exerciseId) else {
-            return ToolResult.unavailable("Unknown exercise id '\(exerciseId)'. Call list_exercises for valid ids.")
+            return ToolResult.unavailable("Unknown exercise id '\(exerciseId)'. Resolve the exercise's name with resolve_exercise.")
         }
 
         let metric: ProgressMetric
@@ -612,7 +612,7 @@ struct AgentToolRegistry: ToolExecutor {
     nonisolated static let schemas: [LLMToolSchema] = [
         LLMToolSchema(
             name: "list_exercises",
-            description: "List every exercise the user has actually logged, with the variation keys used and each exercise's load kind (external | externalAdded | stack | band). Call this FIRST to learn the exact exerciseId and variationKey strings the other tools need. Returns no metrics.",
+            description: "List every exercise the user has actually logged, with the variation keys used and each exercise's load kind (external | externalAdded | stack | band). Returns no metrics.",
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_training_summary",

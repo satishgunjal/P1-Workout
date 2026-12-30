@@ -379,10 +379,11 @@ final class AgentLoop {
         //
         // The SYSTEM PROMPT (Build 10a, S1–S10) is the single most stable content in the request, so it
         // goes FIRST — that is what lets provider prefix-caching discount the resends across a multi-step
-        // turn (#14). `CoachSystemPrompt.withMemory` appends the user's durable memory (#17, Build 8) when
-        // there is any, so it stays ONE system message (not two — the vocabulary primer #5 will extend the
-        // same assembly). Empty memory adds nothing, so a user with no stored facts sends the base prompt
-        // byte-for-byte. It is added ONCE per turn: subsequent iterations only APPEND function_call/
+        // turn (#14). `CoachSystemPrompt.withMemory` returns the WHOLE first system message: the base prompt,
+        // an empty line, the app's-things block (`AgentThings.block`), then the user's durable memory (#17,
+        // Build 8) after another empty line when there is any — ONE system message, the block never a message
+        // of its own. Empty memory adds nothing, so a user with no stored facts sends the base prompt + the
+        // block byte-for-byte. It is added ONCE per turn: subsequent iterations only APPEND function_call/
         // tool_result items to `messages`, so the prompt stays at index 0 and is sent once per request.
         //
         // Memory is read HERE, inside the consent-gated core — so consent withheld means no request is

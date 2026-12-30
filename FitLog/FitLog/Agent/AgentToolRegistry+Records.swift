@@ -28,7 +28,7 @@ extension AgentToolRegistry {
     func personalRecordsOutcome(_ args: [String: Any]) throws -> AgentReadOutcome {
         let exerciseFilter = (args["exerciseId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if let ef = exerciseFilter, ExerciseCatalog.exercise(id: ef) == nil {
-            return .unavailable("Unknown exercise id '\(ef)'. Call list_exercises for valid ids.")
+            return .unavailable("Unknown exercise id '\(ef)'. Resolve the exercise's name with resolve_exercise.")
         }
         var period: AgentResolvedPeriod?
         if AgentPeriodReader.isPresent(.primary, in: args) {

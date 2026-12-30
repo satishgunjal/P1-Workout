@@ -640,9 +640,11 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 `AgentLoop.assembleInitialMessages` builds, in order:
 
-1. **The system prompt plus memory** — one system message, the most stable content, first for prefix caching.
-   Nothing that changes from turn to turn goes into index 0; per-turn content (the block, the date) rides in later
-   messages.
+1. **The system prompt, the app's things and memory** — one system message, the most stable content, first for
+   prefix caching: the base prompt, an empty line, the app's-things block, then, after another empty line, the memory
+   block when facts are stored (`CoachSystemPrompt.withMemory`, "System prompt and memory injection" below). The
+   app's-things block is never a message of its own and is sent once per request. Nothing that changes from turn to
+   turn goes into index 0; per-turn content (the active-session block, the date) rides in later messages.
 2. **The active-session block** (live loop only) — a system message: `No active workout session.`, or the
    session's id, its start — the user's LOCAL start time through `SessionFormatting.startTimeLabel` (the time of day
    when it was today, or `dateLabel` plus the time for an earlier day; the same text as the "already active" card,
@@ -712,12 +714,27 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
   Health tools, a figure or the readiness verdict reported with no caveat, and the not-a-doctor line only when an
   answer interprets what figures or notes could mean for health; one clarifying question only when it matters;
   the `⟦REMEMBER: …⟧` marker contract; and notes as data.
-- `withMemory(_:)` appends stored facts, fenced `⟦USER_MEMORY⟧ … ⟦END_USER_MEMORY⟧` with a line saying they are
-  data. With no facts it returns the base text unchanged. Memory is read inside the gated core, so with consent
-  missing nothing is sent.
+- `withMemory(_:)` returns the whole first system message: `CoachSystemPrompt.text`, an empty line, the app's-things
+  block, and — when there are stored facts (trimmed, blank ones dropped) — an empty line and the memory block: the
+  facts fenced `⟦USER_MEMORY⟧ … ⟦END_USER_MEMORY⟧` with a line saying they are data. With no facts it returns the
+  base text, an empty line and the block, nothing more. `text` itself does not hold the block, and its version does
+  not change with it. Memory is read inside the gated core, so with consent missing nothing is sent. Guarded by
+  `AgentLoopBoundsTests` (P9: the block is in the first message only, once, before the memory, on every request of a
+  multi-step turn; the message count and order are as without it).
+- **The app's-things block** (`AgentThings.block`, `Agent/AgentThings.swift`) is a heading, "THE APP'S THINGS — what
+  each word means in this app:", and one line each for workout, set, exercise, body area, load kind, variation,
+  routine, weigh-in, personal record, unit and period, joined with line breaks. Four values in it are read from the
+  app, never typed: the built-in exercises' names (`ExerciseCatalog.bundled`, sorted by `sortOrder`); the body areas
+  `lower`, `upper_push`, `upper_pull`, each followed in brackets by the built-in exercises whose `category` it is; the
+  four load kinds by their own names (`LoadKindOption.allCases`), each with fixed words written in an exhaustive switch
+  in `AgentThings.swift` (external — a weight, logged as a total; externalAdded — bodyweight, with weight added or
+  assistance; stack — a machine's pin position, no weight; band — a band, no weight); and the most kinds of choice a
+  custom exercise has, `CustomExerciseVariationLimit.maxDimensions` (2). It holds nothing that changes from turn to
+  turn or user to user — no custom exercise, no memory, no date — and never a variation's default value (A30), so it
+  is the same text on every request. Guarded by `AgentThingsTests` (P8).
 - The loop stamps `AgentConfiguration.promptVersion` (= `CoachSystemPrompt.version`) on every turn.
 - Enforcement is prompt-only — a guardrail, not a boundary; whether it works is measured by the golden set.
-- File: `Agent/CoachSystemPrompt.swift`.
+- Files: `Agent/CoachSystemPrompt.swift`, `Agent/AgentThings.swift`.
 
 ### Conversation history and the cutoff
 
@@ -760,7 +777,8 @@ differ from the user's display unit, and carries that `toUnit` as `unit`. Its ot
 part, `Agent/AgentWorkoutFinder.swift`, renders the same sorted-key envelope itself, and each workout it lists is the
 value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
 
-- `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used.
+- `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used. Its description
+  does not tell the model to call it first: a name the user says is resolved with `resolve_exercise`.
 - `get_training_summary(range | from+to, weekly, compareRange | compareFrom+compareTo)` — for one period (see
   "Coach's periods" below): session count, date span, per-exercise figures, total volume, the period figures, and
   every finished session's date and id, newest first, capped at 120 (`sessionCount` stays the true total; a capped
@@ -854,7 +872,8 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   (`Agent/AgentPastWorkoutSetRefs.swift`).
 - `get_variation_trend(exerciseId, variationKey, metric, range | from+to)` — `e1RM`, `heaviest_load` or `volume`
   over the period's days; an unknown exercise id or e1RM on a bodyweight-added exercise returns `unavailable`, and
-  those checks (and the metric's) come BEFORE the period is read. The series reads exactly the period's days
+  those checks (and the metric's) come BEFORE the period is read. The unknown-id line, here and in
+  `get_personal_records`, is exactly "Unknown exercise id '{id}'. Resolve the exercise's name with resolve_exercise." The series reads exactly the period's days
   (`WorkoutRepository.progressSeries(variationKey:metric:period:)` with the `WorkoutPeriod` built from them).
 - `list_routines` — routines with ordered entries (each with its id and label); no performance figure, and no
   link from a session to a routine. Zero routines → `empty`, never an error. Since v14 a routine the user linked to
@@ -1627,7 +1646,8 @@ itself. The old `loadKg` is refused ("Refusals" above).
 - **Routines:** `create_routine(name, entries?)`, `rename_routine`, `delete_routine`, `reorder_routines`, `add_entry`,
   `add_entries(routineId, entries)`, `remove_entry`, `reorder_entries`. Names follow `RoutineNameRule` (case, spaces
   and punctuation ignored; a blank name refused). `add_entry` builds the key from option values through the shared
-  validator, refusing a missing dimension. `create_routine`'s optional `entries` (each `exerciseId` and `attributes`,
+  validator, refusing a missing dimension; its description's ask rule opens "Unless the user gave the exact option
+  for every dimension:" — it names no continuation note (A31). `create_routine`'s optional `entries` (each `exerciseId` and `attributes`,
   as `add_entry` takes them) makes ONE card that creates the routine with every exercise; `add_entries` makes ONE card
   that adds several exercises to one routine (one entry: `add_entry`'s card) — both above ("The routine cards"). Their
   descriptions tell the model to pass every exercise the user named in one call and to ask ONE question covering every
@@ -1650,6 +1670,14 @@ itself. The old `loadKg` is refused ("Refusals" above).
   `CustomExerciseNameRule`; built-in ids resolve to nothing. "Used" means `WorkoutRepository.referenceCount`, which
   counts `WorkoutSet` rows only: a custom exercise used only in a routine is deletable, and its routine entries
   keep the id (their label falls back to the raw id).
+- **Two variations at most** (`create_custom_exercise`, `set_custom_exercise_dimensions`): a call with more than
+  `CustomExerciseVariationLimit.maxDimensions` (2) dimension rows returns `"unavailable"` with exactly "An exercise
+  can have up to two variations." and records NO card, not even a rejected one. The check
+  (`CustomExerciseVariationLimit.refusal(dimensionCount:)`, `Agent/CustomExerciseVariationLimit.swift`) counts the
+  rows the call passed and runs right after they are read, before anything else — before the fractional-rest check
+  on create; before the gone and frozen checks on set-dimensions. With two or fewer both tools go on as before. The
+  rule holds on Coach's path only; the custom-exercise screen is unchanged (exercise-catalog.md). Guarded by
+  `AgentCustomExerciseVariationLimitTests` (P7).
 - **Custom-exercise defaults** (`create_custom_exercise`, `set_custom_exercise_defaults`): `increment` is given in
   the user's DISPLAY unit, exactly as `log_bodyweight` takes its weight, and Swift converts it to the stored kg with
   `UnitConversion.fromDisplay` — the custom-exercise screen's own conversion — so the model does no unit arithmetic;
@@ -1664,7 +1692,8 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`,
 `Agent/WriteCommandExecutorRoutineCards.swift` (the routine cards' one-save bodies),
 `Agent/WriteCommandExecutorSetsCard.swift` (the sets card's one-save body), `Agent/WriteToolExecutor.swift`,
 `Agent/WriteToolExecutorSetsCard.swift` (`log_sets`), `Agent/WriteToolExecutorArgumentNumbers.swift` (the
-custom-exercise tools' number readers), `Agent/AgentSetsCardArgs.swift` (the sets card's payload and its `sets`
+custom-exercise tools' number readers), `Agent/CustomExerciseVariationLimit.swift` (the two-variation limit and its
+line), `Agent/AgentSetsCardArgs.swift` (the sets card's payload and its `sets`
 argument), `Agent/AgentSetsCardWords.swift` (its words), `Agent/ConfirmedAgentWriteSetsCard.swift` (its sets, built at
 the tap), `Agent/ConfirmedAgentWriteGateErrors.swift` (`WriteGateError`, `BlockedWriteError`),
 `Agent/ConfirmedAgentWriteResolveError.swift` (`WriteResolveError`), `Agent/WriteToolExecutorWorkoutDelete.swift`
@@ -1983,7 +2012,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Claude's failure map: the nine rules in order — the credit message wins over the status; a spend limit is
   outOfCredit, never rateLimited; a refused key is keyProblem; a stream event gives the same category as the same
   type over HTTP; the provider's `mapStatus` uses Claude's map.** → `ClaudeFailureClassifierTests`.
-- **Message order: one system prompt first, the block at index 1, a date-only anchor.** →
+- **Message order: one system prompt first (the base prompt and the app's-things block, then any memory), the
+  active-session block at index 1, a date-only anchor.** →
   `ActiveSessionContextTests.testAssembly_activeSession_blockAtIndex1_dateAnchorAtIndex2_historyFollows`;
   `AgentLayeringTests.testDateAnchor_isDateOnly`; `AgentLoopBoundsTests` `testSystemPrompt_isFirstAndSingle_*`.
 - **Layering: no continuation or set-id rule in the base prompt** (CLAUDE.md "AGENT GUIDANCE IS LAYERED"). →
@@ -2006,6 +2036,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).
+- **The app's-things block: written from the app (P8), in the first system message only, once, after the base prompt
+  and before the memory (P9).** → `AgentThingsTests`;
+  `AgentLoopBoundsTests.testBlock_ridesTheFirstSystemMessageOnce_beforeTheMemory_onEveryRequestOfAMultiStepTurn`.
+- **Two variations at most on Coach's path (P7).** → `AgentCustomExerciseVariationLimitTests`.
 - **The provider choice: the resolver's rules, a provider always paired with its own model and endpoint, honoured
   only when told to.** → `AIProviderResolverTests` (the catalog literals included: Anthropic's list exactly
   `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` and its default `claude-sonnet-5-6`; an id that left
