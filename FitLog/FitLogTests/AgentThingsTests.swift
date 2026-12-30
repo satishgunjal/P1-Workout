@@ -3,7 +3,8 @@ import XCTest
 
 /// P8 — THE DESCRIPTION IS WRITTEN FROM THE APP. `AgentThings.block` equals decision 12's text with {names} the
 /// bundled catalog's names in sort order, {areas} built from the catalog's categories, {kinds} the four load kinds
-/// with their fixed words and {limit} the variation-limit constant; it holds no variation's default value.
+/// with their fixed words and {limit} the variation-limit constant, then (decision 14) an empty line and the list of
+/// what Coach cannot do; it holds no variation's default value.
 /// PLANT: a name, an area or the limit typed by hand that differs from the app's value → RED.
 @MainActor
 final class AgentThingsTests: XCTestCase {
@@ -41,13 +42,36 @@ final class AgentThingsTests: XCTestCase {
         """
     }
 
-    /// (1) The block is the template filled from the app — character for character, no trailing newline.
-    func testBlock_equalsTheTemplate_filledFromTheApp() {
+    /// The list of what Coach cannot do (decision 14) that closes the block — typed here as literals, never read
+    /// from `CoachLimits`: the heading, then each of the twelve lines after "\n- ".
+    private func expectedLimitsList() -> String {
+        let lines = [
+            "I can't turn App Lock on or off. You can do that in Settings, under Health and Privacy.",
+            "I can't restore a backup or undo a restore. You can do that in Settings, under Backup and Restore.",
+            "I can't export or back up your data. You can do that in Settings, under Backup and Restore.",
+            "I can't delete all Coach data or clear the conversation. You can do that in Settings, under Coach.",
+            "I can't change my own spending limit. You can change it in Settings, under Coach.",
+            "I can't change your units, appearance or bar weight. You can do that in Settings, under General.",
+            "I can't change or delete what I remember. You can do that in Settings, under Coach. I can offer to remember something you tell me.",
+            "I can't set a routine's days. You do that on the routine's own screen.",
+            "I can't backdate or edit a weigh-in. I can log a new one now, or delete one.",
+            "I can't change a set's exercise or variation. Delete the set and log it again.",
+            "I can't record or attach a voice note. You do that in the logger.",
+            "I can't connect Apple Health. You can do that in Settings, under Health and Privacy.",
+        ]
+        return "WHAT YOU CANNOT DO \u{2014} when asked for one of these, say its line as one sentence, name the place, and stop: no long apology, and no workaround that does not exist."
+            + lines.map { "\n- " + $0 }.joined()
+    }
+
+    /// (1) The block is the template filled from the app, then an empty line and the limits list — character for
+    /// character, no trailing newline.
+    func testBlock_equalsTheTemplate_filledFromTheApp() throws {
         XCTAssertEqual(LoadKindOption.allCases.map { $0.rawValue }, ["external", "externalAdded", "stack", "band"],
                        "the four load kinds, in their order")
-        XCTAssertEqual(AgentThings.block, expectedBlock())
+        XCTAssertEqual(AgentThings.block, expectedBlock() + "\n\n" + expectedLimitsList())
         XCTAssertFalse(AgentThings.block.hasSuffix("\n"), "no trailing newline")
-        XCTAssertEqual(AgentThings.block.components(separatedBy: "\n").count, 12, "a heading and eleven lines")
+        let things = try XCTUnwrap(AgentThings.block.components(separatedBy: "\n\n").first)
+        XCTAssertEqual(things.components(separatedBy: "\n").count, 12, "a heading and eleven lines before the list")
         XCTAssertTrue(AgentThings.block.hasPrefix("THE APP'S THINGS \u{2014} what each word means"),
                       "an em dash with a space each side")
     }

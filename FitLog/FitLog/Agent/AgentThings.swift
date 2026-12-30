@@ -11,13 +11,17 @@ import Foundation
 /// variation limit (`CustomExerciseVariationLimit.maxDimensions`). It holds nothing that changes from turn to
 /// turn or user to user — no custom exercise, no memory, no date — and never a variation's default value, so the
 /// text is the same on every request (prefix caching) and names no choice the user did not make.
+///
+/// The block ENDS, after an empty line, with the list of what Coach cannot do (`CoachLimits.list`: its heading and
+/// the twelve "I can't" lines, each after "- ").
 /// Owner doc: docs/features/agent-layer.md ("System prompt and memory injection").
 enum AgentThings {
 
     /// The body areas in their fixed order (the catalog's `category` values for built-in exercises).
     private static let areas = ["lower", "upper_push", "upper_pull"]
 
-    /// The whole block: one line per element, joined with "\n", no trailing newline.
+    /// The whole block: one line per element, joined with "\n", then an empty line and `CoachLimits.list`;
+    /// no trailing newline.
     static var block: String {
         let bundled = ExerciseCatalog.bundled.sorted { $0.sortOrder < $1.sortOrder }
         let names = bundled.map { $0.name }.joined(separator: ", ")
@@ -40,7 +44,7 @@ enum AgentThings {
             "- Personal record: for one variation, its best estimated one-rep max, heaviest load, best volume or most reps in a working set.",
             "- Unit: the user's display unit, kg or lbs. Every weight in a tool result is already in it.",
             "- Period: a span of whole days. A workout belongs to a period by its day.",
-        ].joined(separator: "\n")
+        ].joined(separator: "\n") + "\n\n" + CoachLimits.list
     }
 
     /// Each load kind's fixed words — exhaustive, so a fifth kind cannot be added without its words.

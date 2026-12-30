@@ -732,9 +732,20 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
   custom exercise has, `CustomExerciseVariationLimit.maxDimensions` (2). It holds nothing that changes from turn to
   turn or user to user — no custom exercise, no memory, no date — and never a variation's default value (A30), so it
   is the same text on every request. Guarded by `AgentThingsTests` (P8).
+- **What Coach cannot do.** The things block ends, after an empty line, with the list of what Coach cannot do
+  (`CoachLimits.list`, `Agent/CoachLimits.swift`): a heading, "WHAT YOU CANNOT DO — when asked for one of these, say
+  its line as one sentence, name the place, and stop: no long apology, and no workaround that does not exist.", then
+  twelve "I can't" lines, each after "- ", in this order — App Lock; restore a backup or undo a restore; export or
+  back up; delete all Coach data or clear the conversation; the spending limit; units, appearance or bar weight; what
+  Coach remembers; a routine's days; backdating or editing a weigh-in; a set's exercise or variation; a voice note;
+  Apple Health. Each line is one constant, a single string literal, and names a section or screen of today's Settings
+  ("Settings, under Coach") or a screen of the app, never a row (A37). The same constants are the blocked commands'
+  redirect lines ("Write tools and the command layer"), so no line is written twice. Guarded by `CoachLimitsTests`
+  (P10: the first system message holds the heading and the twelve lines exactly, in order, once each, before the
+  memory block).
 - The loop stamps `AgentConfiguration.promptVersion` (= `CoachSystemPrompt.version`) on every turn.
 - Enforcement is prompt-only — a guardrail, not a boundary; whether it works is measured by the golden set.
-- Files: `Agent/CoachSystemPrompt.swift`, `Agent/AgentThings.swift`.
+- Files: `Agent/CoachSystemPrompt.swift`, `Agent/AgentThings.swift`, `Agent/CoachLimits.swift`.
 
 ### Conversation history and the cutoff
 
@@ -1229,7 +1240,12 @@ Files: `Agent/ExerciseMatcher.swift`, `Agent/AgentToolRegistry.swift`. The nickn
 
 **The command layer.** `WriteCommand` lists every write (41 cases) with its confirm class: 36 confirmable and 5
 blocked (`disableAppLock`, `restoreReplaceBackup`, `eraseCoachData`, `restorePreRestoreSnapshot`,
-`raiseSpendCap`), each blocked case with a redirect string. `WriteCommandExecutor` funnels every write through one
+`raiseSpendCap`), each blocked case with a redirect line (`uiRedirect`) taken from `CoachLimits` (the list of what
+Coach cannot do, "System prompt and memory injection"), never typed in `WriteCommand`: `disableAppLock` the App Lock
+line, `restoreReplaceBackup` and `restorePreRestoreSnapshot` the restore line, `eraseCoachData` the Coach-data line,
+`raiseSpendCap` the spending-limit line; every confirmable command has none. The five stay blocked with no write
+tool — `WriteToolExecutor.commands`, the command each write tool proposes, holds none of them and only confirmable
+ones; guarded by `AgentWriteSlice2Tests` (P10). `WriteCommandExecutor` funnels every write through one
 private `run(_:origin:confirmed:_:)`: `.userUI` and `.system` write unchanged (a tap is its own confirmation);
 `.agent` + blocked throws `WriteGateError.blocked`; `.agent` + confirmable without a token throws
 `confirmationRequired`. The one-card copy's write, `copyWorkout(session:sets:origin:confirmed:)` (command
@@ -2260,8 +2276,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   figures come from the app)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
   its schema says a given mode must equal the current one. → roadmap: (ax)
-- No production path delivers a blocked command's redirect string to the model; Coach's refusal of a blocked
-  request is whatever the model writes (A37). → roadmap: (ak)
+- Coach holds each blocked command's redirect line in the list of what it cannot do, in its first system message,
+  and is told to say it as one sentence; no tool result carries a redirect (the five blocked commands have no tool),
+  so what Coach writes when refusing is still the model's behaviour (A37). → roadmap: (ak)
 - The note-volume cap (former component #12) is not built. → roadmap: (al)
 - The prompt's content is unguarded (decisions.md 2026-08-31). → roadmap: (am)
 - A valid but wrong exercise id passed by the model cannot be caught in code; only the golden set measures it. →

@@ -239,6 +239,9 @@ import SwiftData
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
 
+    /// The commands this executor's tools propose, one per tool (read-only; the blocked five are never here).
+    nonisolated var commands: [WriteCommand] { Self.tools.map(\.command) }
+
     /// True when this executor owns `name` (the composite uses it to route).
     nonisolated func handles(_ name: String) -> Bool { Self.tools.contains { $0.name == name } }
 

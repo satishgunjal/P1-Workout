@@ -119,21 +119,20 @@ enum WriteCommand: String, CaseIterable {
         }
     }
 
-    /// The plain-text "how to do it in the UI" line — used ONLY by `blocked` commands (the locked
-    /// BLOCKED-REDIRECT rule: name the general destination, never a pixel-exact path). Confirmable commands
-    /// carry none. These strings are USER-FACING — a typo'd screen name misdirects the user.
+    /// The plain-text "how to do it yourself" line — used ONLY by `blocked` commands, and taken from Coach's
+    /// list of what it cannot do (`CoachLimits`), never typed here. Each line names a section or screen of today's
+    /// Settings, never a row (A37). Both restores share the restore line. Confirmable commands carry none. These
+    /// strings are USER-FACING — a wrong place misdirects the user.
     var uiRedirect: String? {
         switch self {
         case .disableAppLock:
-            return "You can turn App Lock off yourself in Settings → Security → App Lock."
-        case .restoreReplaceBackup:
-            return "You can restore a backup yourself in Settings → On This Device → Restore from a File."
+            return CoachLimits.appLock
+        case .restoreReplaceBackup, .restorePreRestoreSnapshot:
+            return CoachLimits.restore
         case .eraseCoachData:
-            return "You can erase all Coach data yourself in Settings → Coach Data → Delete All Coach Data."
-        case .restorePreRestoreSnapshot:
-            return "You can restore the pre-restore backup yourself in Settings → On This Device → Last pre-restore backup."
+            return CoachLimits.coachData
         case .raiseSpendCap:
-            return "I can't change my own spending limit, but you can adjust it in Settings → Coach Usage → Monthly limit."
+            return CoachLimits.spendingLimit
         default:
             return nil
         }

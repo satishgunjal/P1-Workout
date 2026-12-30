@@ -88,9 +88,14 @@ entry's decisions.md pointer is its heading's date and title.
   yes/no. WHY: decisions.md 2026-08-31 — Confirm UX LOCKED: in-chat tap buttons. (formerly CU1) · decisions.md: 2026-08-31 — Confirm UX
   LOCKED: in-chat tap buttons
 - **C15 — Blocked-write redirects stay plain text, with no buttons;** only confirmable writes get the
+  Confirm/Cancel pair. WHY: explaining the UI steps is not an action. Coach holds each redirect line in its list of
+  what it cannot do (agent-layer.md "System prompt and memory injection") and says it as one plain sentence; a
+  blocked command still has no tool and no card. (formerly CU3) · decisions.md: 2026-08-31 — Confirm UX LOCKED:
+  in-chat tap buttons; 2026-12-30 — Coach finds things, calculates and talks plainly (Amended 2026-12-30,
+  operator-approved; original kept below.)
+  Original, verbatim: “Blocked-write redirects stay plain text, with no buttons; only confirmable writes get the
   Confirm/Cancel pair. WHY: explaining the UI steps is not an action. It holds today because blocked refusals
-  never reach Coach as cards or tool results — agent-layer's known issue (ak). (formerly CU3) · decisions.md:
-  2026-08-31 — Confirm UX LOCKED: in-chat tap buttons
+  never reach Coach as cards or tool results — agent-layer's known issue (ak).”
 - **C16 — Coach may only PROPOSE a memory, which the user confirms on the "Remember this?" card** (Remember / No
   thanks). A memory is never written silently; only the Settings memory list writes a memory directly. WHY: a
   stored fact shapes every later answer, so the user sees it before it persists. (formerly L13; amended

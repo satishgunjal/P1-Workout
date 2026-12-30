@@ -9,19 +9,21 @@ import SwiftData
 @MainActor
 final class AgentWriteSlice2Tests: XCTestCase {
 
-    /// The five Q6 blocked ops and their EXACT authored redirect strings. These are USER-FACING — a typo'd
-    /// screen name misdirects the user, so they are asserted VERBATIM (single-sourced from `WriteCommand`).
+    /// The five Q6 blocked ops and their EXACT redirect lines (P10 — decision 15: each is one of Coach's "I can't"
+    /// lines, naming a section of today's Settings). These are USER-FACING — a wrong place misdirects the user, so
+    /// they are TYPED HERE and asserted VERBATIM, never read from `CoachLimits`. PLANT: a line changed by a word,
+    /// or a command pointed at another line → RED.
     private static let expected: [(command: WriteCommand, redirect: String)] = [
         (.disableAppLock,
-         "You can turn App Lock off yourself in Settings → Security → App Lock."),
+         "I can't turn App Lock on or off. You can do that in Settings, under Health and Privacy."),
         (.restoreReplaceBackup,
-         "You can restore a backup yourself in Settings → On This Device → Restore from a File."),
+         "I can't restore a backup or undo a restore. You can do that in Settings, under Backup and Restore."),
         (.eraseCoachData,
-         "You can erase all Coach data yourself in Settings → Coach Data → Delete All Coach Data."),
+         "I can't delete all Coach data or clear the conversation. You can do that in Settings, under Coach."),
         (.restorePreRestoreSnapshot,
-         "You can restore the pre-restore backup yourself in Settings → On This Device → Last pre-restore backup."),
+         "I can't restore a backup or undo a restore. You can do that in Settings, under Backup and Restore."),
         (.raiseSpendCap,
-         "I can't change my own spending limit, but you can adjust it in Settings → Coach Usage → Monthly limit."),
+         "I can't change my own spending limit. You can change it in Settings, under Coach."),
     ]
 
     private func freshStore() throws -> ModelContext {
@@ -59,8 +61,8 @@ final class AgentWriteSlice2Tests: XCTestCase {
     /// - PLANT: the SAME call with `.userUI` does NOT throw `.blocked` — it PASSES the gate and reaches the
     ///   deliberately-unbuilt body, which hard-fails with `BlockedWriteError` (never a silent write/no-op). A
     ///   different error on `.userUI` proves the `.agent` refusal comes from ORIGIN + CLASS, not a broken op.
-    ///   (These ops have no real user-write path THROUGH the executor — the user's real path is the dedicated
-    ///   Settings screen named in the redirect; the executor exists only to refuse the agent.)
+    ///   (These ops have no real user-write path THROUGH the executor — the user's real path is the section of
+    ///   Settings the redirect line names; the executor exists only to refuse the agent.)
     func testEachBlockedOp_agentBlocksVerbatim_writesNothing_userUIPassesGate() throws {
         for (command, redirect) in Self.expected {
             let context = try freshStore()
@@ -95,6 +97,24 @@ final class AgentWriteSlice2Tests: XCTestCase {
             // Still nothing written after the .userUI attempt either.
             XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSet>()), 0,
                            "\(command.rawValue): .userUI must also write nothing (unbuilt body)")
+        }
+    }
+
+    // MARK: - The five have no write tool (A36)
+
+    /// P10 — the five blocked ops stay WITHOUT a write tool: none of them is among the commands Coach's write
+    /// tools propose, and every command a write tool proposes is `.confirmable`.
+    /// PLANT: a descriptor added for a blocked op → RED.
+    func testBlockedOps_haveNoWriteTool() throws {
+        let executor = WriteToolExecutor(context: try freshStore(), sink: WriteProposalSink(),
+                                         displayUnitProvider: FixedDisplayUnitProvider("kg"))
+        let commands = executor.commands
+        XCTAssertFalse(commands.isEmpty, "the write tools propose commands")
+        for (command, _) in Self.expected {
+            XCTAssertFalse(commands.contains(command), "\(command.rawValue) must have no write tool")
+        }
+        for command in commands {
+            XCTAssertEqual(command.confirmClass, .confirmable, "\(command.rawValue): a write tool's command is confirmable")
         }
     }
 }
