@@ -307,6 +307,5 @@ final class AgentBodyWeightToolTests: XCTestCase {
         XCTAssertEqual(Set(properties.keys), ["range", "from", "to"])
         XCTAssertEqual(parameters["required"] as? [String], [])
         XCTAssertEqual(parameters["additionalProperties"] as? Bool, false)
-        XCTAssertEqual(AgentToolRegistry.schemas.last?.name, "get_body_weight", "added at the end of the list")
     }
 }

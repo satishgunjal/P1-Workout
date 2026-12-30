@@ -737,14 +737,19 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### Read tools
 
-Eleven tools in `AgentToolRegistry`, each a domain value (`Agent/AgentDomain.swift`) encoded to JSON with sorted
-keys. Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`. Every weight is in
-the display unit (one conversion point, `w(_:)`, through `DisplayUnitProviding` — with two exceptions, below: the
-session summary's density is `UnitConversion.toDisplay` without `w(_:)`'s rounding, and a body weight — a weigh-in's
-weight in `get_body_weight` and the session summary's stored body weight — is the number the Analytics weigh-in log
-shows), each result carries `unit`, and
-weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total
-(tie-broken by id).
+Twelve tools in `AgentToolRegistry`. Eleven of them are each a domain value (`Agent/AgentDomain.swift`) encoded to
+JSON with sorted keys; the twelfth, `calculate`, is the exception described at the end of this paragraph. Every
+result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`, and `calculate` also returns
+`error` for a malformed call (an unknown operation, an input that is no number, too many values, a wrong unit). In
+those eleven tools every weight is in the display unit (one conversion point, `w(_:)`, through
+`DisplayUnitProviding` — with two exceptions, below: the session summary's density is `UnitConversion.toDisplay`
+without `w(_:)`'s rounding, and a body weight — a weigh-in's weight in `get_body_weight` and the session summary's
+stored body weight — is the number the Analytics weigh-in log shows), each result carries `unit`, and weight fields
+are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total (tie-broken by id).
+**`calculate` is the exception** to the domain-value, display-unit and `unit` rules: it is a pure function in
+`Agent/AgentCalculator.swift` with no domain type, rendering the same sorted-key envelope itself. Its numbers are the
+ones the call passed, never a weight read from the store. Its `convert` result is in the call's `toUnit`, which may
+differ from the user's display unit, and carries that `toUnit` as `unit`. Its other results carry no `unit`.
 
 - `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used.
 - `get_training_summary(range | from+to, weekly, compareRange | compareFrom+compareTo)` — for one period (see
@@ -909,6 +914,32 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   only and never shown, and that a weigh-in is the user's own entry, not an Apple Health figure. Built in
   `Agent/AgentToolRegistry+BodyWeight.swift`; the values are in `Agent/AgentBodyWeight.swift`. Guarded by
   `AgentBodyWeightToolTests` (P27; `testKgWeighInOnAQuarterStep_isTheNumberTheLogShows` the log's number).
+- `calculate(operation, a, b, percent, value, from, to, values, fromUnit, toUnit)` — arithmetic done by the app, so
+  the model never works a figure out itself. `operation` is one of nine: `add`, `subtract` (a minus b), `multiply`,
+  `divide` (a divided by b), each of two numbers `a` and `b`; `percent_of` (`percent` × `value` ÷ 100);
+  `percent_change` (from `from` to `to`: (to − from) ÷ from × 100); `sum` and `average` of `values`, a list of 1 to
+  50 numbers; and `convert` of `value` from `fromUnit` to `toUnit`, each exactly "kg" or "lbs". Every `result` but
+  `convert`'s is rounded to one decimal, half away from zero, and is never minus zero. `convert` goes through
+  `UnitConversion`, so its result is the number every card and read tool shows — pounds to the nearest half,
+  kilograms to the nearest quarter: kg to lbs is `UnitConversion.toDisplay(value, unit: "lbs")`, lbs to kg is
+  `UnitConversion.toDisplay(UnitConversion.fromDisplay(value, unit: "lbs"), unit: "kg")`, the same unit gives
+  `value`; it is not rounded again (60 kg gives 132.5 lbs, never the plain factor's 132.3). A result is `data` with
+  `operation`, that operation's own inputs exactly as passed (a and b; percent and value; from and to; values;
+  value, fromUnit and toUnit), `result` and, for `convert`, `unit` (the `toUnit`). A number is a JSON number; a
+  boolean, a string, null or an absent key is not. The refusals, checked in this order — the operation, the inputs'
+  types, the 50-value bound, the unworkable cases: an unknown or missing operation → `error`, exactly "Unknown
+  operation '{value}'. Use add, subtract, multiply, divide, percent_of, percent_change, sum, average or convert."
+  ({value} the operation as passed, empty when absent); a missing input or one that is no number → `error`,
+  exactly "{name} must be a number." ({name} the argument's name; `values` absent, not a list or holding a
+  non-number gives "values must be a number."); more than 50 values → `error`, exactly "values holds at most 50
+  numbers."; a unit other than "kg" or "lbs" → `error`, exactly "{name} must be kg or lbs." (`fromUnit` or
+  `toUnit`); a division by zero, a `percent_change` from 0 and an empty `values` → `unavailable`, exactly "That
+  can't be worked out.". The description tells the model to use it for any sum no other tool answers, to pass the
+  numbers exactly as given, to repeat the result as given and name the figures that went into it, and never to
+  build a figure the app refuses to give (an estimated one-rep max for a bodyweight exercise, or the one-rep maxes
+  of different variations added or averaged). A pure function — no store, no clock, no settings — in
+  `Agent/AgentCalculator.swift`, which renders the registry's envelope itself. Guarded by `AgentCalculatorTests`
+  (P1 the calculator computes, P2 it converts as the app does).
 
 **A workout's date in the read tools is its day.** The dates `get_training_summary` (each entry of `sessions`, and
 `dateSpan`'s `from` and `to` — the earliest and the latest of the workouts' days in range, taken over every session in

@@ -118,6 +118,7 @@ struct AgentToolRegistry: ToolExecutor {
         case "get_settings":          return try settings()
         case "resolve_exercise":      return try resolveExercise(args)
         case "get_body_weight":       return ToolResult.render(try bodyWeightOutcome(args))
+        case "calculate":             return AgentCalculator.result(args)
         default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
@@ -647,6 +648,10 @@ struct AgentToolRegistry: ToolExecutor {
             name: "get_body_weight",
             description: "The user's body weight from their weigh-ins. With no period: `latest`, the newest weigh-in. With a period (`range`, or `from` and `to`, as in get_training_summary): every weigh-in of the period newest first (`entries`, at most 60), and `change` — the first and the last weigh-in of the period, the difference between them, the lowest and the highest — all computed by the app. Report the numbers as given: NEVER work out a difference or an average yourself, and never call a trend good or bad. Weights are in the user's display unit (a `unit` field; weight keys unit-suffixed). Each entry's `id` is for delete_weigh_in only: never show an id to the user. A weigh-in is the user's own entry in this app, not an Apple Health figure.",
             parametersJSON: #"{"type":"object","properties":{\#(rangeProperty),\#(fromToProperties)},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "calculate",
+            description: "Do arithmetic in the app. Use this for ANY sum the user asks for that no other tool already answers: a percentage of a figure, a multiple, a difference, a total, an average, a conversion between kg and lbs. Pass the numbers exactly as a tool or the user gave them. The result is computed by the app: repeat it as given and say which figures went into it (\"85% of 265 lbs is 225.3 lbs\"). NEVER use it to build a figure the app refuses to give: an estimated one-rep max for a bodyweight exercise, or the one-rep maxes of different variations added or averaged.",
+            parametersJSON: #"{"type":"object","properties":{"operation":{"type":"string","enum":["add","subtract","multiply","divide","percent_of","percent_change","sum","average","convert"]},"a":{"type":"number","description":"The first number, for add, subtract (a minus b), multiply and divide (a divided by b)."},"b":{"type":"number","description":"The second number, for add, subtract, multiply and divide."},"percent":{"type":"number","description":"The percentage, for percent_of."},"value":{"type":"number","description":"The figure the percentage is taken of, for percent_of; the weight to convert, for convert."},"from":{"type":"number","description":"The starting figure, for percent_change."},"to":{"type":"number","description":"The new figure, for percent_change."},"values":{"type":"array","items":{"type":"number"},"description":"The numbers to add up or average, for sum and average: 1 to 50 numbers."},"fromUnit":{"type":"string","enum":["kg","lbs"],"description":"The unit of value, for convert."},"toUnit":{"type":"string","enum":["kg","lbs"],"description":"The unit to convert to, for convert."}},"required":["operation"],"additionalProperties":false}"#),
     ]
 }
 
