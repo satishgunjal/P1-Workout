@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — coach-figures-from-the-app, slice 6: the workout in progress has the logger's totals — one function for the strip, the cards and Coach](#2026-12-30--coach-figures-from-the-app-slice-6-the-workout-in-progress-has-the-loggers-totals--one-function-for-the-strip-the-cards-and-coach)
 - [2026-12-30 — coach-figures-from-the-app, slice 4: a workout's figures from the app — density by exact minutes, one average RIR, one best set per variation](#2026-12-30--coach-figures-from-the-app-slice-4-a-workouts-figures-from-the-app--density-by-exact-minutes-one-average-rir-one-best-set-per-variation)
 - [2026-12-30 — coach-figures-from-the-app, slice 3: Coach's periods by name or by two dates, and the period figures from the app](#2026-12-30--coach-figures-from-the-app-slice-3-coachs-periods-by-name-or-by-two-dates-and-the-period-figures-from-the-app)
 - [2026-12-29 — coach-figures-from-the-app, slice 5: records with their day, and the new records of a period and of the workout in progress](#2026-12-29--coach-figures-from-the-app-slice-5-records-with-their-day-and-the-new-records-of-a-period-and-of-the-workout-in-progress)
@@ -467,7 +468,26 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 450 entries -->
+<!-- index: 451 entries -->
+
+---
+
+## 2026-12-30 — coach-figures-from-the-app, slice 6: the workout in progress has the logger's totals — one function for the strip, the cards and Coach
+WHY: slice 6 of 8 of the feature "coach-figures-from-the-app" (its decisions and slice 1 are the 2026-12-29 entry "Coach's figures come from the app", below; that entry is not changed — this log is append-only, so slice 6's facts are recorded here, in an entry of its own, as slices 2 to 5's are in theirs). This slice builds that entry's DECISION (8) — the logger's own totals for the workout in progress — as the feature file's decisions 25 and 26 set it out, operator-approved in the Feature Design session of 2026-12-29. Built in dc9a0f5.
+DECISION (as approved 2026-12-29, applied in this slice):
+- (1) The open workout's totals come from the logger's own code — ONE function, so Coach and the strip cannot disagree. `WorkoutTotals.of` (new file `Utilities/WorkoutTotals.swift`) gives the working-set count, the warm-up count, the volume in kg (working sets only, `WorkoutRepository.movedLoadKg` × reps), whether a working set brought no kg, and the stack/band working-set count (`excludedWorkingSetCount`). The logger's totals strip, the variation cards' volume and Coach's ACTIVE WORKOUT SESSION block all call it. What the logger shows is unchanged.
+- (2) The block gains, between "Started:" and "Logged so far:", the line "Totals so far: {set count} · {volume} · {m} min" — the set count from `ActiveWorkoutTotalsLine.countText`, the volume from `ActiveWorkoutTotalsLine.volumeText`, left out with its " · " exactly when that is nil; then the excluded-volume note (`SetFormatting.excludedVolumeNote`, e.g. "1 set not counted (stack/band)") when stack or band working sets were left out; then "By exercise:" and, per exercise (all its variations together) in the order of its first set, two spaces and that exercise's strip line, `ActiveWorkoutTotalsLine.line`, in the display unit. A workout with no set keeps "Logged so far: nothing logged yet" and gains none of these lines.
+- (3) The minutes are whole minutes from the workout's start to the turn's clock (the formatter's injected `now`).
+- (4) File sizes: `Views/ActiveWorkoutView.swift` went from 1,874 to 1,855 lines, and its ceiling in `scripts/file-size-ceilings.txt` was lowered to 1,855 (in the code commit).
+THE TESTS: new unit tests `WorkoutTotalsTests` (the shared function's sums: the counts, the volume over working sets only, the no-kg flag, the stack/band count) and `ActiveSessionContextTotalsTests` (P23 — the block's totals lines are the logger's figures for the same sets, exercises in first-set order, the minutes from the injected clock; a workout with no set has none of them); `ActiveSessionContextTests`' exact block changed with it. `docs/features/agent-layer.md` ("Messages sent each turn", the totals lines) and `docs/features/logger.md` (the strip's files, "Rules for changing it") follow. No screen change, no picture, no schema change; no LOCKED decision amended in this slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their one follow-up is (f868) in `docs/roadmap.md`, recorded there word for word as the review gave it; in short: (f868) the minutes of the "Totals so far" line have no floor at 0, so when the stored start is later than the phone's now (the clock moved back after the workout started, or a start written on another clock) the block says e.g. "-3 min" and the model may repeat a negative length (score 2).
+KNOWN:
+- (1) A phone clock behind the workout's start makes the "Totals so far" line show 0 or a negative minute count: roadmap (f868). The record round's own note of the same case (how often 1, how bad 2) is that follow-up, so it has no label of its own; not built, by the "don't build the unasked" rule.
+ALSO RECORDED:
+- (1) Slice 6 of 8 of the feature "coach-figures-from-the-app" is done; slices 7 and 8 follow.
+- (2) No roadmap follow-up closed.
+- (3) New roadmap follow-up: (f868), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
