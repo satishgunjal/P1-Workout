@@ -18,6 +18,7 @@ hand-edit individual lines.
 
 - [2026-12-30 — coach-figures-from-the-app, slice 4: a workout's figures from the app — density by exact minutes, one average RIR, one best set per variation](#2026-12-30--coach-figures-from-the-app-slice-4-a-workouts-figures-from-the-app--density-by-exact-minutes-one-average-rir-one-best-set-per-variation)
 - [2026-12-30 — coach-figures-from-the-app, slice 3: Coach's periods by name or by two dates, and the period figures from the app](#2026-12-30--coach-figures-from-the-app-slice-3-coachs-periods-by-name-or-by-two-dates-and-the-period-figures-from-the-app)
+- [2026-12-29 — coach-figures-from-the-app, slice 5: records with their day, and the new records of a period and of the workout in progress](#2026-12-29--coach-figures-from-the-app-slice-5-records-with-their-day-and-the-new-records-of-a-period-and-of-the-workout-in-progress)
 - [2026-12-29 — coach-figures-from-the-app, slice 2: one period rule — a workout belongs to a range by its day, whole](#2026-12-29--coach-figures-from-the-app-slice-2-one-period-rule--a-workout-belongs-to-a-range-by-its-day-whole)
 - [2026-12-29 — Coach's figures come from the app](#2026-12-29--coachs-figures-come-from-the-app)
 - [2026-12-29 — The gate prints its report path: the reviewer's file was written outside the gate's own temporary folder](#2026-12-29--the-gate-prints-its-report-path-the-reviewers-file-was-written-outside-the-gates-own-temporary-folder)
@@ -466,7 +467,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 449 entries -->
+<!-- index: 450 entries -->
+
+---
+
+## 2026-12-29 — coach-figures-from-the-app, slice 5: records with their day, and the new records of a period and of the workout in progress
+WHY: slice 5 of 8 of the feature "coach-figures-from-the-app" (its decisions and slice 1 are the 2026-12-29 entry "Coach's figures come from the app", below; that entry is not changed — this log is append-only, so slice 5's facts are recorded here, in an entry of its own, as slices 2 to 4's are in theirs). This slice builds that entry's DECISION (7) — records with their day — and amends the lock that entry's LOCKS AMENDED names for this slice, `docs/metrics.md` "Agent access". Operator-approved in the Feature Design session of 2026-12-29. Built in 52ca3e7.
+DECISION (as approved 2026-12-29, applied in this slice):
+- (1) LOCK AMENDED — `docs/metrics.md` "Agent access": records carry their day, and the new records of a period and of the workout in progress are reported. Each record carries its value and the day it was first set (`bestE1RMDate`, `heaviestLoadDate`/`heaviestStackPositionDate`, `bestVolumeDate`, `mostRepsDate`). The ORIGINAL sentence, word for word, which the amended block points to: "It reports PR VALUES only, not the achieving session (that attribution is fetch-order dependent on ties in the shared method)." (The block's first words, "The agent can now READ", now read "The agent READS".)
+- (2) Why the attribution can now be reported: it was fetch-order dependent only because `personalRecords` walked the sets in fetch order. The sets are now compared in ONE total order — `loggedAt`, then `orderIndex`, then id — so a record's day is the day of the first set to reach it, a later tie never moves it, and nothing depends on fetch order. That order is now also the order of Progress's New PRs count (`newPRCount`), which before broke exact (`loggedAt`, `orderIndex`) ties by fetch order.
+- (3) ONE record walk, `WorkoutRepository.recordEvents` (`Repository/WorkoutRepository+Records.swift`), serves `personalRecords`, `newPRCount` and Coach's `newRecords`, so Coach's `newRecordCount` equals Progress's "New PRs" for the same days (with no `exerciseId`). With an `exerciseId`, the count and the list are narrowed to that exercise's variations.
+- (4) `get_personal_records` takes an optional period and lists that period's new records: `newRecordCount`, `newRecords` newest first, at most 50, and `newRecordsNote` when the list is cut. The period takes NO default (unlike the other period tools' last_90_days): with no period the tool answers as before, plus the days. A bad period is refused with the other tools' lines, after the `exerciseId` check and before the "no logged working sets" empty answers.
+- (5) The ACTIVE WORKOUT SESSION block marks a working set that sets a new record with " · new PR: {kinds}". The mark reads `newPRs(for:)` — the live rule — for working sets only, strict (a tie never), the kinds in the order best e1RM, heaviest, best volume, most reps; the set's label itself is unchanged.
+- (6) Side effect: a record's day is now `WorkoutDay(session).dayKey`, so for a workout with an unreadable stored day the Progress PR tiles show the day of its start instead of the raw stored text.
+- (7) File sizes: `Repository/WorkoutRepository.swift` shrank, and its ceiling in `scripts/file-size-ceilings.txt` went down 1,362 → 1,283 (in the code commit); `AgentVariationPRs` moved from `Agent/AgentDomain.swift` to the new `Agent/AgentRecords.swift`.
+THE TESTS: new unit tests `AgentRecordsTests` (a tie keeps the earlier workout's day, whichever is stored first; a period's new records equal Progress's `newPRCount`, newest first, a tie in neither; the cut at 50 with its note, and no note at 50; the period refused like the other tools', and no period means no new records) and `ActiveSessionContextNewPRTests` (the block marks new records in kind order, never a tie or a warm-up); `ActiveSessionContextTests` and `AgentToolGoldenTests` changed with it. `docs/features/agent-layer.md`, `docs/features/progress.md` and `docs/metrics.md` follow. No picture, no schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f865) and (f866) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f865) the one record walk in a total order also changes the Progress detail's Personal Records tiles — each tile's date, and the Best Added Load tile's set notation, now name the FIRST set that reached the value, and a workout with an unreadable stored day shows its `WorkoutDay`; a correction that quietly fixes roadmap (ko), but `progress.md` and `metrics.md` don't say the tiles changed, and the pictures progress-03b and progress-06b may no longer match the app (score 3); (f866) the feature's decision 23 says without conditions that `newRecordCount` equals `newPRCount(range:)` for the same period, while with an `exerciseId` the build narrows the count and the list to that exercise's variations — documented in agent-layer.md, ordered by no decision (score 4).
+KNOWN:
+- (1) The Progress PR tiles' change and the possibly stale pictures: roadmap (f865).
+- (2) The narrowing with an `exerciseId`: roadmap (f866).
+- (3) `StoreActiveSessionContext` now calls `newPRs(for:)` once per working set every turn (about two small fetches each) — a performance cost only: roadmap (f867), score 5 × 1.
+ALSO RECORDED:
+- (1) Slice 5 of 8 of the feature "coach-figures-from-the-app" is done; slices 6 to 8 follow.
+- (2) No roadmap follow-up closed.
+- (3) New roadmap follow-ups: (f865) and (f866), from this slice's reviews; (f867), the performance cost of the workout-in-progress mark.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
