@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — coach-finds-things-and-talks, slice 7: a stopped question comes back, and a stop mid-stream ends the turn cancelled](#2026-12-30--coach-finds-things-and-talks-slice-7-a-stopped-question-comes-back-and-a-stop-mid-stream-ends-the-turn-cancelled)
 - [2026-12-30 — coach-finds-things-and-talks, slice 6: the card speaks — the instruction rides every proposal, added at the one place every write tool's result passes, and the follow-up after Confirm says nothing](#2026-12-30--coach-finds-things-and-talks-slice-6-the-card-speaks--the-instruction-rides-every-proposal-added-at-the-one-place-every-write-tools-result-passes-and-the-follow-up-after-confirm-says-nothing)
 - [2026-12-30 — coach-finds-things-and-talks, slice 5: one list of what Coach cannot do in Coach's first system message, and the blocked commands' lines from it](#2026-12-30--coach-finds-things-and-talks-slice-5-one-list-of-what-coach-cannot-do-in-coachs-first-system-message-and-the-blocked-commands-lines-from-it)
 - [2026-12-30 — coach-finds-things-and-talks, slice 4: one description of the app's things in Coach's first system message, and two variations at most on Coach's path](#2026-12-30--coach-finds-things-and-talks-slice-4-one-description-of-the-apps-things-in-coachs-first-system-message-and-two-variations-at-most-on-coachs-path)
@@ -476,7 +477,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 459 entries -->
+<!-- index: 460 entries -->
+
+---
+
+## 2026-12-30 — coach-finds-things-and-talks, slice 7: a stopped question comes back, and a stop mid-stream ends the turn cancelled
+WHY: slice 7 of 8 of the feature "coach-finds-things-and-talks" (run 20261230-0955-coach-finds-things-and-talks; its decisions and slice 1 are the 2026-12-30 entry "Coach finds things, calculates and talks plainly", below; that entry is not changed — this log is append-only, so slice 7's facts and the one decision taken in it are recorded here, in an entry of its own, as slices 2 to 6 are in theirs). The operator's decision behind this slice is already that entry's DECISION (6) — a stopped question comes back (the feature design's decision 18). This entry records one fix the slice made to reach it, below. Built in 19d8c9f.
+DECISION — A STOP MID-STREAM ENDS THE TURN `cancelled` (taken in this slice):
+- The fault: a stop that arrived while the provider's stream was being read ended the turn `completed`, not `cancelled`. A cancelled task's AsyncThrowingStream iterator returns nil instead of throwing, so `AgentLoop.performRound` read the round as answered.
+- How it was found: by the slice's own tests — all four of `CoachStoppedQuestionBackTests` failed with "completed".
+- The fix, in `AgentLoop.performRound` (`Agent/AgentLoop.swift`): when the task is cancelled after the stream loop ends, the round returns `.cancelled`. So the turn is recorded `cancelled` with whatever text arrived.
+- Its reach: this held for the real providers too (each wrapped by `StreamingTapProvider`), so before this slice a user's stop mid-answer was recorded and shown as a completed turn.
+- Why it was fixed here: the feature design's decision 18 needs the turn to end `cancelled`. `docs/features/agent-layer.md` ("The loop" → "Outcomes") now says it.
+BUILT — SLICE 7 (19d8c9f): DECISION (6) — a stopped question comes back:
+- (1) A typed turn the user stopped before any text, card or Health ask puts its question back into the input field — only into a blank one, never over newer text typed since send (the rule the failed path, the empty stop and the cap path share) — with the line "Stopped — your question is back in the box.", or "Stopped." when newer text in the field kept it out. Such a turn does not join the thread. `settle` takes the line from `CoachModel.stoppedTurnLine` (`Agent/CoachModelStopped.swift`), called before the phase is set, so the question is back before the screen sees `cancelled`.
+- (2) A stop after text keeps the partial answer in the thread with "Stopped before finishing — this is the partial answer." — the degraded turn's line, now one constant, `CoachModel.partialAnswerLine`.
+- (3) A stopped follow-up the app started that left nothing, and a stop that left only a card or a Health ask, show no line. A stop shows no second line and no debug line.
+- (4) The keyboard stays down after every stop: `CoachView` resigns focus on the move to `cancelled`, as on `running`, and never focuses the field for it, also when the question was put back.
+- (5) UI-test plumbing: the new state `-uitestCoachStopBeforeAnswer` (the scripted `stall` reply, which now sends no text at all for an empty string and hangs until cancelled); `-uitestCoachCancelled` now carries the line production gives it.
+THE TESTS: new unit tests `CoachStoppedQuestionBackTests` (P14: `testStopBeforeText_putsTheQuestionBack_withItsLine`, `testStopBeforeText_withNewerText_keepsItAndSaysStopped`, `testStopAfterText_keepsThePartialAnswerWithItsLine`, `testStoppedFollowUp_leavingNothing_showsNoLine`); the new UI test `CoachScreenshotTests.testStoppedBeforeAnswer_questionBack_keyboardDown` and its picture `coach-33-stopped-question-back-dark`; `CoachScreenshotTests.testCancelled` now reads the partial answer's line exactly, its picture `coach-08-cancelled-dark` taken again. `docs/features/coach.md` ("The screen", "Sending, stopping and input focus", "UI-test plumbing", the invariants) and `docs/features/agent-layer.md` ("Outcomes") follow. No schema change; no ceiling changed; no LOCKED decision amended in this slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone. Their three follow-ups are (f904) to (f906) in `docs/roadmap.md`, recorded there word for word as the reviews gave them. In short:
+- (f904) The `performRound` change above is one no decision orders literally. Its only guard is indirect, through `CoachStoppedQuestionBackTests`; no AgentLoop-level test pins it. Before it, tool calls already received were also run after a stop. One small side effect: a stop that lands between the stream's last event and the check marks a fully streamed answer `cancelled`, with the partial-answer line (score 3).
+- (f905) `CoachView` resigns focus on every move to `cancelled`, so a user typing a newer question in the field during a running turn has the keyboard closed when they tap stop (the "Stopped." case) — the build lowers a keyboard the user raised mid-turn (score 2).
+- (f906) `docs/features/coach.md` "Known issues" still lists "a cancel's partial text" among the missing tests, though this slice adds `CoachStoppedQuestionBackTests.testStopAfterText_keepsThePartialAnswerWithItsLine` and the invariant list dropped its "Partial text kept → NO GUARD" (score 2).
+ALSO RECORDED:
+- (1) Slice 7 of 8 of the feature "coach-finds-things-and-talks" is done; slice 8 follows.
+- (2) No roadmap follow-up closed. Noted: (be) — a cancel keeping its partial text is now guarded by `CoachStoppedQuestionBackTests.testStopAfterText_keepsThePartialAnswerWithItsLine`; `docs/features/coach.md` "Known issues" still names it among the missing tests, a one-line doc fix for the manual loop ((f906)); the rest of (be) stays open.
+- (3) New roadmap follow-ups: (f904) to (f906), from this slice's reviews. (f907) to (f911) stay free.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
