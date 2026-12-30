@@ -657,35 +657,26 @@ struct WorkoutRepository {
             .sorted { $0.date < $1.date }
     }
 
-    /// Session density = total working-set volume (kg) ÷ duration-in-minutes → kg/min,
-    /// per finished session at `startedAt`. Volume comes from the EXISTING `sessionVolume`
-    /// (incl. its bodyweight-nil → reps-only fallback); a session that falls back is
-    /// intentionally slightly UNDERSTATED, not zeroed — consistent with volume everywhere
-    /// (see docs/features/analytics.md). GUARD: sessions shorter than 60s are excluded
-    /// (avoid divide-by-tiny); a session with 0 computed volume is also skipped (never
-    /// plot 0). Such sessions may still appear on the duration chart.
+    /// Session density (kg/min) per finished session at `startedAt` — each value is THE one
+    /// density function, `sessionDensityKgPerMinute(for:)` (WorkoutRepository+SessionFigures):
+    /// volume ÷ exact minutes, none under 60s or with 0 volume (see docs/features/analytics.md).
+    /// Such sessions may still appear on the duration chart.
     func sessionDensitySeries(range: DateInterval? = nil) throws -> [SessionMetricPoint] {
         var out: [SessionMetricPoint] = []
         for session in try finishedSessionsForAnalytics(range: range) {
-            guard let end = session.finishedAt else { continue }
-            let seconds = end.timeIntervalSince(session.startedAt)
-            guard seconds >= 60 else { continue }               // 60s floor
-            let volumeKg = try sessionVolume(sessionID: session.id).volumeKg
-            guard volumeKg > 0 else { continue }                // never plot 0
-            out.append(SessionMetricPoint(
-                id: session.id, date: session.startedAt, value: volumeKg / (seconds / 60.0)
-            ))
+            guard let density = try sessionDensityKgPerMinute(for: session) else { continue }
+            out.append(SessionMetricPoint(id: session.id, date: session.startedAt, value: density))
         }
         return out.sorted { $0.date < $1.date }
     }
 
     // MARK: - Analytics: RIR trend (session-average over time)
 
-    /// Session-average RIR per finished session, plotted at `startedAt`. Average is
-    /// over WORKING sets that have a NON-NIL `rir` only — sets with `nil` rir are
-    /// excluded entirely (nil = "not logged" ≠ 0 = "max effort"; never conflate them).
-    /// A logged `rir == 0` IS included. A finished session with no rir on any working
-    /// set produces NO point (gap). `range` filters by `startedAt`.
+    /// Session-average RIR per finished session, plotted at `startedAt` — each value is THE
+    /// one average-RIR function, `averageRIR(of:)` (WorkoutRepository+SessionFigures): WORKING
+    /// sets with a NON-NIL `rir` only (nil = "not logged" ≠ 0 = "max effort"; a logged 0 IS
+    /// included). A finished session with no rir on any working set produces NO point (gap).
+    /// `range` filters by `startedAt`.
     func sessionAverageRIRSeries(range: DateInterval? = nil) throws -> [SessionMetricPoint] {
         let finished = try context.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
@@ -699,16 +690,9 @@ struct WorkoutRepository {
             FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
         ).filter { finishedIDs.contains($0.sessionID) }
 
-        var rirsBySession: [UUID: [Int]] = [:]
-        for set in workingSets {
-            guard let rir = set.rir else { continue }   // nil excluded; rir == 0 kept
-            rirsBySession[set.sessionID, default: []].append(rir)
-        }
-
-        return rirsBySession
-            .compactMap { sessionID, rirs -> SessionMetricPoint? in
-                guard !rirs.isEmpty, let start = startByID[sessionID] else { return nil }
-                let avg = Double(rirs.reduce(0, +)) / Double(rirs.count)
+        return Dictionary(grouping: workingSets, by: { $0.sessionID })
+            .compactMap { sessionID, sets -> SessionMetricPoint? in
+                guard let start = startByID[sessionID], let avg = Self.averageRIR(of: sets) else { return nil }
                 return SessionMetricPoint(id: sessionID, date: start, value: avg)
             }
             .sorted { $0.date < $1.date }

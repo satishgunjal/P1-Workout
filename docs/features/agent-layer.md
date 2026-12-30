@@ -702,7 +702,8 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 Ten tools in `AgentToolRegistry`, each a domain value (`Agent/AgentDomain.swift`) encoded to JSON with sorted
 keys. Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`. Every weight is in
-the display unit (one conversion point, `w(_:)`, through `DisplayUnitProviding`), each result carries `unit`, and
+the display unit (one conversion point, `w(_:)`, through `DisplayUnitProviding` — the session summary's density alone
+is `UnitConversion.toDisplay` without `w(_:)`'s rounding, below), each result carries `unit`, and
 weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total
 (tie-broken by id).
 
@@ -751,13 +752,38 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 - `get_noted_sessions(range | from+to, limit)` — finished sessions with a note in the period, newest first, hard cap
   20 with the true total (a capped list carries `truncated` and `note`, "Showing the {n} most recent of {total} noted
   sessions (hard cap 20). Ask for an earlier period to see older ones."): notes, volume, duration, density, average
-  RIR, excluded-set count and each exercise's `bestSet` (with e1RM for loaded exercises). Every note carries
+  RIR, excluded-set count and `bestSetsPerVariation`. Every note carries
   `hasAudio` and, when recorded, `audioSeconds` — `hasAudio` is independent of `kind` (a dictated note is
   `kind: "text"` with `hasAudio: true`), and `audioSeconds` is seconds, never converted. A voice note with no
   transcript says so. `bestSet` is a different set from `get_variation_trend`'s `heaviest_load` (best e1RM or most
-  reps versus heaviest load per day); both descriptions say so.
-- `get_session_detail(sessionId)` — one finished session: every set's line, per-variation metrics, all notes.
-  Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
+  reps versus heaviest load per day); both descriptions say so. Its description names `bestSet` per VARIATION
+  (`bestSetsPerVariation`, each with its variation's `label`).
+  **The session summary's figures** (this tool and `get_session_detail` share one builder, `sessionSummary`):
+  - `bestSetsPerVariation` — one entry per VARIATION of the workout that has a working set (the working sets grouped
+    by exerciseId + variationKey), never one per whole exercise: `exerciseId`, `name` (catalog name), `variationKey`,
+    `label` (`VariationFormatting.entryLabel(exerciseID:variationKey:)`), `bestSet` (the notation with its unit) and,
+    for a loaded lift, the e1RM under its unit-named key (`e1RMKg`/`e1RMLbs`, through `w(_:)`; absent, never 0, when
+    e1RM does not apply). Inside one variation the best set is the highest e1RM, else the most reps, a tie going to
+    the later `loggedAt` and then to the id; the e1RM of two variations is never compared. Entries are ordered by
+    `label`, then `variationKey` (then exerciseId). The value is `AgentBestSet` (`Agent/AgentDomain.swift`).
+  - Density (`densityKgPerMin`/`densityLbsPerMin`) — the workout's volume in kg divided by its EXACT length in minutes
+    (seconds from `startedAt` to `finishedAt` ÷ 60); none without an end, under 60 seconds or with 0 volume. It is the
+    value of the one function the Analytics density chart reads, `WorkoutRepository.sessionDensityKgPerMinute(for:)`
+    (`Repository/WorkoutRepository+SessionFigures.swift`), converted with `UnitConversion.toDisplay` ONLY — no
+    `round1`, no whole minutes — so it is the very number the chart shows for that workout. `durationMinutes` stays
+    whole minutes (`durationMinutes(for:)`).
+  - `averageRIR` — the value of the one function the Analytics RIR chart reads, `WorkoutRepository.averageRIR(of:)`
+    (the mean RIR of the WORKING sets that have one; a missing RIR left out, a logged 0 kept), rounded to one
+    decimal; absent when no working set has an RIR.
+  Guarded by `AgentToolSessionFiguresTests` (P17 `testDensity_isTheAnalyticsFigure_inKgAndLbs`,
+  `testDensity_shorterThan60Seconds_isAbsent`; P18 `testAverageRIR_leavesOutMissing`, `testAverageRIR_noRIR_isAbsent`;
+  P19 `testBestSets_onePerVariation_notPerExercise`; P34 `testNotedSessionsDescription_bestSetPerVariation`),
+  `DurationDensityTests.testDensitySeries_isVolumeOverExactMinutes`,
+  `RIRTrendTests.testAverageRIRSeries_missingLeftOut_isFiveThirds`, `AgentToolOrderingTests` (the order of
+  `bestSetsPerVariation`) and the goldens in `AgentToolGoldenTests`.
+- `get_session_detail(sessionId)` — one finished session: every set's line, per-variation metrics, all notes, and
+  the session summary's figures exactly as `get_noted_sessions` gives them (`bestSetsPerVariation`, density, average
+  RIR — above). Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
   with exactly `position` (1-based, counted within that variation only, never over the whole workout), `set`
   (the same line as `sets` at that index, built from the one line list) and `id` (the stored `WorkoutSet.id`).
   WHY: Coach can address a set of a finished workout only by its id, so the tool that shows the set also names
@@ -830,7 +856,7 @@ calendar is injectable: `AgentToolRegistry.init(context:now:calendar:…)` takes
   trend keeps exerciseId, variationKey and metric required); the summary also has `weekly` (boolean), `compareRange`
   (the same enum), `compareFrom` and `compareTo`. `get_training_summary`'s description names the periods, `period`,
   `weekly`, the comparison and that every difference, percent and average is the app's to repeat, never the model's
-  to work out; the other two descriptions are unchanged.
+  to work out; the other two descriptions add nothing about periods.
 Guarded by `AgentPeriodNamedTests` (P12 the named periods and the first weekday, P13 from/to and the exact refusals),
 `AgentPeriodFiguresTests` (P14–P16) and `AgentPeriodDescriptionTests` (P34: the summary description word for word, the
 three schemas, the two capped notes' last sentences).

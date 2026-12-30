@@ -37,11 +37,16 @@ final class AgentDomainTests: XCTestCase {
         let unit = AgentUnit.pounds
 
         let best = AgentBestSet(exerciseId: "bench_press", name: "Bench Press",
+                                variationKey: "bench_press|angle=incline|equipment=dumbbell",
+                                label: "Bench Press · Incline · Dumbbell",
                                 notation: "132.5 lbs × 8", e1RM: 167.53333333333333)
         let bestJSON = best.jsonObject(unit: unit)
         XCTAssertEqual(bestJSON["e1RMLbs"] as? Double, 167.53333333333333,
                        "the encoder must not round — rounding belongs to the builder, once")
         XCTAssertEqual(bestJSON["bestSet"] as? String, "132.5 lbs × 8")
+        XCTAssertEqual(bestJSON["variationKey"] as? String, "bench_press|angle=incline|equipment=dumbbell",
+                       "the variation key is echoed as given")
+        XCTAssertEqual(bestJSON["label"] as? String, "Bench Press · Incline · Dumbbell", "the label is echoed as given")
 
         let variation = AgentSessionVariation(
             exerciseId: "bench_press", name: "Bench Press", variationKey: "k",
@@ -173,13 +178,20 @@ final class AgentDomainTests: XCTestCase {
         }
         XCTAssertNotNil(json["exerciseNotes"], "an empty note list is still present, as an empty array")
         XCTAssertEqual((json["exerciseNotes"] as? [Any])?.count, 0)
+        XCTAssertEqual((json["bestSetsPerVariation"] as? [Any])?.count, 0,
+                       "the best sets per variation are present, as an empty array")
+        XCTAssertNil(json["topSetsPerExercise"], "the per-exercise key is gone")
     }
 
     func testBestSet_omitsE1RMWhenItDoesNotApply() {
-        let bodyweight = AgentBestSet(exerciseId: "pull_up", name: "Pull-up", notation: "BW × 8", e1RM: nil)
+        let bodyweight = AgentBestSet(exerciseId: "pull_up", name: "Pull-up",
+                                      variationKey: "pull_up|grip_direction=overhand|grip_width=wide",
+                                      label: "Pull-up · Wide · Overhand", notation: "BW × 8", e1RM: nil)
         let json = bodyweight.jsonObject(unit: .kilograms)
         XCTAssertNil(json["e1RMKg"], "e1RM is UNDEFINED for a bodyweight-added exercise, never 0")
         XCTAssertEqual(json["bestSet"] as? String, "BW × 8")
+        XCTAssertEqual(json["variationKey"] as? String, "pull_up|grip_direction=overhand|grip_width=wide")
+        XCTAssertEqual(json["label"] as? String, "Pull-up · Wide · Overhand")
     }
 
     // MARK: - 4. Notes keep their three outcomes

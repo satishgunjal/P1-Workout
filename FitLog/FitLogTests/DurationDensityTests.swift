@@ -131,4 +131,22 @@ final class DurationDensityTests: XCTestCase {
         XCTAssertGreaterThan(sEDensity, 0)
         XCTAssertEqual(sEDensity, 500.0 / 60.0, accuracy: 0.0001, "Reps-only fallback understates, never zeroes")
     }
+
+    /// P17 — the series point is volume ÷ EXACT minutes, and it is the one density function's value. A workout of
+    /// 2,750 s (45 min 50 s) and 5,000 kg plots 5000 / (2750 / 60) = 109.09…; whole minutes (5000 / 45 = 111.11…)
+    /// fail it. Seeded here, not in `seed()`, so the other tests' counts are untouched.
+    func testDensitySeries_isVolumeOverExactMinutes() throws {
+        let id = UUID(uuidString: "DDDD0000-0000-0000-0000-0000000000F0")!
+        let start = day(5)
+        session(id, start: start, finish: start.addingTimeInterval(2750), status: "finished", bw: 80)
+        for order in 1...5 { barbell(id, 100, 10, order: order) }   // 5 × 100 kg × 10 = 5,000 kg
+        try context.save()
+
+        let expected = 5000 / (2750 / 60.0)
+        let point = try XCTUnwrap(try densityByDate()[start])
+        XCTAssertEqual(point, expected, accuracy: 1e-9, "volume ÷ exact minutes, never whole minutes")
+        let workout = try XCTUnwrap(try context.fetch(FetchDescriptor<WorkoutSession>()).first { $0.id == id })
+        let shared = try XCTUnwrap(try repo.sessionDensityKgPerMinute(for: workout))
+        XCTAssertEqual(shared, expected, accuracy: 1e-9, "the series plots the one density function's value")
+    }
 }

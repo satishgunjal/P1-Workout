@@ -135,8 +135,8 @@ final class AgentToolRegistryTests: XCTestCase {
         let noteText = ((s["sessionNote"] as? [String: Any])?["text"] as? String) ?? ""
         XCTAssertTrue(noteText.contains("⟦USER_NOTE⟧"), "note text must be delimited")
         XCTAssertTrue(noteText.contains("Felt strong."))
-        // Top set per exercise carries the e1RM (bench top set 60×8 → e1RM 76.0).
-        let tops = try XCTUnwrap(s["topSetsPerExercise"] as? [[String: Any]])
+        // The best set per variation carries the e1RM (bench top set 60×8 → e1RM 76.0).
+        let tops = try XCTUnwrap(s["bestSetsPerVariation"] as? [[String: Any]])
         let bench = try XCTUnwrap(tops.first { $0["exerciseId"] as? String == "bench_press" })
         XCTAssertEqual(bench["bestSet"] as? String, "60 kg × 8", "renamed field + unit token (Build I)")
         XCTAssertEqual(bench["e1RMKg"] as? Double, 76.0)
@@ -281,7 +281,7 @@ final class AgentToolRegistryTests: XCTestCase {
         _ = try seedPullup(ctx, note: "Strict form.")
         let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
         let s = try XCTUnwrap((r["sessions"] as? [[String: Any]])?.first)
-        let tops = try XCTUnwrap(s["topSetsPerExercise"] as? [[String: Any]])
+        let tops = try XCTUnwrap(s["bestSetsPerVariation"] as? [[String: Any]])
         let pull = try XCTUnwrap(tops.first { $0["exerciseId"] as? String == "pull_up" })
         XCTAssertEqual(pull["bestSet"] as? String, "BW × 8", "best = most reps for a bodyweight lift; BW carries no unit token")
         XCTAssertNil(pull["e1RMKg"], "no e1RM for pull-up/dip")
@@ -318,7 +318,7 @@ final class AgentToolRegistryTests: XCTestCase {
         let s = try XCTUnwrap((noted["sessions"] as? [[String: Any]])?.first)
         XCTAssertEqual(s["unit"] as? String, "lbs")
         XCTAssertNotNil(s["volumeLbs"]); XCTAssertNil(s["volumeKg"])
-        let bench = try XCTUnwrap((s["topSetsPerExercise"] as? [[String: Any]])?
+        let bench = try XCTUnwrap((s["bestSetsPerVariation"] as? [[String: Any]])?
             .first { $0["exerciseId"] as? String == "bench_press" })
         XCTAssertEqual(bench["bestSet"] as? String, "132.5 lbs × 8", "60 kg → 132.5 lbs, with token")
         XCTAssertNotNil(bench["e1RMLbs"]); XCTAssertNil(bench["e1RMKg"])
@@ -340,7 +340,7 @@ final class AgentToolRegistryTests: XCTestCase {
         let s = try XCTUnwrap((noted["sessions"] as? [[String: Any]])?.first)
         XCTAssertEqual(s["unit"] as? String, "kg")
         XCTAssertNotNil(s["volumeKg"]); XCTAssertNil(s["volumeLbs"])
-        let bench = try XCTUnwrap((s["topSetsPerExercise"] as? [[String: Any]])?
+        let bench = try XCTUnwrap((s["bestSetsPerVariation"] as? [[String: Any]])?
             .first { $0["exerciseId"] as? String == "bench_press" })
         XCTAssertEqual(bench["bestSet"] as? String, "60 kg × 8")
     }
@@ -359,7 +359,7 @@ final class AgentToolRegistryTests: XCTestCase {
         // bestSet = the MOST-REPS set (+5 × 12), no e1RM for a bodyweight lift.
         let noted = decode(try await reg.execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
         let ns = try XCTUnwrap((noted["sessions"] as? [[String: Any]])?.first)
-        let dip = try XCTUnwrap((ns["topSetsPerExercise"] as? [[String: Any]])?
+        let dip = try XCTUnwrap((ns["bestSetsPerVariation"] as? [[String: Any]])?
             .first { $0["exerciseId"] as? String == "dip" })
         XCTAssertEqual(dip["bestSet"] as? String, "+5 kg × 12", "bestSet = most-reps working set")
         XCTAssertNil(dip["e1RMKg"], "no e1RM for dip")
@@ -382,7 +382,7 @@ final class AgentToolRegistryTests: XCTestCase {
         let s = try XCTUnwrap((noted["sessions"] as? [[String: Any]])?.first)
         XCTAssertEqual(s["unit"] as? String, "lbs")
         XCTAssertNil(s["volumeKg"]); XCTAssertNil(s["densityKgPerMin"])
-        let bench = try XCTUnwrap((s["topSetsPerExercise"] as? [[String: Any]])?
+        let bench = try XCTUnwrap((s["bestSetsPerVariation"] as? [[String: Any]])?
             .first { $0["exerciseId"] as? String == "bench_press" })
         let best = try XCTUnwrap(bench["bestSet"] as? String)
         XCTAssertTrue(best.contains("lbs")); XCTAssertFalse(best.contains("kg"))

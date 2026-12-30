@@ -144,8 +144,10 @@ final class AgentToolOrderingTests: XCTestCase {
                        "same startedAt → the id decides, and the source fetch has no sort descriptor")
     }
 
-    // MARK: - 4. topSetsPerExercise — two exercises sharing a display name
+    // MARK: - 4. bestSetsPerVariation — two exercises sharing a display name
 
+    /// One entry per variation, ordered by label, then variationKey: the twin customs have no dimensions, so both
+    /// labels are "Twin Machine" and the variationKey (`custom_aaaa1111|k` before `custom_bbbb2222|k`) decides.
     func testBestSetsPerExercise_sameName_orderedById() async throws {
         seedTwinCustomExercises()
         let sid = UUID()
@@ -157,9 +159,13 @@ final class AgentToolOrderingTests: XCTestCase {
 
         let out = decode(try await registry().execute(
             name: "get_session_detail", argumentsJSON: "{\"sessionId\":\"\(sid.uuidString)\"}"))
-        let ids = (out["topSetsPerExercise"] as? [[String: Any]])?.compactMap { $0["exerciseId"] as? String }
-
-        XCTAssertEqual(ids, [customA, customB], "same name → the id decides")
+        let entries = out["bestSetsPerVariation"] as? [[String: Any]]
+        let ids = entries?.compactMap { $0["exerciseId"] as? String }
+        XCTAssertEqual(entries?.compactMap { $0["label"] as? String }, ["Twin Machine", "Twin Machine"],
+                       "the two entries share a label")
+        XCTAssertEqual(entries?.compactMap { $0["variationKey"] as? String }, ["\(customA)|k", "\(customB)|k"],
+                       "same label → the variationKey decides")
+        XCTAssertEqual(ids, [customA, customB], "same name → the variationKey (and so the id) decides")
     }
 
     // MARK: - 5. bestSet — two sets identical in load, reps AND loggedAt
@@ -181,8 +187,8 @@ final class AgentToolOrderingTests: XCTestCase {
             name: "get_session_detail", argumentsJSON: "{\"sessionId\":\"\(sid.uuidString)\"}"))
         let second = decode(try await registry().execute(
             name: "get_session_detail", argumentsJSON: "{\"sessionId\":\"\(sid.uuidString)\"}"))
-        let a = (first["topSetsPerExercise"] as? [[String: Any]])?.first?["bestSet"] as? String
-        let b = (second["topSetsPerExercise"] as? [[String: Any]])?.first?["bestSet"] as? String
+        let a = (first["bestSetsPerVariation"] as? [[String: Any]])?.first?["bestSet"] as? String
+        let b = (second["bestSetsPerVariation"] as? [[String: Any]])?.first?["bestSet"] as? String
 
         XCTAssertEqual(a, "60 kg × 8")
         XCTAssertEqual(a, b, "four identical sets — the comparator must be total, not luck")

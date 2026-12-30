@@ -156,20 +156,26 @@ struct AgentExerciseNote {
 
 // MARK: - Sets and sessions
 
-/// An exercise's BEST working set within one session, in notation, with its e1RM when e1RM applies.
+/// One VARIATION's BEST working set within one session, in notation, with its e1RM when e1RM applies.
+/// One per variation, never one per whole exercise: e1RM is per variation (metrics.md, LOCKED), so the sets of
+/// two variations are never compared.
 ///
 /// `e1RM` is nil for a bodyweight-added exercise — that is `loadKind` deciding, per metrics.md, not this
 /// type deciding. Nil means "not defined for this exercise", never zero.
 struct AgentBestSet {
     let exerciseId: String
     let name: String
+    let variationKey: String
+    /// `VariationFormatting.entryLabel(exerciseID:variationKey:)` — "Bench Press · Incline · Dumbbell".
+    let label: String
     /// Rendered by `SetFormatting`, in the display unit, with the unit token where a weight is present
     /// ("132.5 lbs × 8") and without one where there is no weight ("BW × 8", "Stack 5 × 5").
     let notation: String
     let e1RM: Double?
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
-        var object: [String: Any] = ["exerciseId": exerciseId, "name": name, "bestSet": notation]
+        var object: [String: Any] = ["exerciseId": exerciseId, "name": name, "variationKey": variationKey,
+                                     "label": label, "bestSet": notation]
         if let e1RM { object[unit.key("e1RM")] = e1RM }
         return object
     }
@@ -190,13 +196,14 @@ struct AgentSessionSummary {
     /// The plain-language "N sets not counted (stack/band)" line, when there is one.
     let excludedVolumeNote: String?
     let durationMinutes: Int?
-    /// Volume per wall-clock minute, in the display unit. Absent when there is no duration or no volume.
+    /// Volume per exact wall-clock minute, in the display unit — the Analytics chart's figure. Absent when there is
+    /// no end, the workout is shorter than 60 seconds, or there is no volume.
     let densityPerMinute: Double?
     /// Mean RIR over working sets that recorded one. Nil-RIR sets are excluded; a recorded 0 is kept.
     let averageRIR: Double?
     let sessionNote: AgentNote?
     let exerciseNotes: [AgentExerciseNote]
-    /// One entry per exercise trained, in the order the builder chose.
+    /// One entry per variation trained, in the order the builder chose.
     let bestSets: [AgentBestSet]
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
@@ -207,7 +214,7 @@ struct AgentSessionSummary {
             unit.key("volume"): volume,
             "volumeIsPartial": volumeIsPartial,
             "excludedSetCount": excludedSetCount,
-            "topSetsPerExercise": bestSets.map { $0.jsonObject(unit: unit) },
+            "bestSetsPerVariation": bestSets.map { $0.jsonObject(unit: unit) },
         ]
         // Optionals are OMITTED rather than emitted as null: an absent duration and a zero duration are
         // different facts, and a null would invite the model to read one as the other.

@@ -108,4 +108,22 @@ final class RIRTrendTests: XCTestCase {
         // rir [0, 0, 2] → 2/3 ≈ 0.667. If 0 were dropped like nil, this would be 2.0.
         XCTAssertEqual(try XCTUnwrap(try byDate()[day(5)]), 2.0 / 3.0, accuracy: 0.0001)
     }
+
+    /// P18 — the series plots the one average-RIR function: working sets RIR 1, 2, 2 and one with none give 5/3
+    /// (a missing RIR counted as 0 would give 5/4); a finished workout whose working sets have no RIR has no point.
+    /// Seeded here, not in `seed()`, so the other tests' fixture is untouched.
+    func testAverageRIRSeries_missingLeftOut_isFiveThirds() throws {
+        let mixed = UUID(uuidString: "EEEE0000-0000-0000-0000-0000000000A1")!
+        let noRIR = UUID(uuidString: "EEEE0000-0000-0000-0000-0000000000B1")!
+        session(mixed, start: day(6), status: "finished")
+        set(mixed, rir: 1, order: 1); set(mixed, rir: 2, order: 2)
+        set(mixed, rir: 2, order: 3); set(mixed, rir: nil, order: 4)
+        session(noRIR, start: day(7), status: "finished")
+        set(noRIR, rir: nil, order: 1); set(noRIR, rir: nil, order: 2)
+        try context.save()
+
+        let points = try byDate()
+        XCTAssertEqual(try XCTUnwrap(points[day(6)]), 5.0 / 3.0, accuracy: 1e-9, "a missing RIR is left out")
+        XCTAssertNil(points[day(7)], "no RIR on any working set → no point")
+    }
 }
