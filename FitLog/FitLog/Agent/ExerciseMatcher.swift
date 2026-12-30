@@ -20,7 +20,11 @@ import Foundation
 ///   correct multi-word name ("pull up", "bench press") must resolve to ITSELF: token-Soundex alone ties
 ///   "pull up" between Pull-up and the custom "Pull-up Assist Band" (both contain pull+up), and would call
 ///   "bench press" ambiguous via the shared "press" token. An exact normalized match settles those; it is
-///   a strict superset of "unique match", not a new heuristic.
+///   a strict superset of "unique match", not a new heuristic. A joined (space-insensitive) exact step follows it.
+/// - **Nickname step, after both exact steps and before Soundex** — a candidate's catalog nicknames
+///   (`Candidate.aliases`: "ohp", "chins", "bench") matched exactly, normalized then joined, reported as `.exact`.
+///   After the exact name steps, so an exercise's own name always beats a nickname; before Soundex, so a nickname is
+///   never a sound match. Nicknames take part in no other layer (docs/features/agent-layer.md "Exercise matching").
 /// - **Jaro-Winkler REJECTED** — its prefix bonus scored deep~deadlift 0.67 against dip's 0.75, nearly
 ///   reproducing the very failure this fixes; recorded because it is the algorithm one reaches for first.
 ///
@@ -58,6 +62,16 @@ nonisolated enum ExerciseMatcher {
         let id: String
         let name: String
         let isArchived: Bool
+        /// The exercise's catalog nicknames (`ExerciseDefinition.aliases`); a custom exercise has none. Read ONLY by
+        /// the nickname step — never by the Soundex or Levenshtein layers.
+        let aliases: [String]
+
+        init(id: String, name: String, isArchived: Bool, aliases: [String] = []) {
+            self.id = id
+            self.name = name
+            self.isArchived = isArchived
+            self.aliases = aliases
+        }
     }
 
     /// Which layer produced a confident match — so a test (and a future regression) can attribute it.
@@ -96,6 +110,17 @@ nonisolated enum ExerciseMatcher {
         let joinedMatches = candidates.filter { joined($0.name) == inputJoined }
         if joinedMatches.count == 1 { return .confident(joinedMatches[0], via: .exact) }
         if joinedMatches.count > 1 { return .ambiguous(joinedMatches) }
+
+        // LAYER 0c — NICKNAME match ("ohp", "chins", "bench"). AFTER both exact steps over the NAMES, so an
+        // exercise's own name always beats another's nickname (a custom named "Chins" wins "chins"); BEFORE Soundex,
+        // so a nickname is an exact match, never a sound match. Normalized first, then joined; a nickname shared by
+        // two candidates is ambiguous. Nicknames take part in NO other layer.
+        let byNickname = candidates.filter { c in c.aliases.contains { normalize($0) == input } }
+        if byNickname.count == 1 { return .confident(byNickname[0], via: .exact) }
+        if byNickname.count > 1 { return .ambiguous(byNickname) }
+        let byJoinedNickname = candidates.filter { c in c.aliases.contains { joined($0) == inputJoined } }
+        if byJoinedNickname.count == 1 { return .confident(byJoinedNickname[0], via: .exact) }
+        if byJoinedNickname.count > 1 { return .ambiguous(byJoinedNickname) }
 
         let inputTokens = input.split(separator: " ").map(String.init)
         let inputCodes = Set(inputTokens.map(soundex).filter { !$0.isEmpty })

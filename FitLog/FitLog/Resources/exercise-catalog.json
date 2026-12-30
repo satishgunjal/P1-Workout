@@ -13,7 +13,8 @@
       "loadKind": "external",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 120,
-      "sortOrder": 1
+      "sortOrder": 1,
+      "aliases": ["bench", "benching"]
     },
     {
       "id": "squat",
@@ -26,7 +27,8 @@
       "loadKind": "external",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 180,
-      "sortOrder": 2
+      "sortOrder": 2,
+      "aliases": ["squats", "back squat"]
     },
     {
       "id": "deadlift",
@@ -39,7 +41,8 @@
       "loadKind": "external",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 180,
-      "sortOrder": 3
+      "sortOrder": 3,
+      "aliases": ["deads", "dl"]
     },
     {
       "id": "overhead_press",
@@ -53,7 +56,8 @@
       "loadKind": "external",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 120,
-      "sortOrder": 4
+      "sortOrder": 4,
+      "aliases": ["ohp", "overhead", "military press", "shoulder press", "strict press"]
     },
     {
       "id": "pull_up",
@@ -67,7 +71,8 @@
       "loadKind": "externalAdded",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 120,
-      "sortOrder": 5
+      "sortOrder": 5,
+      "aliases": ["pullups", "chin-up", "chin-ups", "chins"]
     },
     {
       "id": "dip",
@@ -78,7 +83,8 @@
       "loadKind": "externalAdded",
       "defaultIncrementKg": 2.5,
       "defaultRestSeconds": 120,
-      "sortOrder": 6
+      "sortOrder": 6,
+      "aliases": ["dips", "parallel bar dips"]
     }
   ]
 }

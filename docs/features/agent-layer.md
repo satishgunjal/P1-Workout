@@ -204,10 +204,15 @@ entry's decisions.md pointer is its heading's date and title.
 
 ### Tools
 
-- **A28 — Exercise-name matching runs in Swift.** Deterministic and unit-tested; the model may ask which
-  exercise was meant, but never picks the match. WHY: a wrong silent match writes to the wrong exercise.
-  (formerly #6) · decisions.md: 2026-08-10 — v2 Phase 5 Agent layer DESIGN GATE; 2026-08-27 — Phase 5.2 Build
-  7e: phonetic exercise matching built (LOCKED #6)
+- **A28 — What the user names is matched in Swift.** An exercise (by its name or one of its catalog nicknames), a
+  routine (by its name) and a finished workout (by its day, its place counted from the newest, an exercise or a
+  body area) are each found by deterministic, unit-tested code; the model may ask which one was meant, but never
+  picks the match. WHY: a wrong silent match writes to the wrong exercise, routine or workout. (formerly #6) ·
+  decisions.md: 2026-08-10 — v2 Phase 5 Agent layer DESIGN GATE; 2026-08-27 — Phase 5.2 Build 7e: phonetic
+  exercise matching built (LOCKED #6); 2026-12-30 — Coach finds things, calculates and talks plainly (Amended
+  2026-12-30, operator-approved; original kept below.)
+  Original, verbatim: “Exercise-name matching runs in Swift. Deterministic and unit-tested; the model may ask which
+  exercise was meant, but never picks the match. WHY: a wrong silent match writes to the wrong exercise.”
 - **A29 — A confident `resolve_exercise` match returns each dimension's key, label and options.** WHY: Coach must
   know an exercise's choices before it can ask about them. (formerly D1) · decisions.md: 2026-10-04 — Coach is
   told each exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)
@@ -737,9 +742,9 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### Read tools
 
-Thirteen tools in `AgentToolRegistry`. Eleven of them are each a domain value (`Agent/AgentDomain.swift`) encoded to
+Fourteen tools in `AgentToolRegistry`. Eleven of them are each a domain value (`Agent/AgentDomain.swift`) encoded to
 JSON with sorted keys; the twelfth, `calculate`, and the thirteenth, `find_workouts`, are the exceptions described at
-the end of this paragraph. Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`,
+the end of this paragraph; the fourteenth, `resolve_routine`, names routines and carries no figure (below). Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`,
 `calculate` also returns `error` for a malformed call (an unknown operation, an input that is no number, too many
 values, a wrong unit), and `find_workouts` for a `position` that is no whole number of 1 or more. In
 those eleven tools every weight is in the display unit (one conversion point, `w(_:)`, through
@@ -986,7 +991,7 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   passed ({date} = `SessionFormatting.dateLabel(for: <that day>, now:, timeZone: calendar.timeZone)`, "Mon · Dec 28"),
   and exactly "No workout matches that." otherwise. Never the nearest workout. The schema carries `day` (string),
   `position` (integer), `exerciseName` (string) and `bodyArea` (string, enum lower, upper_push, upper_pull), none
-  required, no other property; it is the LAST entry of `AgentToolRegistry.schemas`, right after `calculate`. The
+  required, no other property; it is the thirteenth entry of `AgentToolRegistry.schemas`, right after `calculate`. The
   description tells the model to pass the user's words and never work out a date or pick a workout itself, what each
   argument means and how they combine ("my last leg day" is bodyArea lower with position 1; "Monday's workout" is day
   monday), to pass the sessionId to `get_session_detail` for sets and figures, that `matchCount` is always the true
@@ -1002,6 +1007,29 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   exercises, the limit of 20 with the true `matchCount`, no workout in progress) and `AgentWorkoutFinderArgumentsTests`
   (the refusals and their order, the exercise name answered as `resolve_exercise` answers it, the no-match line, the
   keys and no weight, the schema word for word).
+- `resolve_routine(name)` — the APP matches a routine's name as the user said it (A28), so the model never picks a
+  routine from `list_routines`. The matching is `AgentRoutineMatcher` (pure, `Agent/AgentRoutineMatcher.swift`), over
+  the stored routines in `WorkoutRepository.allRoutines()` order (`list_routines`' order), in two steps: (1) THE SAME
+  NAME, the app-wide meaning (NameRule) — equal `ExerciseMatcher.normalize` forms, or equal `ExerciseMatcher.joined`
+  forms ("pullday" is "Pull Day"); (2) BY WORDS — a routine is a candidate when EVERY word of the normalised input
+  matches at least one word of its normalised name, by sound (equal Soundex codes, never an empty one: a word with no
+  letters, like "2", never sound-matches) or by spelling (`ExerciseMatcher.similarity` ≥ 0.60), so "pool day" is
+  "Pull Day" and a word shared by several routines ("day") never makes a match alone. In each step one routine is
+  confident and several are ambiguous (all of them, in that order — never the first); step 2 runs only when step 1
+  finds none. Results, in this order: a `name` absent or blank after trimming → `unavailable`, exactly "Provide the
+  routine name to resolve (the word the user used)."; no routine stored → `empty`, exactly "No routines saved yet.";
+  one routine → `data` with `resolution` "confident" and `match`, that routine's object exactly as `list_routines`
+  gives it (id, name, entryCount, entries, `weekdays` when it has any — both built by the registry's one
+  `agentRoutine(_:)`); several → `data` with `resolution` "ambiguous", `candidates` (each exactly `{id, name}`) and
+  `note`, exactly "Ambiguous — ASK the user which routine they mean; do not pick one yourself."; none → `empty`,
+  exactly "No routine matches '{name}'." ({name} the name as passed, trimmed). The schema carries one property,
+  `name` (string, required), and no other; it is the LAST entry of `AgentToolRegistry.schemas`, right after
+  `find_workouts`. The description says the app does the matching as `resolve_exercise` does for exercises, the three
+  outcomes (ASK on ambiguous, never pick), to call it whenever the user names a routine before any tool that takes a
+  routineId, never to choose a routine from `list_routines`, and never to show an id. Built in
+  `Agent/AgentToolRegistry+ResolveRoutine.swift`. Guarded by `AgentRoutineMatcherTests` and `AgentRoutineMatchToolTests`
+  (P5: "pull day", "pullday" and "pool day" confident for Pull Day; "leg day" no match; two close names ambiguous; the
+  lines word for word; the schema).
 
 **A workout's date in the read tools is its day.** The dates `get_training_summary` (each entry of `sessions`, and
 `dateSpan`'s `from` and `to` — the earliest and the latest of the workouts' days in range, taken over every session in
@@ -1163,12 +1191,20 @@ Files: `Agent/AgentHealthToolExecutor.swift`, `Agent/AgentHealthSchemas.swift`, 
 ### Exercise matching
 
 `ExerciseMatcher.match` runs over the full merged catalog, archived included: (0) exact normalized name; (0b)
-the same with spaces removed ("dead lift" → Deadlift; reported as `exact`); (1) Soundex per token — the candidate
+the same with spaces removed ("dead lift" → Deadlift; reported as `exact`); (0c) NICKNAMES — a candidate whose
+catalog nickname (`ExerciseDefinition.aliases`, carried on `ExerciseMatcher.Candidate.aliases`; a custom exercise
+has none) equals the input normalized, or else joined ("ohp", "chin-up", "bench" → reported as `exact`; a nickname
+two candidates share is ambiguous). The nickname step comes after both exact steps over the names, so an exercise's
+own name always beats another's nickname (a custom named "Chins" wins "chins"), and before Soundex, so a nickname is
+never a sound match; nicknames take part in no other step, so "press" stays ambiguous; (1) Soundex per token — the candidate
 matched by the most input tokens wins, a tie is ambiguous; (2) Levenshtein — confident at similarity ≥ 0.60 with a
 gap ≥ 0.20 to the next, or when it is the only candidate within 0.10 of a top ≥ 0.55; ambiguous when several are
 within 0.10; below 0.55, a miss. Two candidates with the same name are ambiguous. `resolve_exercise` returns
 `confident` (one match: id, name, `isArchived`, `matchedVia`, and `dimensions` — key, label, options, no default),
-`ambiguous` (candidates; ask), or `empty`. Files: `Agent/ExerciseMatcher.swift`, `Agent/AgentToolRegistry.swift`.
+`ambiguous` (candidates; ask), or `empty`; its bundled candidates carry their catalog nicknames, its custom ones
+none, and its result's shape is unchanged (`find_workouts` matches an exercise name through it, nicknames included).
+Files: `Agent/ExerciseMatcher.swift`, `Agent/AgentToolRegistry.swift`. The nickname step is guarded by
+`ExerciseMatcherNicknameTests` (P6, with the bundled catalog's own nicknames).
 
 ### Write tools and the command layer
 
@@ -1597,7 +1633,14 @@ itself. The old `loadKg` is refused ("Refusals" above).
   descriptions tell the model to pass every exercise the user named in one call and to ask ONE question covering every
   exercise when an option was not given; `add_entry`'s ends by pointing to `add_entries` for two or more. Reorders need
   an exact permutation; `remove_entry` checks the entry belongs to the routine. The `delete_routine` card states the
-  entry count and that it cannot be undone.
+  entry count and that it cannot be undone. **Where a routine's id comes from:** the descriptions of
+  `rename_routine`, `delete_routine`, `add_entry` and `add_entries` say "the routine's id (from resolve_routine when
+  the user named the routine, or from create_routine's reply for a routine just created — never picked from
+  list_routines yourself)", and their `routineId` parameter ends "from resolve_routine or list_routines.";
+  `remove_entry`'s says both ids come from `resolve_routine` when the user named the routine, else from
+  `list_routines` (each entry carries its own id), and `reorder_entries`' the same of the entry ids. `reorder_routines`
+  (every routine's id, from `list_routines`) and `create_routine` are unchanged. Guarded by `AgentRoutineIdWordsTests`
+  (P17, string-level).
 - **Custom exercises:** `create_custom_exercise` (validated by `CustomExerciseCreateValidator`; the load type is
   derived from the load kind; the model never authors the id or dimension keys), `rename_custom_exercise`,
   `set_custom_exercise_defaults`, `set_custom_exercise_dimensions` and `set_custom_exercise_loadKind`
@@ -1997,7 +2040,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentTrainingSummaryDatesTests.testCap_boundsPayloadAndReportsTrueTotal`.
 - **Notes are delimited** (A6). → `AgentDomainTests.testNote_textIsDelimited_voiceIsAStub_andAbsentIsNil`.
 - **Swift decides matches; boundaries hold** (A28). → `ExerciseMatcherTests.testBoundaries_matchTheInvestigation`;
-  `ResolveExerciseToolTests`.
+  `ResolveExerciseToolTests`; `ExerciseMatcherNicknameTests` (nicknames); `AgentRoutineMatcherTests` and
+  `AgentRoutineMatchToolTests` (routines); the `AgentWorkoutFinder…Tests` (workouts).
 - **No default exposed** (A30). → `ResolveExerciseToolTests.testResult_exposesNoDefaultAnywhere`.
 - **Tool-description wording (ask rule, rir).** → `AgentVariationChoiceGuidanceTests` (the ask rule defers only to
   an exact variation the user gave; no "CONTINUATION note"), `AgentLogSetRIRSchemaTests` (strings only — the model's

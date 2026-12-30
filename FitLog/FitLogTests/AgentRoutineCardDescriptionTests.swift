@@ -75,7 +75,7 @@ final class AgentRoutineCardDescriptionTests: XCTestCase {
     func testAddEntries_description_holdsItsTwoSentences() throws {
         let d = try schema("add_entries").description
         XCTAssertTrue(d.contains("Prepare to ADD SEVERAL exercises to ONE existing routine. This does NOT write — it shows the user ONE confirmation card that lists every exercise, which they must tap to apply; one tap saves all of them or none."), d)
-        XCTAssertTrue(d.contains("Pass the routine's id (from list_routines) and `entries` in the order they should appear. Each entry follows add_entry's rules for `exerciseId` and `attributes`: resolve each name with resolve_exercise first, and when the user did not give an option for a dimension of ANY exercise, ASK before calling this tool — in ONE question that covers every exercise; never pick an option yourself."), d)
+        XCTAssertTrue(d.contains("Pass the routine's id (from resolve_routine when the user named the routine, or from create_routine's reply for a routine just created — never picked from list_routines yourself) and `entries` in the order they should appear. Each entry follows add_entry's rules for `exerciseId` and `attributes`: resolve each name with resolve_exercise first, and when the user did not give an option for a dimension of ANY exercise, ASK before calling this tool — in ONE question that covers every exercise; never pick an option yourself."), d)
         XCTAssertEqual(try parameters("add_entries")["required"] as? [String], ["routineId", "entries"])
     }
 

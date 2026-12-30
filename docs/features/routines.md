@@ -20,8 +20,9 @@ of today's routines is due (`RoutineDue`, RT15).
 - Variation keys, `VariationKeyGenerator` and the "a screen may fill a visible default" rule →
   `docs/features/exercise-catalog.md` (EC4, EC5).
 - The backup's contents → `docs/features/settings-export.md` "Export / import".
-- The routine tools Coach uses (`list_routines`, the routine and entry writes) → `docs/features/agent-layer.md`
-  (A34–A39, "Read tools", "Write tools and the command layer"); their cards → `docs/features/coach.md`.
+- The routine tools Coach uses (`list_routines`, `resolve_routine`, the routine and entry writes) →
+  `docs/features/agent-layer.md` (A28, A34–A39, "Read tools", "Write tools and the command layer"); their cards →
+  `docs/features/coach.md`.
 - The failure toast's mechanism → `docs/features/settings-export.md` "Error surfacing".
 
 ## Locked decisions
@@ -238,6 +239,14 @@ card, no write). Restore, UI-test seeds and the repository do not check.
 Files: `Utilities/RoutineNameRule.swift`, `Utilities/NameRule.swift`, `Views/RoutineNameSheet.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/ConfirmedAgentWrite.swift`.
 
+### How Coach finds a routine the user names
+When the user names a routine ("my pull day"), Coach finds it with `resolve_routine`: the APP matches the name — the
+same name under the shared `NameRule` meaning first, then by words, each word by sound or spelling, so "pool day" is
+"Pull Day" — and Coach never picks a routine from `list_routines` itself. One match is used; when several routines
+match ("push day" with "Push Day A" and "Push Day B") Coach asks which one; with none it says no routine matches. The
+routine writes take the id from that answer (or from `create_routine`'s reply for a routine just created). Owned by
+`docs/features/agent-layer.md` (A28, "Read tools").
+
 ### Starting a workout from a routine
 Today's "+" becomes a menu — "Empty Workout" plus a "Start from Routine" section — when at least one routine has an
 entry; routines with no entries are not offered, and with none the "+" starts an empty workout. The section lists the
@@ -309,6 +318,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testRenameRoutine_sheetOpensPrefilledWithCurrentName`.
 - **Coach's routine and entry writes** → `AgentRoutineWritesB1Tests`, `AgentRoutineEntryWritesB2Tests` (owned by
   `docs/features/agent-layer.md`).
+- **Coach finds a named routine through the app's match, asking when several match** → `AgentRoutineMatcherTests`,
+  `AgentRoutineMatchToolTests`, `AgentRoutineIdWordsTests` (owned by `docs/features/agent-layer.md`).
 - **The queue is transient, seeds once only with no sets logged, goes through `selectExercise`, and never restricts**
   (RT9, RT10, RT12). → Mostly NO GUARD: no test references `RoutineQueueEntry`;
   `RoutinesScreenshotTests.testStartFromRoutineMenu` asserts only that the "Start Workout" button exists — not the

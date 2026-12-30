@@ -148,8 +148,26 @@ collision-proof) concerns ids, not names. References are by id (`WorkoutSet` / `
 | `dip` | 6 | none (no chip, bare key `dip`) | bodyweight · externalAdded | 120 s |
 
 Every exercise has `defaultIncrementKg` 2.5. `ExerciseDefinition` (`id`, `name`, `category`, `dimensions`,
-`loadType`, `loadKind`, `defaultIncrementKg`, `defaultRestSeconds`, `sortOrder`) and `Dimension` (`key`, `label`,
-`options`, `defaultValue`) decode with synthesized `Codable` — no `CodingKeys`.
+`loadType`, `loadKind`, `defaultIncrementKg`, `defaultRestSeconds`, `sortOrder`, `aliases`) and `Dimension` (`key`,
+`label`, `options`, `defaultValue`) are `Codable`; `Dimension` decodes with synthesized `Codable`, and
+`ExerciseDefinition` with its own `init(from:)` only so that `aliases` is optional: an exercise with no `aliases` key
+decodes with none (an empty list). Its initialiser takes `aliases` last, empty by default.
+
+**Nicknames (`aliases`).** Each of the six carries the nicknames people say for it, in this order:
+
+| id | aliases |
+| --- | --- |
+| `bench_press` | bench, benching |
+| `overhead_press` | ohp, overhead, military press, shoulder press, strict press |
+| `squat` | squats, back squat |
+| `deadlift` | deads, dl |
+| `pull_up` | pullups, chin-up, chin-ups, chins |
+| `dip` | dips, parallel bar dips |
+
+They are read only by Coach's exercise matcher (its nickname step, owned by `docs/features/agent-layer.md` "Exercise
+matching"); nothing on screen shows them, and adding them left `catalogVersion` at 1. A custom exercise has no
+nicknames — `ExerciseCatalog.definition(from:)` passes none, because giving it some would need a new column (a schema
+change, out of scope).
 `ExerciseCatalog` decodes the asset once (a `static let`) from `Bundle(for: CatalogBundleToken.self)` and calls
 `fatalError` if it is missing or fails to decode (EC1). `catalogVersion` is exposed read-only and used nowhere else —
 not stored on sets, not in backups, never branched on. It exists so a future library revision is identifiable. **Do NOT
@@ -219,7 +237,8 @@ Files: `Utilities/CustomExerciseNameRule.swift`, `Utilities/NameRule.swift`, `Vi
 
 ### What Coach sees
 `list_exercise_library` lists bundled and custom exercises — active and archived — with `isCustom`, `isArchived`,
-`loadKind` and `setsLogged`; the matcher behind `resolve_exercise` matches archived exercises by name and flags them.
+`loadKind` and `setsLogged`; the matcher behind `resolve_exercise` matches archived exercises by name and flags them,
+and matches a built-in exercise by one of its nicknames too (an exercise's own name always wins over a nickname).
 Coach's gated custom-exercise writes (set dimensions, set loadKind, delete) are freeze-first: they read
 `referenceCount` live at propose — never a remembered `setsLogged` — and again at confirm; archive and unarchive are
 never reference-gated. (Owned by `docs/features/agent-layer.md`.)
@@ -230,6 +249,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - **The JSON decodes to exactly the former hardcoded six, and every variation key is unchanged, dip included** (EC4). →
   `ExerciseCatalogJSONTests` (`testDecodedCatalogEqualsLegacyHardcodedArray_exactly`, `testVariationKeysUnchanged_inclBareDip`).
+- **The six carry exactly their nickname lists, in order; `catalogVersion` stays 1; a definition without the `aliases`
+  key decodes with none.** → `ExerciseCatalogAliasTests` (P18); the legacy array in `ExerciseCatalogJSONTests` carries
+  the same lists.
 - **Six bundled exercises in sortOrder; dip has no dimensions; default keys match the generator** (EC2). →
   `ExerciseCatalogTests` (in `WorkoutRepositoryTests.swift`).
 - **The key shape** (EC4). → `VariationKeyGeneratorTests` (`testKey_dip`, `testKey_pullUpMultiDimSortIndependent`,

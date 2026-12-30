@@ -177,11 +177,12 @@ final class AgentWorkoutFinderArgumentsTests: XCTestCase {
 
     func testSchema_findWorkouts_isLast_rightAfterCalculate_descriptionWordForWord() throws {
         let schemas = AgentToolRegistry.schemas
-        XCTAssertEqual(schemas.count, 13, "thirteen read tools")
-        guard schemas.count == 13 else { return }
+        XCTAssertEqual(schemas.count, 14, "fourteen read tools")
+        guard schemas.count == 14 else { return }
         XCTAssertEqual(schemas[11].name, "calculate", "calculate is not right before find_workouts")
         let schema = schemas[12]
-        XCTAssertEqual(schema.name, "find_workouts", "find_workouts is not the last read tool (index 12)")
+        XCTAssertEqual(schema.name, "find_workouts",
+                       "find_workouts is not at index 12, right after calculate and before resolve_routine")
         XCTAssertEqual(schema.description, "Find finished workouts the way the user names them: by day, as \"my last one\", by an exercise, or by body area. The app does the matching and the date arithmetic — pass the user's words, and NEVER work out a date or pick a workout from a list yourself. `day`: today, yesterday, a weekday's name (the most recent such day, today included) or a date written yyyy-MM-dd. `position`: 1 for the most recent workout, 2 for the one before it, and so on, counted among the workouts the other arguments leave. `exerciseName`: an exercise as the user said it — the app matches the name; only workouts with a working set of it count. `bodyArea`: lower, upper_push or upper_pull — only workouts with a working set of a built-in exercise of that area count (\"leg day\" is lower). Arguments combine: \"my last leg day\" is bodyArea lower with position 1; \"Monday's workout\" is day monday. Each workout comes with its sessionId, date, weekday, start time and exercise names; pass the sessionId to get_session_detail for its sets and figures. Without position you get every match, newest first, at most 20; `matchCount` is always the true number. When `note` says more than one workout matches, ASK which one. A workout in progress is never found here: it is in the ACTIVE WORKOUT SESSION context. Never show an id to the user.",
                        "find_workouts' description is not word for word")
 

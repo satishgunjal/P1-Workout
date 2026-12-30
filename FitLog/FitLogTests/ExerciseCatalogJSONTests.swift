@@ -24,7 +24,8 @@ final class ExerciseCatalogJSONTests: XCTestCase {
                           options: ["Barbell", "Dumbbell"], defaultValue: "Barbell"),
             ],
             loadType: "dumbbell-capable", loadKind: "external",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 1),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 1,
+            aliases: ["bench", "benching"]),
         ExerciseDefinition(
             id: "squat", name: "Squat", category: "lower",
             dimensions: [
@@ -32,7 +33,8 @@ final class ExerciseCatalogJSONTests: XCTestCase {
                           options: ["Low bar", "High bar", "Front"], defaultValue: "Low bar"),
             ],
             loadType: "barbell", loadKind: "external",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 180, sortOrder: 2),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 180, sortOrder: 2,
+            aliases: ["squats", "back squat"]),
         ExerciseDefinition(
             id: "deadlift", name: "Deadlift", category: "lower",
             dimensions: [
@@ -40,7 +42,8 @@ final class ExerciseCatalogJSONTests: XCTestCase {
                           options: ["Standard", "Trap bar"], defaultValue: "Standard"),
             ],
             loadType: "barbell", loadKind: "external",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 180, sortOrder: 3),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 180, sortOrder: 3,
+            aliases: ["deads", "dl"]),
         ExerciseDefinition(
             id: "overhead_press", name: "Overhead Press", category: "upper_push",
             dimensions: [
@@ -50,7 +53,8 @@ final class ExerciseCatalogJSONTests: XCTestCase {
                           options: ["Barbell", "Dumbbell"], defaultValue: "Barbell"),
             ],
             loadType: "dumbbell-capable", loadKind: "external",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 4),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 4,
+            aliases: ["ohp", "overhead", "military press", "shoulder press", "strict press"]),
         ExerciseDefinition(
             id: "pull_up", name: "Pull-up", category: "upper_pull",
             dimensions: [
@@ -60,12 +64,14 @@ final class ExerciseCatalogJSONTests: XCTestCase {
                           options: ["Overhand", "Neutral", "Underhand"], defaultValue: "Neutral"),
             ],
             loadType: "bodyweight", loadKind: "externalAdded",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 5),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 5,
+            aliases: ["pullups", "chin-up", "chin-ups", "chins"]),
         ExerciseDefinition(
             id: "dip", name: "Dip", category: "upper_push",
             dimensions: [],
             loadType: "bodyweight", loadKind: "externalAdded",
-            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 6),
+            defaultIncrementKg: 2.5, defaultRestSeconds: 120, sortOrder: 6,
+            aliases: ["dips", "parallel bar dips"]),
     ]
 
     // MARK: Lossless move — decoded JSON == legacy array, exactly

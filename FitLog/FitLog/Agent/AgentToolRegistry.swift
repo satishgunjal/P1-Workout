@@ -15,6 +15,7 @@ import SwiftData
 /// optional period, the new records set in it — `AgentToolRegistry+Records.swift`) and `get_settings` (the
 /// narrow display-unit + bar-weight settings that shape the agent's own output — never the debug key or anything
 /// security-adjacent). `get_body_weight` reads the user's weigh-ins (`AgentToolRegistry+BodyWeight.swift`).
+/// `resolve_routine`, the last read tool, matches a routine's name in Swift (`AgentToolRegistry+ResolveRoutine.swift`).
 ///
 /// **Build 5 moved the SHAPE of every result into `Agent/AgentDomain.swift`** (component #4). This type
 /// still owns fetching, matching, ranges, and the ONE unit conversion; what it no longer owns is
@@ -120,6 +121,7 @@ struct AgentToolRegistry: ToolExecutor {
         case "get_body_weight":       return ToolResult.render(try bodyWeightOutcome(args))
         case "calculate":             return AgentCalculator.result(args)
         case "find_workouts":         return try await findWorkouts(args)
+        case "resolve_routine":       return ToolResult.render(try resolveRoutineOutcome(args))
         default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
@@ -304,21 +306,24 @@ struct AgentToolRegistry: ToolExecutor {
         let routines = try repo.allRoutines()   // sortOrder, then createdAt — stable (routines.md)
         guard !routines.isEmpty else { return ToolResult.empty("No routines saved yet.") }
 
-        let values: [AgentRoutine] = try routines.map { routine in
-            let entries = try repo.entries(for: routine).map { entry in   // orderIndex — stable
-                AgentRoutineEntry(
-                    id: entry.id.uuidString,
-                    exerciseId: entry.exerciseID,
-                    variationKey: entry.variationKey,
-                    label: VariationFormatting.entryLabel(exerciseID: entry.exerciseID,
-                                                        variationKey: entry.variationKey))
-            }
-            return AgentRoutine(id: routine.id, name: routine.name,
-                                weekdays: RoutineWeekdays.fullNames(routine.weekdays,
-                                                                    firstWeekday: Calendar.current.firstWeekday),
-                                entries: entries)
-        }
+        let values: [AgentRoutine] = try routines.map { try agentRoutine($0) }
         return ToolResult.data(["routines": values.map { $0.jsonObject }, "routineCount": values.count])
+    }
+
+    /// ONE routine as `list_routines` gives it — also `resolve_routine`'s confident `match`, so the two can never differ.
+    func agentRoutine(_ routine: Routine) throws -> AgentRoutine {
+        let entries = try repo.entries(for: routine).map { entry in   // orderIndex — stable
+            AgentRoutineEntry(
+                id: entry.id.uuidString,
+                exerciseId: entry.exerciseID,
+                variationKey: entry.variationKey,
+                label: VariationFormatting.entryLabel(exerciseID: entry.exerciseID,
+                                                    variationKey: entry.variationKey))
+        }
+        return AgentRoutine(id: routine.id, name: routine.name,
+                            weekdays: RoutineWeekdays.fullNames(routine.weekdays,
+                                                                firstWeekday: Calendar.current.firstWeekday),
+                            entries: entries)
     }
 
     // MARK: - Tool: list_exercise_library (Build 7b)
@@ -393,7 +398,7 @@ struct AgentToolRegistry: ToolExecutor {
 
         var candidates = ExerciseCatalog.bundled
             .sorted { $0.sortOrder < $1.sortOrder }
-            .map { ExerciseMatcher.Candidate(id: $0.id, name: $0.name, isArchived: false) }
+            .map { ExerciseMatcher.Candidate(id: $0.id, name: $0.name, isArchived: false, aliases: $0.aliases) }
         let customs = ((try? repo.customExercises(includeArchived: true)) ?? [])
             .sorted { a, b in
                 let an = a.name.lowercased(), bn = b.name.lowercased()
@@ -657,6 +662,10 @@ struct AgentToolRegistry: ToolExecutor {
             name: "find_workouts",
             description: "Find finished workouts the way the user names them: by day, as \"my last one\", by an exercise, or by body area. The app does the matching and the date arithmetic — pass the user's words, and NEVER work out a date or pick a workout from a list yourself. `day`: today, yesterday, a weekday's name (the most recent such day, today included) or a date written yyyy-MM-dd. `position`: 1 for the most recent workout, 2 for the one before it, and so on, counted among the workouts the other arguments leave. `exerciseName`: an exercise as the user said it — the app matches the name; only workouts with a working set of it count. `bodyArea`: lower, upper_push or upper_pull — only workouts with a working set of a built-in exercise of that area count (\"leg day\" is lower). Arguments combine: \"my last leg day\" is bodyArea lower with position 1; \"Monday's workout\" is day monday. Each workout comes with its sessionId, date, weekday, start time and exercise names; pass the sessionId to get_session_detail for its sets and figures. Without position you get every match, newest first, at most 20; `matchCount` is always the true number. When `note` says more than one workout matches, ASK which one. A workout in progress is never found here: it is in the ACTIVE WORKOUT SESSION context. Never show an id to the user.",
             parametersJSON: #"{"type":"object","properties":{"day":{"type":"string","description":"The day as the user named it: today, yesterday, a weekday's name, or a date written yyyy-MM-dd."},"position":{"type":"integer","description":"1 for the most recent of the matching workouts, 2 for the one before it, and so on."},"exerciseName":{"type":"string","description":"An exercise name as the user said it (just the name, not the whole question)."},"bodyArea":{"type":"string","enum":["lower","upper_push","upper_pull"],"description":"A body area: lower (leg day), upper_push or upper_pull."}},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "resolve_routine",
+            description: "Resolve a routine's name as the user said it to ONE routine. The app does the matching, as resolve_exercise does for exercises: confident (one routine, with its id, name and entries), ambiguous (candidates — ASK the user which, never pick) or no match. Call this whenever the user names a routine, before any tool that takes a routineId; never choose a routine from list_routines yourself. Never show an id to the user.",
+            parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The routine name as the user said it (just the name, not the whole question)."}},"required":["name"],"additionalProperties":false}"#),
     ]
 }
 
