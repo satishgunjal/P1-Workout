@@ -14,7 +14,7 @@ import SwiftData
 /// per-load-mode applicability, e1RM never aggregated; each record with the day it was first set and, for an
 /// optional period, the new records set in it — `AgentToolRegistry+Records.swift`) and `get_settings` (the
 /// narrow display-unit + bar-weight settings that shape the agent's own output — never the debug key or anything
-/// security-adjacent).
+/// security-adjacent). `get_body_weight` reads the user's weigh-ins (`AgentToolRegistry+BodyWeight.swift`).
 ///
 /// **Build 5 moved the SHAPE of every result into `Agent/AgentDomain.swift`** (component #4). This type
 /// still owns fetching, matching, ranges, and the ONE unit conversion; what it no longer owns is
@@ -117,6 +117,7 @@ struct AgentToolRegistry: ToolExecutor {
         case "get_personal_records":  return try personalRecords(args)
         case "get_settings":          return try settings()
         case "resolve_exercise":      return try resolveExercise(args)
+        case "get_body_weight":       return ToolResult.render(try bodyWeightOutcome(args))
         default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
@@ -455,7 +456,10 @@ struct AgentToolRegistry: ToolExecutor {
             averageRIR: WorkoutRepository.averageRIR(of: workingSets).map { round1($0) },
             sessionNote: note(text: session.note, audioPath: session.audioPath, durationSec: session.durationSec),
             exerciseNotes: try exerciseNotes(sessionID: sid),
-            bestSets: bestSetsPerVariation(workingSets: workingSets))
+            bestSets: bestSetsPerVariation(workingSets: workingSets),
+            // The body weight the workout stored when it started; absent when it stored none — never a 0. Through the
+            // weigh-in helper, not `w()`, so it is the very number `get_body_weight` and the Analytics log give for it.
+            bodyweight: session.bodyweightKg.map { shownWeighInWeight($0) })
     }
 
     /// Per-VARIATION best working set (`bestSet`) + its e1RM (absent for bodyweight lifts): one entry per variation
@@ -589,10 +593,10 @@ struct AgentToolRegistry: ToolExecutor {
 
     // MARK: - Schemas (over-fetch mitigation baked into the descriptions, #4)
 
-    /// The `range` property of the three period tools (and `get_personal_records`' optional period): the eleven named
-    /// periods (`AgentPeriodReader.rangeNames`).
+    /// The `range` property of the three period tools (and the optional period of `get_personal_records` and
+    /// `get_body_weight`): the eleven named periods (`AgentPeriodReader.rangeNames`).
     nonisolated private static let rangeProperty = #""range":{"type":"string","enum":\#(AgentPeriodReader.rangeEnumJSON),"description":"A named period: see get_training_summary."}"#
-    /// The `from` and `to` properties of the three period tools (and `get_personal_records`).
+    /// The `from` and `to` properties of the three period tools (and `get_personal_records` and `get_body_weight`).
     nonisolated private static let fromToProperties = #""from":{"type":"string","description":"First day, yyyy-MM-dd; pass with to, never with range."},"to":{"type":"string","description":"Last day, yyyy-MM-dd, included; pass with from."}"#
 
     // `nonisolated` so it is readable from a nonisolated context (the `nonisolated var schemas`
@@ -613,7 +617,7 @@ struct AgentToolRegistry: ToolExecutor {
             parametersJSON: #"{"type":"object","properties":{\#(rangeProperty),\#(fromToProperties),"limit":{"type":"integer","description":"Optional soft limit; the hard cap of 20 always applies."}},"required":[],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_session_detail",
-            description: "EXPENSIVE — full detail for ONE session only: every set in notation, per-variation metrics, and all notes. Notes carry `hasAudio` and `audioSeconds` (seconds, never a weight) for both the session note and each per-exercise note; a dictated note is `kind: \"text\"` WITH `hasAudio: true`. Use this ONLY when get_noted_sessions or get_training_summary is missing a specific set-level fact you need; do NOT loop over many sessions with it. Each variation also carries `setRefs`: one entry per set, in the same order as `sets`, with its `position` (1-based within the variation), its `set` line and its `id`. To change a set of this FINISHED workout, pass that `id` as the setId of change_set_rir / edit_set / delete_set. Never show an id to the user.",
+            description: "EXPENSIVE — full detail for ONE session only: every set in notation, per-variation metrics, and all notes. Notes carry `hasAudio` and `audioSeconds` (seconds, never a weight) for both the session note and each per-exercise note; a dictated note is `kind: \"text\"` WITH `hasAudio: true`. Use this ONLY when get_noted_sessions or get_training_summary is missing a specific set-level fact you need; do NOT loop over many sessions with it. The summary's bodyweight is the body weight this workout stored when it started — the one inside a pull-up's or a dip's volume. Each variation also carries `setRefs`: one entry per set, in the same order as `sets`, with its `position` (1-based within the variation), its `set` line and its `id`. To change a set of this FINISHED workout, pass that `id` as the setId of change_set_rir / edit_set / delete_set. Never show an id to the user.",
             parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"A sessionId returned by get_noted_sessions or get_training_summary."}},"required":["sessionId"],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_variation_trend",
@@ -639,6 +643,10 @@ struct AgentToolRegistry: ToolExecutor {
             name: "resolve_exercise",
             description: "Turn an exercise NAME the user said or typed into the exact exerciseId the other tools need. ALWAYS call this to resolve a name — do NOT pick an exerciseId from list_exercises yourself, and do NOT guess: the user dictates, so a name arrives mis-transcribed ('deep' means dip, 'squad' or 'Scott' means squat, 'deadly' means deadlift). Matching runs in the app (phonetic + edit-distance), deterministically. The result's `resolution` is one of: \"confident\" — a single `match` (exerciseId, name, isArchived, matchedVia, dimensions); use that exerciseId. `dimensions` lists the exercise's variation dimensions — each with its `key`, display `label` and `options` — which you use to build log_set's variationKey or add_entry's attributes, and to ASK the user which option they want for any dimension they did not name (see those tools); an empty list means the exercise has no variations (e.g. dip). \"ambiguous\" — a `candidates` list; ASK the user which one they mean, NEVER choose for them. Or status \"empty\" — no exercise matches, so tell the user (it may not be an exercise, e.g. 'rep range') and offer list_exercises. `isArchived: true` means the exercise is archived (hidden from the picker) but its past sets still count — say so if you report on it. Pass ONLY the exercise name (e.g. \"deep\", \"bench press\"), never the whole question.",
             parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The exercise name as the user said it (just the name, not the whole question)."}},"required":["name"],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "get_body_weight",
+            description: "The user's body weight from their weigh-ins. With no period: `latest`, the newest weigh-in. With a period (`range`, or `from` and `to`, as in get_training_summary): every weigh-in of the period newest first (`entries`, at most 60), and `change` — the first and the last weigh-in of the period, the difference between them, the lowest and the highest — all computed by the app. Report the numbers as given: NEVER work out a difference or an average yourself, and never call a trend good or bad. Weights are in the user's display unit (a `unit` field; weight keys unit-suffixed). Each entry's `id` is for delete_weigh_in only: never show an id to the user. A weigh-in is the user's own entry in this app, not an Apple Health figure.",
+            parametersJSON: #"{"type":"object","properties":{\#(rangeProperty),\#(fromToProperties)},"required":[],"additionalProperties":false}"#),
     ]
 }
 
@@ -651,6 +659,13 @@ private enum ToolResult {
         return json(obj)
     }
     static func empty(_ message: String) -> String { json(["status": "empty", "message": message]) }
+    /// An `empty` result with fields beside its line; the status and the line win over a field of the same name.
+    static func empty(_ message: String, fields: [String: Any]) -> String {
+        var obj = fields
+        obj["status"] = "empty"
+        obj["message"] = message
+        return json(obj)
+    }
     static func unavailable(_ message: String) -> String { json(["status": "unavailable", "message": message]) }
     static func error(_ message: String) -> String { json(["status": "error", "message": message]) }
     /// The envelope of an outcome built outside this file (`AgentReadOutcome`).
@@ -658,6 +673,7 @@ private enum ToolResult {
         switch outcome {
         case .data(let payload): return data(payload)
         case .empty(let message): return empty(message)
+        case .emptyWithFields(let message, let fields): return empty(message, fields: fields)
         case .unavailable(let message): return unavailable(message)
         }
     }

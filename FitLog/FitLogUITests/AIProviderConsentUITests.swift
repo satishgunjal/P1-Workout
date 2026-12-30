@@ -15,9 +15,9 @@ final class AIProviderConsentUITests: XCTestCase {
 
     private let heading = "Send workout data to AI?"
     private let openAISentence =
-        "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it."
+        "To answer, Coach sends your logged sets, notes, dates, and body weight to the OpenAI API. Nothing is sent until you allow it."
     private let anthropicSentence =
-        "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
+        "To answer, Coach sends your logged sets, notes, dates, and body weight to Anthropic's Claude API. Nothing is sent until you allow it."
     private let declinedLine = "Coach needs to send your workout data to answer. You can allow it any time."
     private let providers = ["OpenAI", "Anthropic"]
 

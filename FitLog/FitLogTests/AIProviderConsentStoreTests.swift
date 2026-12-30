@@ -61,7 +61,7 @@ final class AIProviderConsentStoreTests: XCTestCase {
         let record = raw(openAIKey)
         XCTAssertEqual(record?.granted, true)
         XCTAssertEqual(record?.scope, "workout")
-        XCTAssertEqual(record?.version, 1)
+        XCTAssertEqual(record?.version, 2)
         XCTAssertEqual(record?.decidedAt, fixed)
         XCTAssertNil(suite.object(forKey: anthropicKey), "nothing under the Anthropic key")
         XCTAssertTrue(store.isGranted(.workout))
@@ -119,7 +119,8 @@ final class AIProviderConsentStoreTests: XCTestCase {
     }
 
     func testGrantStoredBeforeThisFeature_countsForOpenAIOnly() throws {
-        let earlier = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 1)
+        // Of version 2: a stored workout grant of version 1 no longer counts for any provider (AgentConsentVersionTests).
+        let earlier = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 2)
         suite.set(try JSONEncoder().encode(earlier), forKey: openAIKey)
         let store = makeStore()
 
@@ -171,7 +172,7 @@ final class AIProviderConsentStoreTests: XCTestCase {
         let secondName = "AIProviderConsentStoreTests.\(UUID().uuidString)"
         addTeardownBlock { UserDefaults(suiteName: secondName)?.removePersistentDomain(forName: secondName) }
         let second = try XCTUnwrap(UserDefaults(suiteName: secondName))
-        let old = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 1)
+        let old = AgentConsentRecord(scope: "workout", granted: true, decidedAt: fixed, version: 2)
         second.set(try JSONEncoder().encode(old), forKey: openAIKey)
         let freshChoice = InMemoryAIProviderChoiceStore()
         let clock = self.fixed
@@ -190,11 +191,17 @@ final class AIProviderConsentStoreTests: XCTestCase {
 
     func testPromptSentence_openAI_exact() {
         XCTAssertEqual(AgentConsentPrompt.sentence(for: .openAI),
-                       "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it.")
+                       "To answer, Coach sends your logged sets, notes, dates, and body weight to the OpenAI API. Nothing is sent until you allow it.")
     }
 
     func testPromptSentence_anthropic_exact() {
         XCTAssertEqual(AgentConsentPrompt.sentence(for: .anthropic),
-                       "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it.")
+                       "To answer, Coach sends your logged sets, notes, dates, and body weight to Anthropic's Claude API. Nothing is sent until you allow it.")
+    }
+
+    /// P24 (feature "coach-figures-from-the-app"): the workout scope's data summary names body weight.
+    func testWorkoutDataSummary_namesBodyWeight_exact() {
+        XCTAssertEqual(AgentConsentScope.workout.dataSummary,
+                       "your workouts — the sets, notes, dates, and body weight you have logged")
     }
 }

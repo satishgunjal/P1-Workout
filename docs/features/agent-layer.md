@@ -546,9 +546,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 ### Consent and spend
 
-- **Consent.** Two scopes, each at version 1: `workout` (the training log) and `health` (A49 — readiness and the
-  Apple Health figures behind it; its summary: "your readiness and Apple Health figures — sleep, HRV, heart rate,
-  respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps"). A decision persists as `AgentConsentRecord {scope,
+- **Consent.** Two scopes: `workout` (the training log — its sets, notes, dates and body weight; its summary: "your
+  workouts — the sets, notes, dates, and body weight you have logged"), at version 2, and `health` (A49 — readiness and
+  the Apple Health figures behind it; its summary: "your readiness and Apple Health figures — sleep, HRV, heart rate,
+  respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps"), at version 1. The
+  workout scope is at version 2 because body weight now leaves the phone (`get_body_weight` and the session summary's
+  body weight, "Read tools"), and its prompt sentence names it (coach.md "The consent prompt"): a workout grant of
+  version 1, for either provider, no longer opens the gate, so the next send shows the consent prompt once more, and
+  Allow stores a grant at version 2. A decision persists as `AgentConsentRecord {scope,
   granted, decidedAt, version}` in UserDefaults (a device preference: not schema, not backup), ONE RECORD PER
   PROVIDER: OpenAI's under `fitlog.agent.consent.<scope>`, Anthropic's under `fitlog.agent.consent.<scope>.anthropic`.
   `UserDefaultsAgentConsentStore` reads and writes the record of the provider chosen at that moment, through an
@@ -722,10 +727,12 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### Read tools
 
-Ten tools in `AgentToolRegistry`, each a domain value (`Agent/AgentDomain.swift`) encoded to JSON with sorted
+Eleven tools in `AgentToolRegistry`, each a domain value (`Agent/AgentDomain.swift`) encoded to JSON with sorted
 keys. Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`. Every weight is in
-the display unit (one conversion point, `w(_:)`, through `DisplayUnitProviding` — the session summary's density alone
-is `UnitConversion.toDisplay` without `w(_:)`'s rounding, below), each result carries `unit`, and
+the display unit (one conversion point, `w(_:)`, through `DisplayUnitProviding` — with two exceptions, below: the
+session summary's density is `UnitConversion.toDisplay` without `w(_:)`'s rounding, and a body weight — a weigh-in's
+weight in `get_body_weight` and the session summary's stored body weight — is the number the Analytics weigh-in log
+shows), each result carries `unit`, and
 weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total
 (tie-broken by id).
 
@@ -797,6 +804,13 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   - `averageRIR` — the value of the one function the Analytics RIR chart reads, `WorkoutRepository.averageRIR(of:)`
     (the mean RIR of the WORKING sets that have one; a missing RIR left out, a logged 0 kept), rounded to one
     decimal; absent when no working set has an RIR.
+  - `bodyweightKg`/`bodyweightLbs` — the body weight the workout stored when it started (`WorkoutSession.bodyweightKg`,
+    the one inside a pull-up's or a dip's volume), as the number the Analytics weigh-in log shows — the very helper
+    `get_body_weight` uses for a weigh-in's weight (`shownWeighInWeight`, below), NOT `w(_:)` — so one stored value
+    gives one number in both tools (80.25 kg: 80.2 in each); absent — never 0, never null — when the workout stored
+    none. Every other figure of the summary stays on `w(_:)` (density as above). `get_session_detail`'s description
+    says what it is. Guarded by `AgentToolSessionBodyweightTests` (P28;
+    `testSessionBodyweight_isTheNumberGetBodyWeightGives` the one number) and the goldens in `AgentToolGoldenTests`.
   Guarded by `AgentToolSessionFiguresTests` (P17 `testDensity_isTheAnalyticsFigure_inKgAndLbs`,
   `testDensity_shorterThan60Seconds_isAbsent`; P18 `testAverageRIR_leavesOutMissing`, `testAverageRIR_noRIR_isAbsent`;
   P19 `testBestSets_onePerVariation_notPerExercise`; P34 `testNotedSessionsDescription_bestSetPerVariation`),
@@ -805,7 +819,7 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   `bestSetsPerVariation`) and the goldens in `AgentToolGoldenTests`.
 - `get_session_detail(sessionId)` — one finished session: every set's line, per-variation metrics, all notes, and
   the session summary's figures exactly as `get_noted_sessions` gives them (`bestSetsPerVariation`, density, average
-  RIR — above). Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
+  RIR, the stored body weight — above). Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
   with exactly `position` (1-based, counted within that variation only, never over the whole workout), `set`
   (the same line as `sets` at that index, built from the one line list) and `id` (the stored `WorkoutSet.id`).
   WHY: Coach can address a set of a finished workout only by its id, so the tool that shows the set also names
@@ -859,6 +873,32 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 - `get_settings` — display unit and bar weight only; never App Lock or backup settings, and never even whether a
   debug API key is present.
 - `resolve_exercise(name)` — see Exercise matching.
+- `get_body_weight(range | from+to)` — the user's weigh-ins (`BodyweightEntry`), read under the workout consent like
+  every tool here. Only weigh-ins whose `weightKg` is above 0 count (as the Analytics weigh-in log); they are ordered
+  newest first by `loggedAt`, then by id. A weigh-in is `{id, weightKg|weightLbs, date, time}`: the weight exactly
+  the number the Analytics weigh-in log shows for it — `UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit:))`,
+  the number part of `formatWeight`, read back as a number (`shownWeighInWeight`), NOT `w(_:)`, whose rounding of a kg
+  value on a .25 step differs (80.25 kg: the log and Coach say 80.2, `w(_:)` would give 80.3); every weight of `latest`,
+  `entries` and `change` is this one, `date` the yyyy-MM-dd day of `loggedAt` in the registry's calendar's zone (the phone's day), `time` the short
+  time of day (a `DateFormatter` with no date and the short time style, in the calendar's zone and locale). Every
+  result carries `unit`. **The period is optional**, read and refused exactly as the period tools read it
+  (`readPeriod`, the same two lines). With none of `range`, `from`, `to` — no default period is taken — the result is
+  `latest` (the newest weigh-in) alone. With a period it is `latest`, `period` (as the period tools'), `entryCount`
+  (the true number of weigh-ins whose day lies from the period's first day to its last, both included; every day for
+  `all`) and `entries` — those weigh-ins, newest first, at most the 60 newest; only when the list is cut,
+  `entriesNote` is exactly "Showing the 60 most recent of {n} weigh-ins. Ask for a shorter period to see the others."
+  ({n} the true count). With two weigh-ins or more in the period it also carries `change`: `first` and `last` (the
+  oldest and the newest of the period, each `{weightKg|weightLbs, date}`), `differenceKg`/`differenceLbs` — the last
+  weight minus the first, from the two weights AS SHOWN, rounded to one decimal — and `lowest` and `highest` (each
+  `{weight, date}`, compared as shown; on equal weights the earlier weigh-in). With one weigh-in there is no `change`.
+  No weigh-in above 0 at all → `empty`, exactly "No weigh-ins logged yet." (with or without a period); weigh-ins but
+  none in the period → `empty`, exactly "No weigh-ins in this period.", still carrying `latest` and `unit` (the
+  envelope's `AgentReadOutcome.emptyWithFields`, used by this tool alone). The schema carries `range`, `from` and `to`
+  as the period tools' do (none required); the description tells the model to report the numbers as given, never to
+  work out a difference or an average or call a trend good or bad, that an entry's `id` is for the weigh-in delete
+  only and never shown, and that a weigh-in is the user's own entry, not an Apple Health figure. Built in
+  `Agent/AgentToolRegistry+BodyWeight.swift`; the values are in `Agent/AgentBodyWeight.swift`. Guarded by
+  `AgentBodyWeightToolTests` (P27; `testKgWeighInOnAQuarterStep_isTheNumberTheLogShows` the log's number).
 
 **A workout's date in the read tools is its day.** The dates `get_training_summary` (each entry of `sessions`, and
 `dateSpan`'s `from` and `to` — the earliest and the latest of the workouts' days in range, taken over every session in
@@ -913,8 +953,9 @@ three schemas, the two capped notes' last sentences).
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
 Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentToolRegistry+Summary.swift`,
-`Agent/AgentToolRegistry+Records.swift`, `Agent/AgentPeriod.swift`, `Agent/AgentDomain.swift`,
-`Agent/AgentDomainPeriod.swift`, `Agent/AgentRecords.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
+`Agent/AgentToolRegistry+Records.swift`, `Agent/AgentToolRegistry+BodyWeight.swift`, `Agent/AgentPeriod.swift`,
+`Agent/AgentDomain.swift`, `Agent/AgentDomainPeriod.swift`, `Agent/AgentRecords.swift`, `Agent/AgentBodyWeight.swift`,
+`Agent/AgentPastWorkoutSetRefs.swift`,
 `Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Utilities/WorkoutDay.swift`,
 `Repository/WorkoutRepository+Period.swift`, `Repository/WorkoutRepository+Records.swift`.
 

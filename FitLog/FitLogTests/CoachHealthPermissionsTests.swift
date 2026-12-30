@@ -54,8 +54,8 @@ final class CoachHealthPermissionsTests: XCTestCase {
     // The approved words, character for character.
     private let openAIFootnote = "What Coach may send to the OpenAI API to answer your questions. Turning Health Data off also clears your Coach conversation."
     private let anthropicFootnote = "What Coach may send to Anthropic's Claude API to answer your questions. Turning Health Data off also clears your Coach conversation."
-    private let openAIWorkout = "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it."
-    private let anthropicWorkout = "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
+    private let openAIWorkout = "To answer, Coach sends your logged sets, notes, dates, and body weight to the OpenAI API. Nothing is sent until you allow it."
+    private let anthropicWorkout = "To answer, Coach sends your logged sets, notes, dates, and body weight to Anthropic's Claude API. Nothing is sent until you allow it."
     private let openAIHealth = "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to the OpenAI API. Nothing is sent until you allow it."
     private let anthropicHealth = "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to Anthropic's Claude API. Nothing is sent until you allow it."
     private let turnOffMessage = "Coach stops reading your Health data. Your Coach conversation is cleared too, because earlier answers may hold Health figures — nothing is deleted, and this can't be undone here."

@@ -6,6 +6,9 @@ import SwiftData
 enum AgentReadOutcome {
     case data([String: Any])
     case empty(String)
+    /// An `empty` result that also carries fields beside its line (`get_body_weight`'s period with no weigh-in still
+    /// gives the `latest` one). The line and the status win over a field of the same name.
+    case emptyWithFields(String, [String: Any])
     case unavailable(String)
 }
 

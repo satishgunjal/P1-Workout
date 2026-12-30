@@ -172,7 +172,8 @@ final class AgentDomainTests: XCTestCase {
             densityPerMinute: nil, averageRIR: nil, sessionNote: nil, exerciseNotes: [], bestSets: [])
         let json = bare.jsonObject(unit: .kilograms)
 
-        for key in ["durationMinutes", "densityKgPerMin", "averageRIR", "excludedVolumeNote", "sessionNote"] {
+        for key in ["durationMinutes", "densityKgPerMin", "averageRIR", "excludedVolumeNote", "sessionNote",
+                    "bodyweightKg"] {
             XCTAssertNil(json[key], "\(key) must be ABSENT, not null and not zero — an absent duration "
                          + "and a zero duration are different facts")
         }

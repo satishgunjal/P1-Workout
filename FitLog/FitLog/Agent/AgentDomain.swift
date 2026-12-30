@@ -205,6 +205,10 @@ struct AgentSessionSummary {
     let exerciseNotes: [AgentExerciseNote]
     /// One entry per variation trained, in the order the builder chose.
     let bestSets: [AgentBestSet]
+    /// The body weight this workout stored when it started — the one inside a pull-up's or a dip's volume — already
+    /// in the display unit, encoded as `bodyweightKg` / `bodyweightLbs`. Nil — the key absent, never 0, never null —
+    /// when the workout stored none. Defaulted so a value can be built without it.
+    var bodyweight: Double? = nil
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
         var object: [String: Any] = [
@@ -223,6 +227,7 @@ struct AgentSessionSummary {
         if let averageRIR { object["averageRIR"] = averageRIR }
         if let excludedVolumeNote { object["excludedVolumeNote"] = excludedVolumeNote }
         if let sessionNote { object["sessionNote"] = sessionNote.jsonObject }
+        if let bodyweight { object[unit.key("bodyweight")] = bodyweight }
         object["exerciseNotes"] = exerciseNotes.map { $0.jsonObject }
         return object
     }

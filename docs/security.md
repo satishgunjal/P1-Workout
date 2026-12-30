@@ -39,7 +39,9 @@ Apple-managed transport.
 
 **Coach's network flow — nothing is cached on disk (roadmap (db), 2026-10-12).** After the user's consent, Coach
 sends each turn to OpenAI's Responses API (`AgentConfiguration.endpoint`) over HTTPS: the conversation, the tool
-results — the user's training data — and, in DEBUG builds, the API key in the `Authorization: Bearer` header (the
+results — the user's training data: the logged sets, notes, dates and body weight (the weigh-ins and the body weight
+each workout stored; the workout consent's sentence names all four, agent-layer.md "Consent and spend") — and, in
+DEBUG builds, the API key in the `Authorization: Bearer` header (the
 key's only writer is the DEBUG Settings entry; the release path is a server proxy, roadmap (p), which removes the
 key from the device but not the responses). `store: false` asks OpenAI not to keep the request. **No disk cache:**
 Coach's requests go through `NoStoreNetworkSession` — ONE reused `.ephemeral` session with `urlCache = nil` (so

@@ -247,9 +247,11 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 - The first send without workout consent shows, inline, "Send workout data to AI?", one sentence that names the
   chosen provider, and **Not now** and **Allow**. The sentence comes from `AgentConsentPrompt.sentence(for:)`, for
-  the provider chosen when the prompt shows: with OpenAI, "To answer, Coach sends your logged sets, notes, and dates
-  to the OpenAI API. Nothing is sent until you allow it."; with Anthropic, "To answer, Coach sends your logged sets,
-  notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it." When nothing was chosen, and in
+  the provider chosen when the prompt shows: with OpenAI, "To answer, Coach sends your logged sets, notes, dates, and
+  body weight to the OpenAI API. Nothing is sent until you allow it."; with Anthropic, "To answer, Coach sends your
+  logged sets, notes, dates, and body weight to Anthropic's Claude API. Nothing is sent until you allow it." The
+  workout consent is at version 2 since the sentence named body weight, so a grant given before asks once more
+  (agent-layer "Consent and spend"). When nothing was chosen, and in
   every Release build, the provider is the default, Anthropic (agent-layer "Provider"), so the prompt shows the
   Anthropic sentence; it shows the OpenAI sentence only once OpenAI is picked on Settings → Developer Tools in a
   debug build.

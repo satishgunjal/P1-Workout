@@ -22,7 +22,7 @@ import Foundation
 
 /// A named consent scope. One per sensitivity class of data that can leave the device.
 enum AgentConsentScope: String, CaseIterable {
-    /// Sending workout data — sets, notes, dates — to the cloud provider.
+    /// Sending workout data — sets, notes, dates and body weight — to the cloud provider.
     case workout
     /// Sending Apple Health data — today's readiness and the stored daily readiness records — to the cloud
     /// provider (agent-layer A49). Never granted by anything but the user's own choice.
@@ -32,7 +32,7 @@ enum AgentConsentScope: String, CaseIterable {
     /// materially, so older stored consent stops satisfying the gate.
     var currentVersion: Int {
         switch self {
-        case .workout: return 1
+        case .workout: return 2
         case .health: return 1
         }
     }
@@ -40,7 +40,7 @@ enum AgentConsentScope: String, CaseIterable {
     /// Plain wording of what leaves the device for this scope (for the future consent screen, #7).
     var dataSummary: String {
         switch self {
-        case .workout: return "your workouts — the sets, notes, and dates you have logged"
+        case .workout: return "your workouts — the sets, notes, dates, and body weight you have logged"
         case .health:
             return "your readiness and Apple Health figures — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps"
         }
@@ -135,9 +135,9 @@ nonisolated enum AgentConsentPrompt {
     static func sentence(for provider: AIProvider) -> String {
         switch provider {
         case .openAI:
-            return "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it."
+            return "To answer, Coach sends your logged sets, notes, dates, and body weight to the OpenAI API. Nothing is sent until you allow it."
         case .anthropic:
-            return "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
+            return "To answer, Coach sends your logged sets, notes, dates, and body weight to Anthropic's Claude API. Nothing is sent until you allow it."
         }
     }
 

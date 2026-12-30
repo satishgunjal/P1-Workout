@@ -16,6 +16,8 @@ workout duration and density, RIR trend, and note ↔ performance — with their
 - The 1M/3M/6M/1Y/All range control, shared with Progress → `docs/features/progress.md`.
 - Coach's analysis of notes → `docs/features/coach.md` (C6) and `docs/features/agent-layer.md` (A7).
 - Coach's `log_bodyweight` → `docs/features/agent-layer.md`.
+- Coach reading the weigh-ins (`get_body_weight`, only weigh-ins above 0) → `docs/features/agent-layer.md` "Read
+  tools".
 - Display-unit conversion → CLAUDE.md architecture #4.
 
 ## Locked decisions
