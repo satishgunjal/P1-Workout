@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — coach-finds-things-and-talks, slice 2: the app finds a workout — by its day, its place, an exercise or a body area](#2026-12-30--coach-finds-things-and-talks-slice-2-the-app-finds-a-workout--by-its-day-its-place-an-exercise-or-a-body-area)
 - [2026-12-30 — Coach finds things, calculates and talks plainly](#2026-12-30--coach-finds-things-calculates-and-talks-plainly)
 - [2026-12-30 — coach-figures-from-the-app, slice 8: Coach deletes one weigh-in — one red card, and a failed save rolls the delete back](#2026-12-30--coach-figures-from-the-app-slice-8-coach-deletes-one-weigh-in--one-red-card-and-a-failed-save-rolls-the-delete-back)
 - [2026-12-30 — coach-figures-from-the-app, slice 7: Coach reads the weigh-ins — the weight the Analytics log shows, and the workout consent at version 2](#2026-12-30--coach-figures-from-the-app-slice-7-coach-reads-the-weigh-ins--the-weight-the-analytics-log-shows-and-the-workout-consent-at-version-2)
@@ -471,7 +472,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 454 entries -->
+<!-- index: 455 entries -->
+
+---
+
+## 2026-12-30 — coach-finds-things-and-talks, slice 2: the app finds a workout — by its day, its place, an exercise or a body area
+WHY: slice 2 of 8 of the feature "coach-finds-things-and-talks" (run 20261230-0955-coach-finds-things-and-talks; its decisions and slice 1 are the 2026-12-30 entry "Coach finds things, calculates and talks plainly", below; that entry is not changed — this log is append-only, so slice 2's facts are recorded here, in an entry of its own, as slices 2 to 8 of "coach-figures-from-the-app" are in theirs). The operator's decision behind this slice is already that entry's DECISION (1), first half — the app finds a workout; the second half, a routine by its name, is not built in this slice. This entry adds no decision of its own. Built in 555f136.
+BUILT — SLICE 2 (555f136): DECISION (1), first half — the app finds a workout: Coach's thirteenth read tool, `find_workouts`, with which the APP finds a FINISHED workout
+- by its day: today, yesterday, a weekday's full name in any letter case (the most recent such day, today included) or a date yyyy-MM-dd; a workout belongs to its STORED day;
+- by its position, counted from the newest;
+- by an exercise as the user said it, matched exactly as `resolve_exercise` matches it (an ambiguous or unknown name returns `resolve_exercise`'s own answer); only workouts with a WORKING set of it count;
+- or by a body area — lower, upper_push, upper_pull — built-in exercises only (a custom exercise has no body area); a warm-up never counts.
+Newest first (startedAt descending, then id); at most the 20 newest without a position, and `matchCount` is always the true number. Each workout carries its sessionId, its date, the weekday of its stored day, its start time and its exercise names — never a weight or any figure. The notes: "Showing the 20 most recent of {n} workouts. Name a day to see an older one." and "More than one workout matches. ASK the user which one, naming each by its start time and exercises." An empty lone day says "No workout on {date}." and never takes the nearest workout; otherwise "No workout matches that." An unknown day, an unknown body area and a bad position are refused. New files `Agent/AgentWorkoutFinder.swift` (pure), `Agent/AgentToolRegistry+FindWorkouts.swift` and `Agent/AgentDomainFoundWorkout.swift`; `Agent/AgentToolRegistry.swift` gained only the schema and the dispatch line; no repository file changed.
+WHY `get_training_summary` IS UNCHANGED (the feature design's decision 6; the 2026-12-30 entry's ALTERNATIVES REJECTED (3)): the summary's list of up to 120 workouts stays date + id only, because 120 entries with a weekday and exercise names would pass the tool-result limit of 12,000 characters, and the loop would then replace the whole summary. So a workout's weekday and exercises come from `find_workouts` alone, at most 20 an answer.
+THE TESTS: new unit tests `AgentWorkoutFinderDayTests` (P3), `AgentWorkoutFinderFilterTests` (P4) and `AgentWorkoutFinderArgumentsTests`; `AgentLoopRegistryTests` and `AgentHealthToolsLoopTests` changed with it (twelve → thirteen read tools), and `AgentCalculatorTests.testSchema_nameDescriptionParameters`, which took the last schema as `calculate`, now takes the twelfth, right before `find_workouts`. `docs/features/agent-layer.md` ("Read tools") follows. No screen change, no picture, no schema change; no ceiling changed; no LOCKED decision amended in this slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (f886) and (f887) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f886) a workout's `exercises` falls back to the raw exercise id when neither the bundled catalog nor a custom exercise row has it (e.g. sets restored from a backup whose custom exercise row is missing), so Coach could repeat an internal id as if it were a name (score 2); (f887) every `find_workouts` call fetches every finished workout and every working set and filters in memory on the main actor, so a long history could see a short UI hitch — the cost of reading through the existing repository reads, as the feature design's decision 7 orders (score 3).
+KNOWN:
+- (1) `get_training_summary` with 120 workouts and many exercises in one period comes close to the tool-result limit of 12,000 characters (about 8.8 KB for the list; each exercise adds an entry of 100 to 150 characters) — an estimate from the encoder, not measured: roadmap (f888), the feature's record edit for this slice, unscored, for the operator.
+ALSO RECORDED:
+- (1) Slice 2 of 8 of the feature "coach-finds-things-and-talks" is done; slices 3 to 8 follow.
+- (2) No roadmap follow-up closed.
+- (3) New roadmap follow-ups: (f886) and (f887), from this slice's reviews; (f888), the feature's record edit for this slice. (f889) to (f892) stay free.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
