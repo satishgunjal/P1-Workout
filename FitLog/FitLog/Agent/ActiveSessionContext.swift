@@ -17,7 +17,36 @@ struct ActiveSessionContext: Equatable {
         let id: UUID
         /// Pre-rendered notation in the user's display unit (`SetFormatting.notationWithUnit`, e.g.
         /// "132.5 lbs × 8", "BW × 8"). Baked in at BUILD time so the pure formatter stays unit-agnostic.
+        /// Never carries the new-PR mark — `block(for:)` adds that from `newPRKinds`.
         let label: String
+        /// The record kinds this set newly sets (`WorkoutRepository.newPRs(for:)`: strictly greater than every
+        /// finished working set of its variation and every earlier working set of this workout — a tie never).
+        /// Empty for a warm-up and for a set that sets none. Rendered by `block(for:)` as " · new PR: …".
+        let newPRKinds: [PRKind]
+
+        init(id: UUID, label: String, newPRKinds: [PRKind] = []) {
+            self.id = id
+            self.label = label
+            self.newPRKinds = newPRKinds
+        }
+    }
+
+    /// The words of the new-PR mark, in the fixed order best e1RM, heaviest, best volume, most reps — approved text.
+    static func newPRWord(_ kind: PRKind) -> String {
+        switch kind {
+        case .e1RM: return "best e1RM"
+        case .heaviest: return "heaviest"
+        case .volume: return "best volume"
+        case .reps: return "most reps"
+        }
+    }
+
+    /// The mark a set line carries before its id: "" for no kinds, otherwise " · new PR: " and the kinds' words
+    /// joined by ", " in `PRKind.allCases` order (e1RM, heaviest, volume, reps), whatever order they are given in.
+    static func newPRMark(_ kinds: [PRKind]) -> String {
+        let ordered = PRKind.allCases.filter { kinds.contains($0) }
+        guard !ordered.isEmpty else { return "" }
+        return " · new PR: " + ordered.map { newPRWord($0) }.joined(separator: ", ")
     }
 
     /// One logged variation this session: its display name, its canonical `variationKey` (the model needs it
@@ -44,7 +73,8 @@ struct ActiveSessionContext: Equatable {
     /// The pure formatter → the injected block string. `nil` (no active session) → the EXACT single line
     /// "No active workout session."; otherwise the multi-line ACTIVE WORKOUT SESSION block. This is the
     /// ONLY place the block text is authored. Each variation lists its sets IN ORDER, each set's id present
-    /// with a load×reps hint, so the model can target change_set_rir/edit_set/delete_set by a real id.
+    /// with a load×reps hint, so the model can target change_set_rir/edit_set/delete_set by a real id. A set that
+    /// newly sets records carries " · new PR: {kinds}" after its label and before its id (`newPRMark`).
     ///
     /// "Started:" is the user's LOCAL start time, through the same helper as the "already active" card
     /// (`SessionFormatting.startTimeLabel`, follow-up bh): the model copies this line into answers the user reads, so it
@@ -66,7 +96,7 @@ struct ActiveSessionContext: Equatable {
             let n = entry.sets.count
             lines.append("  \(entry.variation) [\(entry.variationKey)]: \(n) set\(n == 1 ? "" : "s")")
             for (i, s) in entry.sets.enumerated() {
-                lines.append("    \(i + 1)) \(s.label)  id: \(s.id.uuidString)")
+                lines.append("    \(i + 1)) \(s.label)\(newPRMark(s.newPRKinds))  id: \(s.id.uuidString)")
             }
         }
         return lines.joined(separator: "\n")
@@ -98,7 +128,8 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
         guard let session = try? context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.status == "active" })).first else { return nil }
         let sid = session.id
-        let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: sid)) ?? []
+        let repo = WorkoutRepository(context: context)
+        let sets = (try? repo.orderedSets(forSessionID: sid)) ?? []
         let unit = displayUnitProvider.displayUnit
 
         // Group by canonical variationKey in first-appearance order; the fetch is orderIndex-ascending, so the
@@ -116,12 +147,16 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
         let entries = order.map { key -> ActiveSessionContext.Entry in
             let exerciseID = exerciseForKey[key] ?? key
             let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
-            let refs = (setsByKey[key] ?? []).map { set in
+            let refs = (setsByKey[key] ?? []).map { set -> ActiveSessionContext.SetRef in
                 // Read-parity (Phase 5.3c): the per-set hint now carries set-TYPE (warmup) + RIR, so the
                 // model sees the active workout's warmups and per-set RIR, not just load × reps. The id
                 // (the set-write target) is unchanged; `block(for:)` renders whatever label it is given.
-                ActiveSessionContext.SetRef(
-                    id: set.id, label: SetFormatting.agentSetLine(for: set, displayUnit: unit))
+                // The new-PR kinds: WORKING sets only (a warm-up never gets any), from the repository's live PR
+                // check; a failing read gives none, never a crash.
+                let kinds: Set<PRKind> = set.setKind == "working" ? ((try? repo.newPRs(for: set)) ?? []) : []
+                return ActiveSessionContext.SetRef(
+                    id: set.id, label: SetFormatting.agentSetLine(for: set, displayUnit: unit),
+                    newPRKinds: PRKind.allCases.filter { kinds.contains($0) })
             }
             return ActiveSessionContext.Entry(variation: name, variationKey: key, sets: refs)
         }

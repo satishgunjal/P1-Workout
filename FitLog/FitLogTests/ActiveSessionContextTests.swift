@@ -32,7 +32,8 @@ final class ActiveSessionContextTests: XCTestCase {
             startedAt: Date(timeIntervalSince1970: 0),
             entries: [
                 .init(variation: "Bench Press", variationKey: "bench_press|angle=flat|equipment=barbell",
-                      sets: [.init(id: a, label: "60 kg × 5"), .init(id: b, label: "62.5 kg × 5")]),
+                      sets: [.init(id: a, label: "60 kg × 5"),
+                             .init(id: b, label: "62.5 kg × 5", newPRKinds: [.e1RM, .heaviest, .volume])]),
                 .init(variation: "Squat", variationKey: "squat|bar=high|stance=medium",
                       sets: [.init(id: c, label: "100 kg × 5")])])
         // RECONCILED (follow-up bh, 2026-10-06): "Started:" was the raw UTC instant ("1970-01-01T00:00:00Z"); it is now
@@ -47,7 +48,7 @@ final class ActiveSessionContextTests: XCTestCase {
         To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note.
           Bench Press [bench_press|angle=flat|equipment=barbell]: 2 sets
             1) 60 kg × 5  id: AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA
-            2) 62.5 kg × 5  id: BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB
+            2) 62.5 kg × 5 · new PR: best e1RM, heaviest, best volume  id: BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB
           Squat [squat|bar=high|stance=medium]: 1 set
             1) 100 kg × 5  id: CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC
         """

@@ -311,46 +311,7 @@ struct WorkoutRepository {
             .max()
     }
 
-    // MARK: - Personal records
-
-    /// PR summary for a variation, computed over finished-session working sets.
-    /// Pass `excludingSetID` to compute the records that existed *before* a given set
-    /// (used by `newPRs`).
-    func personalRecords(variationKey: String, excludingSetID: UUID? = nil) throws -> PRSummary {
-        let map = try finishedSessionsMap()
-        var sets = try finishedWorkingSets(variationKey: variationKey)
-        if let exclude = excludingSetID {
-            sets = sets.filter { $0.id != exclude }
-        }
-
-        var bestE1RM: PRRecord?
-        var heaviest: PRRecord?
-        var bestVolume: PRRecord?
-        var mostReps: PRRecord?
-
-        for set in sets {
-            let dayKey = map[set.sessionID]?.dayKey ?? ""
-            let bw = map[set.sessionID]?.bodyweightKg
-
-            if let e = e1RM(for: set), e > (bestE1RM?.value ?? -.infinity) {
-                bestE1RM = PRRecord(value: e, set: set, dayKey: dayKey)
-            }
-            if let mag = heaviestMagnitude(for: set), mag > (heaviest?.value ?? -.infinity) {
-                heaviest = PRRecord(value: mag, set: set, dayKey: dayKey)
-            }
-            if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
-                let vol = moved * Double(set.reps)
-                if vol > (bestVolume?.value ?? -.infinity) {
-                    bestVolume = PRRecord(value: vol, set: set, dayKey: dayKey)
-                }
-            }
-            if Double(set.reps) > (mostReps?.value ?? -.infinity) {
-                mostReps = PRRecord(value: Double(set.reps), set: set, dayKey: dayKey)
-            }
-        }
-
-        return PRSummary(bestE1RM: bestE1RM, heaviest: heaviest, bestVolume: bestVolume, mostReps: mostReps)
-    }
+    // MARK: - Personal records (the records, their days and the New PRs count: WorkoutRepository+Records.swift)
 
     /// Which PR categories `set` newly establishes. Prior performances to beat are the
     /// finished-session working sets for this variation PLUS earlier working sets within
@@ -528,46 +489,6 @@ struct WorkoutRepository {
     /// Count of the window's finished workouts — by their day (`finishedSessions(range:)`, the period rule).
     func finishedSessionCount(range: DateInterval? = nil) throws -> Int {
         try finishedSessions(range: range).count
-    }
-
-    /// Number of PR events achieved within the window, across all variations. A set is a
-    /// PR when it strictly beats the running best of its category (computed over ALL prior
-    /// history, compared in `loggedAt` then `orderIndex` order, so records are relative to everything before, not
-    /// just the window); it is counted only when the workout of that set is in the window (by its day,
-    /// `finishedSessions(range:)`). e1RM is skipped for bodyweight lifts. A first-ever set in a category counts.
-    /// "Heaviest" uses the same mode-aware `heaviestMagnitude(for:)` as `personalRecords` and `newPRs`
-    /// (docs/metrics.md, per load mode): a stack set by its `stackPosition`, within its variation; a band
-    /// set never.
-    func newPRCount(range: DateInterval? = nil) throws -> Int {
-        let map = try finishedSessionsMap()
-        let finishedIDs = Set(map.keys)
-        let finishedSets = try context.fetch(
-            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
-        ).filter { finishedIDs.contains($0.sessionID) }
-        let inWindowIDs = Set(try finishedSessions(range: range).map(\.id))
-        let byVariation = Dictionary(grouping: finishedSets) { $0.variationKey }
-        var count = 0
-        for (_, sets) in byVariation {
-            let ordered = sets.sorted {
-                $0.loggedAt == $1.loggedAt ? $0.orderIndex < $1.orderIndex : $0.loggedAt < $1.loggedAt
-            }
-            var bestE1RM = -Double.infinity
-            var bestHeaviest = -Double.infinity
-            var bestVolume = -Double.infinity
-            var bestReps = Int.min
-            for set in ordered {
-                let inWindow = inWindowIDs.contains(set.sessionID)
-                let bw = map[set.sessionID]?.bodyweightKg
-                if let e = e1RM(for: set), e > bestE1RM { if inWindow { count += 1 }; bestE1RM = e }
-                if let mag = heaviestMagnitude(for: set), mag > bestHeaviest { if inWindow { count += 1 }; bestHeaviest = mag }
-                if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
-                    let vol = moved * Double(set.reps)
-                    if vol > bestVolume { if inWindow { count += 1 }; bestVolume = vol }
-                }
-                if set.reps > bestReps { if inWindow { count += 1 }; bestReps = set.reps }
-            }
-        }
-        return count
     }
 
     // MARK: - Analytics: rest time (per-exercise average)

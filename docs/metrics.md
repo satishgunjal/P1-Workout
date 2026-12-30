@@ -29,14 +29,21 @@ How it is computed today (the readiness verdict's training context reads it — 
 
 ## Agent access (Phase 5.2 Build 7c)
 
-The agent can now READ personal records via the `get_personal_records` tool (`AgentToolRegistry`), which
+The agent READS personal records via the `get_personal_records` tool (`AgentToolRegistry`), which
 calls `WorkoutRepository.personalRecords` LIVE — no arithmetic in the tool layer. It faithfully carries
 the LOCKED rules here: the four kinds PER VARIATION, per-load-mode applicability (no e1RM for
 bodyweight-added/stack/band; stack heaviest is the `stackPosition` ordinal; band is most-reps only; no
 volume/e1RM for stack/band), and — critically — **e1RM is never aggregated across variations** (there is
-no "best overall"). It reports PR VALUES only, not the achieving session (that attribution is fetch-order
-dependent on ties in the shared method). Owner doc for the tool: `docs/features/agent-layer.md`
-("Read tools"); scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
+no "best overall"). Each record carries its VALUE and the DAY it was first set: the day of the workout
+whose set first reached that value, the sets compared in one total order (`loggedAt`, then `orderIndex`,
+then id), so a later tie never moves the day and the day never depends on fetch order. For a period the
+tool also lists the NEW records set in it — the same events the Progress screen counts as "New PRs" for
+that period, from one function — and the workout in progress marks the sets that are new records (the
+intra-session LIVE PR above). Owner doc for the tool: `docs/features/agent-layer.md` ("Read tools");
+scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c). (Amended 2026-12-29, operator-approved:
+records carry their day, and the new records of a period and of the workout in progress are reported;
+the original sentence — "It reports PR VALUES only, not the achieving session (that attribution is
+fetch-order dependent on ties in the shared method)." — in docs/decisions.md.)
 
 ## Analytics substrate (already captured — no schema work needed for v2 analytics)
 - Per-set loggedAt (inter-set rest), session startedAt/finishedAt (duration), status (filter "finished" to exclude abandoned), plus captured-but-unused: rir, setKind, bodyweightKg, session note.

@@ -70,9 +70,11 @@ workout is in the range when its day — its stored `dayKey`, or for an unreadab
 own `loggedAt`. A workout in progress is in no range. In code: `WorkoutRepository.finishedSessions(range:)`
 (`Repository/WorkoutRepository+Period.swift`) returns the range's finished workouts by that rule, and
 `totalVolume(range:)`, `finishedSessionCount(range:)`, `newPRCount(range:)` (a record counts when the workout of the
-set that made it is in the range; records stay relative to all prior history, compared in `loggedAt` then
-`orderIndex` order), `progressSeries` — with `windowDelta` and `currentValue` — and `topAddedLoadSet` read their
-workouts from it. Only the row's variation chooser (PR1) still matches each set's `loggedAt`.
+set that made it is in the range; records stay relative to all prior history, the sets compared in one total order —
+`loggedAt`, then `orderIndex`, then id; the count is the number of events of the one record walk,
+`WorkoutRepository.recordEvents` in `Repository/WorkoutRepository+Records.swift`, which Coach's new records of a
+period read too — `docs/features/agent-layer.md` "Read tools"), `progressSeries` — with `windowDelta` and
+`currentValue` — and `topAddedLoadSet` read their workouts from it. Only the row's variation chooser (PR1) still matches each set's `loggedAt`.
 
 **The strip's Volume cell.** `ProgressUI.volumeCellText` — pure — gives its text from `totalVolume(range:)`'s result:
 "—" when the read failed, or when the volume is 0 and some working set of the range brought no kilograms (a stack or

@@ -628,7 +628,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
    when it was today, or `dateLabel` plus the time for an earlier day; the same text as the "already active" card,
    since the model can repeat it to the user) — and, per variation in first-appearance order, the catalog name, the
    bracketed `[variationKey]`, the set count and each set's line (`SetFormatting.agentSetLine`: load × reps in
-   the display unit, `· warmup`, `· RIR n`) with its id. Two header lines name `change_set_rir`, `edit_set` and
+   the display unit, `· warmup`, `· RIR n`) with its id. A WORKING set that newly sets records — strictly greater
+   than every finished working set of its variation and every earlier working set of this workout
+   (`WorkoutRepository.newPRs(for:)`; a tie never, a warm-up never, a failed read gives none) — carries
+   " · new PR: {kinds}" after its line and before the two spaces and `id:`, the kinds' words joined by ", " in the
+   fixed order "best e1RM", "heaviest", "best volume", "most reps" (e.g. `2) 62.5 kg × 5 · new PR: best e1RM,
+   heaviest, best volume  id: …`); the set's line itself (`SetRef.label`) never carries the mark, which the formatter
+   adds from `SetRef.newPRKinds`. Guarded by `ActiveSessionContextNewPRTests` (P22) and
+   `ActiveSessionContextTests.testFormatter_activeSession_exactBlock`. Two header lines name `change_set_rir`, `edit_set` and
    `delete_set` as the consumers of set ids, and `write_exercise_note` as the consumer of `[variationKey]`. It is
    the only in-turn source of active-session set ids. Built fresh each turn; never stored.
 3. **The date anchor** — `Today is <yyyy-MM-dd> (<Weekday>).`, from the injectable clock, in the same date
@@ -804,9 +811,36 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   `setRoutineWeekdays` is a UI command; routines.md RT14).
 - `list_exercise_library` — built-in and custom, logged or not, active or archived, with `isCustom`,
   `isArchived` and `setsLogged`. Never `empty` (the built-in six always exist).
-- `get_personal_records(exerciseId?)` — the four PR kinds per variation from `WorkoutRepository.personalRecords`;
-  a kind that does not apply to the load mode is absent, never zero; a stack's heaviest is
-  `heaviestStackPosition`, an ordinal, never converted; values only, no session.
+- `get_personal_records(exerciseId?, range | from+to)` — the four PR kinds per variation from
+  `WorkoutRepository.personalRecords`; a kind that does not apply to the load mode is absent, never zero; a stack's
+  heaviest is `heaviestStackPosition`, an ordinal, never converted. **Each record carries the day it was first set**,
+  yyyy-MM-dd, under its own key in the same `records` object — `bestE1RMDate`, `heaviestLoadDate` or
+  `heaviestStackPositionDate` (whichever heaviest key is present), `bestVolumeDate`, `mostRepsDate` — present exactly
+  when its value key is: the day (`WorkoutDay(session).dayKey`) of the workout whose set first reached the value. All
+  records come from ONE walk, `WorkoutRepository.recordEvents` (`Repository/WorkoutRepository+Records.swift`): every
+  finished workout's WORKING sets per variation in one total order — `loggedAt`, then `orderIndex`, then id — each
+  weighed with its own workout's stored body weight, an event each time a set STRICTLY beats the running best of a kind
+  (a first-ever value counts). So a later tie never moves a record or its day, and nothing depends on fetch order.
+  **The period is optional.** With none of `range`, `from`, `to` the result is the records alone — no default period,
+  no `period`, `newRecordCount` or `newRecords`. With any, it is read exactly as the three period tools read it
+  (`readPeriod`, refused with the same two lines, after the `exerciseId` check), and the result gains `period` (as
+  theirs), `newRecordCount` and `newRecords`: the record events whose workout is in the period (`recordEvents` with the
+  period's `WorkoutPeriod`; the history before it still sets the running best) — the very events Progress's "New PRs"
+  counts (`newPRCount(range:)` is the number of that walk's events, so with no `exerciseId` the count equals it for the
+  same days); with an `exerciseId` both are narrowed to that exercise's variations. `newRecordCount` is the true
+  number; `newRecords` lists them NEWEST FIRST — the event's day descending, then its set in the total order
+  descending, several kinds of one set in the order bestE1RM, heaviest, bestVolume, mostReps — at most the 50 newest,
+  each `{exerciseId, name, variationKey, label, kind, date}` plus the value: `valueKg`/`valueLbs` through `w(_:)` for
+  `bestE1RM`, `heaviestLoad` and `bestVolume`; `value`, a whole number never converted, for `mostReps` and
+  `heaviestStackPosition` (heaviest is a stack position when the set's own `resolvedLoadMode` is stack). Only when the
+  list is cut, `newRecordsNote` is exactly "Showing the 50 most recent of {n} new records. Ask for a shorter period to
+  see the others." ({n} the true count). A period with no new records gives `newRecordCount` 0 and `newRecords` [];
+  the `empty` answers (no logged working sets, or none for that exercise) are unchanged. The schema carries `range`,
+  `from` and `to` as the period tools' do (none required); the description says a record carries its first day (a
+  later tie never moves it) and that a period adds `newRecords`. Built in `Agent/AgentToolRegistry+Records.swift`; the
+  values are in `Agent/AgentRecords.swift`. Guarded by `AgentRecordsTests` (P20 the first day whichever workout is
+  stored first, P21 the period's new records equal `newPRCount`, newest first, a tie in neither, P34 the cut at 50 and
+  its note, P35 the refusals and no default period) and the records golden in `AgentToolGoldenTests`.
 - `get_settings` — display unit and bar weight only; never App Lock or backup settings, and never even whether a
   debug API key is present.
 - `resolve_exercise(name)` — see Exercise matching.
@@ -863,10 +897,11 @@ three schemas, the two capped notes' last sentences).
 
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
-Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentToolRegistry+Summary.swift`, `Agent/AgentPeriod.swift`,
-`Agent/AgentDomain.swift`, `Agent/AgentDomainPeriod.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
+Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentToolRegistry+Summary.swift`,
+`Agent/AgentToolRegistry+Records.swift`, `Agent/AgentPeriod.swift`, `Agent/AgentDomain.swift`,
+`Agent/AgentDomainPeriod.swift`, `Agent/AgentRecords.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
 `Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Utilities/WorkoutDay.swift`,
-`Repository/WorkoutRepository+Period.swift`.
+`Repository/WorkoutRepository+Period.swift`, `Repository/WorkoutRepository+Records.swift`.
 
 ### Health tools
 
