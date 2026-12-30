@@ -41,6 +41,11 @@ struct CoachUITestState {
     /// resolved by `CoachComposition`, which has the context. False for every other state.
     var deleteWorkoutCardFromStore = false
     var deleteExerciseCardFromStore = false
+    /// Feature "coach-figures-from-the-app", slice 8 (`-uitestCoachDeleteWeighInCard`): store ONE weigh-in and seed ONE
+    /// pending weigh-in delete card for it, recorded by the real `delete_weigh_in` handler
+    /// (`Agent/CoachUITestStateWeighInDeleteCard.swift`) — resolved by `CoachComposition`, which has the context. False
+    /// for every other state.
+    var deleteWeighInCardFromStore = false
     /// Decision 3: whether the scripted path also grants the `health` scope on the launch's consent store
     /// (`CoachComposition`). True only for `-uitestCoachHealthRecheck`; false for every other state, which reaches the
     /// Health consent only through the Health data card's Allow.
@@ -149,6 +154,13 @@ struct CoachUITestState {
             // newest seeded workout), recorded by the real `delete_workout_exercise` handler.
             var s = state(.completed, deleteCardAnswerDoNotCopy, nil, .text(""), question: "Delete the flat bench from my last workout")
             s.deleteExerciseCardFromStore = true
+            return s
+        }
+        if args.contains("-uitestCoachDeleteWeighInCard") {
+            // Slice 8 (the weigh-in delete card): the composition stores ONE weigh-in and seeds ONE pending weigh-in
+            // delete card for it, recorded by the real `delete_weigh_in` handler. Confirm is not tapped in the test.
+            var s = state(.completed, deleteCardAnswerDoNotCopy, nil, .text(""), question: "Delete this morning's weigh-in")
+            s.deleteWeighInCardFromStore = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {

@@ -113,8 +113,15 @@ import SwiftData
             name: "log_bodyweight",
             schema: LLMToolSchema(
                 name: "log_bodyweight",
-                description: "Prepare to log the user's CURRENT body weight as a new weigh-in, dated NOW. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass `weight` as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which). The app stamps the time as now — you CANNOT backdate, and you cannot edit or delete a past weigh-in here. There is no note.",
+                description: "Prepare to log the user's CURRENT body weight as a new weigh-in, dated NOW. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass `weight` as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which). The app stamps the time as now — you CANNOT backdate, and you cannot edit a past weigh-in; to delete one use delete_weigh_in. There is no note.",
                 parametersJSON: #"{"type":"object","properties":{"weight":{"type":"number","description":"Body weight in the user's display unit (kg or lb per Settings)."}},"required":["weight"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteBodyweightEntries,
+            name: "delete_weigh_in",
+            schema: LLMToolSchema(
+                name: "delete_weigh_in",
+                description: "Prepare to DELETE ONE weigh-in. This does NOT write — it shows the user a red confirmation card that names the weigh-in's weight, date and time and says it cannot be undone; they must tap to apply. Read the weigh-ins with get_body_weight first and pass that entry's `id` as entryId; never guess an id and never show one to the user. One weigh-in per call. When more than one weigh-in could be meant, ASK which one first. A workout keeps the body weight it stored when it started, so deleting a weigh-in does NOT change the volume of a workout already logged: say so when the user expects it to.",
+                parametersJSON: #"{"type":"object","properties":{"entryId":{"type":"string","description":"The weigh-in's id (UUID): the `id` of that entry from get_body_weight."}},"required":["entryId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .createRoutine,
             name: "create_routine",
@@ -250,6 +257,7 @@ import SwiftData
         case "delete_workout_exercise": return deleteWorkoutExercise(args)
         case "write_exercise_note": return writeExerciseNote(args)
         case "log_bodyweight": return logBodyweight(args)
+        case "delete_weigh_in": return AgentWeighInDeleteTool.execute(args, context: context, sink: sink, displayUnit: displayUnitProvider.displayUnit)
         case "create_routine":  return createRoutine(args)
         case "rename_routine":  return renameRoutine(args)
         case "delete_routine":  return deleteRoutine(args)

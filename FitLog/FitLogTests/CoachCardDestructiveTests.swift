@@ -2,14 +2,16 @@ import XCTest
 @testable import FitLog
 
 /// Feature "coach-cards-whole-request", slice 5 — which cards are red (P33, pure): `CoachCardLook.isDestructive(title:)`
-/// answers yes for exactly the six titles that begin "Delete" or "Discard" and no for every other card title.
+/// answers yes for exactly the seven titles that begin "Delete" or "Discard" (the weigh-in delete card's "Delete this
+/// weigh-in?" among them since feature "coach-figures-from-the-app", slice 8) and no for every other card title.
 final class CoachCardDestructiveTests: XCTestCase {
 
-    /// P33 (yes) — every title that begins "Delete" or "Discard" is red. PLANT: a "Delete this routine?" that is not
-    /// red → RED.
+    /// P33 (yes) — every title that begins "Delete" or "Discard" is red — seven titles. PLANT: a "Delete this routine?"
+    /// or a "Delete this weigh-in?" that is not red → RED.
     func testIsDestructive_deleteAndDiscardTitles_areRed() {
         for title in ["Delete this set?", "Discard this workout?", "Delete this workout?",
-                      "Delete this exercise from the workout?", "Delete this routine?", "Delete this exercise?"] {
+                      "Delete this exercise from the workout?", "Delete this routine?", "Delete this exercise?",
+                      "Delete this weigh-in?"] {
             XCTAssertTrue(CoachCardLook.isDestructive(title: title), "\(title) is red")
         }
     }

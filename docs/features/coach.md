@@ -456,7 +456,8 @@ view and by the older-identical-card rule below: "Log this set?" (one set, `log_
 "Delete this workout?" (the workout delete card, `delete_workout` — a FINISHED workout; it shares the command
 `deleteSession` with the discard, and its payload tells them apart) · "Delete this exercise from the workout?" (the
 exercise delete card, `delete_workout_exercise`) · "Save this note?" · "Clear this note?" ·
-"Log this weigh-in?" · "Create this routine?" (an empty routine, and the routine card with its exercises) · "Rename
+"Log this weigh-in?" · "Delete this weigh-in?" (the weigh-in delete card, `delete_weigh_in`; command
+`deleteBodyweightEntries`) · "Create this routine?" (an empty routine, and the routine card with its exercises) · "Rename
 this routine?" · "Delete this routine?" · "Reorder routines?" · "Add this exercise?" · "Add these exercises?" (the
 add-exercises card) · "Remove this exercise?" · "Reorder entries?" · "Create this exercise?" ·
 "Rename this exercise?" · "Update exercise defaults?" · "Change these variations?" · "Change the load type?" ·
@@ -464,10 +465,10 @@ add-exercises card) · "Remove this exercise?" · "Reorder entries?" · "Create 
 one-card copy, `copy_workout`)
 
 **The red look (C22)** — one pure function of the title, `CoachCardLook.isDestructive(title:)`
-(`Agent/CoachCardLook.swift`): a card is red exactly when its title begins "Delete" or "Discard" — "Delete this set?",
-"Discard this workout?", "Delete this workout?", "Delete this exercise from the workout?", "Delete this routine?" and
-"Delete this exercise?"; no other card ("Remove this exercise?", "Clear this note?" and "Archive this exercise?"
-among them). A pending red card shows the SF Symbol `trash` in red where every other card shows `square.and.pencil`
+(`Agent/CoachCardLook.swift`): a card is red exactly when its title begins "Delete" or "Discard" — seven titles: "Delete
+this set?", "Discard this workout?", "Delete this workout?", "Delete this exercise from the workout?", "Delete this
+routine?", "Delete this exercise?" and "Delete this weigh-in?"; no other card ("Remove this exercise?", "Clear this
+note?" and "Archive this exercise?" among them). A pending red card shows the SF Symbol `trash` in red where every other card shows `square.and.pencil`
 in the accent colour, and its Confirm button is tinted red; it still reads "Confirm", Cancel is unchanged and the
 buttons keep their order. The icon is one shared view (`Views/CoachWriteCardIcon.swift`) on the pending card and on
 the cancelled one, and carries the identifier `coachWriteDestructiveIcon` on a red card and `coachWriteIcon` on every
@@ -527,6 +528,13 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
   voice recording will be kept" when the note has a recording.
 - weigh-in: "Add weigh-in: <weight> · now", plus a second line "This looks unusually low — are you sure?" (under
   20 kg) or "This looks unusually high — are you sure?" (over 120 kg).
+- the weigh-in delete card (`delete_weigh_in`, one weigh-in per card; the words are `AgentWeighInDeleteWords`), exactly
+  two lines: "{weight} · {date} · {time}", then "This weigh-in will be permanently deleted. This cannot be undone." —
+  `{weight}` the weigh-in's weight in the user's unit as the Analytics weigh-in log shows it
+  (`UnitConversion.formatWeight`, e.g. "80.5 kg", "177.5 lbs"), `{date}` the app's date line of its `loggedAt`
+  (`SessionFormatting.dateLabel`, e.g. "Mon · Dec 21", with ", 2025" when not this year), `{time}` its short time of
+  day in the phone's zone, as `get_body_weight` gives it (e.g. "7:42 AM"). Exactly: "80.5 kg · Mon · Dec 21 · 7:42 AM",
+  "This weigh-in will be permanently deleted. This cannot be undone."
 - routines: "Create routine “<name>”" · "Rename “<old>” → “<new>”" · "Delete routine “<name>” and its <n>
   entr(y/ies). This cannot be undone." · "New order: 1. <name>  2. <name> …" · "Add to “<routine>”: <label>" ·
   "Remove <label> from “<routine>”" · "New order: 1. <label>  2. <label> …".
@@ -567,6 +575,9 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
   in progress keeps "Discarded"): the workout card "Deleted — {date} — {exercises} · {count}" (e.g. "Deleted — Mon ·
   Dec 21 — Bench Press, Squat, Dip · 14 sets"), or "Deleted — {date}" for a workout with no set; the exercise card
   "Deleted — {date} — {label}: {count}" (e.g. "Deleted — Mon · Dec 21 — Bench Press · Flat · Barbell: 4 sets").
+- the weigh-in delete card written → its own confirmed line, in the same look (`AgentWeighInDeleteWords.confirmedLine`,
+  built when the card is made and carried on it): "Deleted — weigh-in: {weight} · {date} · {time}", the same three parts
+  as the card (e.g. "Deleted — weigh-in: 80.5 kg · Mon · Dec 21 · 7:42 AM").
 - the target set gone → "That set no longer exists — nothing was changed."
 - cancelled → the card stays where it stood, drawn dimmed (`CoachWriteCardCancelled`): its icon, its title and its
   whole summary text, with no Confirm and no Cancel button, and under the text the one line "Cancelled — nothing was
@@ -605,6 +616,10 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     "A workout is already active (started <start time>)." (a workout is in progress at the tap). A failed save
     toasts "Couldn't save — please try again" and leaves the card pending; nothing is stored.
   - weigh-in: "That isn't a weight I can log."
+  - the weigh-in delete card, at the tap: "That weigh-in no longer exists, so nothing was changed." (the weigh-in was
+    deleted meanwhile); nothing is deleted. A failed save toasts "Couldn't delete — please try again" (this card only;
+    every other card's failed save keeps "Couldn't save — please try again") and leaves the card pending; the weigh-in
+    stays stored. Cancel is the usual one; there is no second confirmation.
   - routines: "That routine is no longer available." · "That routine entry is no longer available." · "A routine
     needs a name." · "I can only reorder the routines you already have — the new order must list each routine
     exactly once." · "I can only reorder this routine's own entries — the new order must list each of its entries
@@ -650,7 +665,8 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     "<Label> can't be “<value>” for <name>." · "No <Label>[ or <Label>] was chosen." — followed by the requirement:
     "<name> needs one choice for each of its variations: <Label> (<a>, <b>, or <c>) and <Label> (…)." or "<name>
     takes no variation choices." (an unknown exercise gets the problem line alone).
-- A save that throws for any other reason toasts "Couldn't save — please try again" and leaves the card pending.
+- A save that throws for any other reason toasts "Couldn't save — please try again" (the weigh-in delete card:
+  "Couldn't delete — please try again") and leaves the card pending.
 
 **A routine card refused before any card:** a name already taken, an exercise left without an option for one of its
 variations, or an exercise the app does not know gives no card — Coach relays the line (the taken-name line above, or
@@ -668,7 +684,13 @@ refuse; Coach relays the line — "That workout no longer exists, so nothing was
 progress) · "That exercise isn't in that workout, so nothing was changed." (`delete_workout_exercise` with a key no
 set of that workout has — the key is matched exactly, never by exercise id). For the workout's ONLY exercise,
 `delete_workout_exercise` shows the workout delete card itself, word for word, and tells Coach so. Nothing is deleted
-when a card is offered.
+when a card is offered. `delete_weigh_in` shows no card for a weigh-in that is not stored; Coach relays "That weigh-in
+no longer exists, so nothing was changed."
+
+**Deleting a weigh-in.** `delete_weigh_in` offers ONE red card for one weigh-in ("Delete this weigh-in?"); its text,
+line and refusals are above. Nothing is deleted before Confirm. Confirm deletes that weigh-in only, through the same
+executor method as the Analytics weigh-in log (`WriteCommandExecutor.deleteBodyweightEntries`); a workout keeps the
+body weight it stored, so a workout already logged is unchanged.
 
 **A one-card copy refused before any card:** `copy_workout` shows no card when it refuses; Coach relays its line —
 "That workout no longer exists, so nothing was copied." (the workout named is gone) · "Only a finished workout can
@@ -724,6 +746,7 @@ Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/Co
 `Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteResolveError.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
 `Agent/AgentWorkoutDeleteWords.swift`, `Agent/AgentWorkoutDeleteFacts.swift`, `Agent/AgentWorkoutDeleteCheck.swift`,
 `Agent/AgentWorkoutDeleteArgs.swift`, `Agent/WriteToolExecutorWorkoutDelete.swift`,
+`Agent/AgentWeighInDeleteTool.swift`, `Agent/AgentWeighInDeleteWords.swift`, `Agent/ConfirmedAgentWriteBodyweight.swift`,
 `Agent/ConfirmedAgentWriteRoutineWords.swift`, `Agent/AgentRoutineCardWords.swift`, `Agent/AgentRoutineCardArgs.swift`,
 `Agent/AgentSetsCardWords.swift`, `Agent/AgentSetsCardArgs.swift`, `Agent/ConfirmedAgentWriteSetsCard.swift`,
 `Agent/WriteToolExecutor.swift`, `Agent/WriteToolExecutorRoutines.swift`, `Agent/WriteToolExecutorSetsCard.swift`,
@@ -834,6 +857,15 @@ separately, and reuses an exercise's only variation in the current workout. The 
   from the workout?" and the red icon, no ordinary one; picture `coach-30-delete-exercise-card-dark`.
   `testLogSetCard_ordinaryIcon_noTrash` reads `-uitestCoachWriteProposal`'s "Log this set?" card with `coachWriteIcon`
   and no `coachWriteDestructiveIcon` (no picture). The icons are found by identifier among elements of any type.
+- `-uitestCoachDeleteWeighInCard`: the state itself stores ONE weigh-in — 82.4 kg at 07:30 of today, the phone's day;
+  reused when already stored, never a second — in the launch's emptied store (`UITestSeed` is unchanged), and seeds ONE
+  pending weigh-in delete card for it under the delete cards' fixture answer, recorded by the real `delete_weigh_in`
+  handler in the app's display unit — `Agent/CoachUITestStateWeighInDeleteCard.swift`. The test never taps Confirm.
+  `CoachWeighInDeleteCardUITests.testDeleteWeighInCard_isRed_trashIcon_twoLines_confirmAndCancel` reads the title
+  "Delete this weigh-in?", a `coachWriteSummary` of exactly two lines — the first four parts split by " · ", its weight
+  ending " lbs" or " kg", the second exactly "This weigh-in will be permanently deleted. This cannot be undone." — the
+  icon `coachWriteDestructiveIcon` and no `coachWriteIcon`, Confirm and Cancel, the whole card in frame; picture
+  `coach-32-delete-weigh-in-card-dark`.
 - The discard card is red too, so `coach-proposal-02-discard-card-dark` and `coach-proposal-04-empty-finish-offer-dark`
   (`EmptyFinishDiscardScreenshotTests`) are retaken with the red trash icon and the red Confirm.
 - `CoachCardsUITests` (how a card ends on screen) opens `-uitestCoachWriteProposal`'s "Log this set?" card, taps
@@ -842,8 +874,9 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `coach-26-card-cancelled-dark`.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
   `Agent/CoachUITestStateRoutineCard.swift`, `Agent/CoachUITestStateSetsCard.swift`,
-  `Agent/CoachUITestStateDeleteCards.swift`, `Utilities/UITestSeed.swift`,
-  `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`; screenshots in
+  `Agent/CoachUITestStateDeleteCards.swift`, `Agent/CoachUITestStateWeighInDeleteCard.swift`,
+  `Utilities/UITestSeed.swift`, `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`,
+  `FitLogUITests/CoachWeighInDeleteCardUITests.swift`; screenshots in
   `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
@@ -996,12 +1029,23 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   executor's `deleteVariation` refuses `.agent` without a token.** → `AgentWorkoutDeleteConfirmTests` (P28, P30). The
   tools' words → `AgentWorkoutDeleteToolTextTests` (P32, string-level; model behaviour is proven on device). A failed
   delete's toast → NO GUARD of its own (the generic catch every card shares).
-- **Which cards are red: exactly the titles beginning "Delete" or "Discard".** → `CoachCardDestructiveTests` (P33).
+- **Which cards are red: exactly the titles beginning "Delete" or "Discard" — seven titles, "Delete this weigh-in?"
+  among them.** → `CoachCardDestructiveTests` (P33).
   On screen: the red trash icon (`coachWriteDestructiveIcon`) on both delete cards and never the ordinary one, the
   ordinary icon (`coachWriteIcon`) on the "Log this set?" card and never the trash → UI
   `CoachCardsUITests.testDeleteWorkoutCard_isRed_trashIcon_permanentText_confirmAndCancel` (`coach-29`),
   `testDeleteExerciseCard_isRed_trashIcon` (`coach-30`), `testLogSetCard_ordinaryIcon_noTrash`. The red of the icon
   and of Confirm, and the cancelled red card's icon → NO GUARD (the pictures show them).
+- **The weigh-in delete card: `delete_weigh_in` offers ONE red card for a stored weigh-in ("Delete this weigh-in?"),
+  its two lines exactly (the weight in the user's unit, the date line with the year for another year, the short time;
+  "This weigh-in will be permanently deleted. This cannot be undone."), nothing deleted at propose, and its line after
+  Confirm exactly ("Deleted — weigh-in: …"); a weigh-in not stored gives no card and "That weigh-in no longer exists, so
+  nothing was changed."; Confirm deletes that weigh-in and no other, under "Deleted"; a weigh-in deleted since the card
+  is refused with that line; a failed save leaves the card pending with the toast "Couldn't delete — please try
+  again".** → `AgentWeighInDeleteTests` (P29, P30, P31; agent-layer "Rules for changing it"). On screen: the title, the
+  two lines, the red trash icon and no ordinary icon, Confirm and Cancel → UI
+  `CoachWeighInDeleteCardUITests.testDeleteWeighInCard_isRed_trashIcon_twoLines_confirmAndCancel` (`coach-32`). The
+  line after Confirm on screen → NO GUARD.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **The one-card copy on screen: the title "Copy this workout?"; the card's text with its "Copy of …" line, a "→"
   line, a "— left out" line and the note line; after Confirm the line "Copied — …" with the list under it and no

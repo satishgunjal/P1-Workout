@@ -52,6 +52,13 @@ enum CoachComposition {
             if script.deleteExerciseCardFromStore, let card = CoachUITestState.deleteExerciseCardProposal(in: context) {
                 pendingWrites.append(card)
             }
+            // Slice 8 capture seam (the weigh-in delete card): the state stores ONE weigh-in and the real handler records
+            // its card, in the app's display unit.
+            if script.deleteWeighInCardFromStore,
+               let card = CoachUITestState.deleteWeighInCardProposal(
+                   in: context, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit) {
+                pendingWrites.append(card)
+            }
             return CoachModel(context: context,
                               consent: consent,
                               makeProvider: { script.provider },

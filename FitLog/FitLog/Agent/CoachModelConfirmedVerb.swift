@@ -12,6 +12,7 @@ extension CoachModel {
         case .copyWorkout:             return "Copied"
         case .deleteSession:           return "Discarded"
         case .deleteVariation:         return "Deleted"
+        case .deleteBodyweightEntries: return "Deleted"
         case .insertNote, .updateNoteText: return "Saved"
         case .deleteNote:              return "Cleared"
         case .createRoutine:           return "Created"

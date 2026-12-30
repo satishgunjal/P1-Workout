@@ -138,7 +138,7 @@ final class CoachModel {
     /// `now`, and a fault handed to `WriteCommandExecutor(…, saveCopyWrite:)`. Production: the clock and nil.
     @ObservationIgnored var copyConfirmClock: () -> Date = { Date() }
     @ObservationIgnored var copyConfirmSaveFault: (() throws -> Void)? = nil
-    /// TEST SEAM for the routine cards' and the sets card's Confirm: a fault handed to
+    /// TEST SEAM for the routine cards', the sets card's and the weigh-in delete card's Confirm: a fault handed to
     /// `WriteCommandExecutor(…, saveBatchWrite:)`. Production: nil.
     @ObservationIgnored var batchConfirmSaveFault: (() throws -> Void)? = nil
     private var runTask: Task<Void, Never>?
@@ -577,6 +577,11 @@ final class CoachModel {
                 if let m = try ConfirmedAgentWrite.confirmDeleteWorkoutExercise(args, context: context, executor: executor) {
                     thread[ei].proposals[pi].state = .rejected(m); return
                 }
+            case .deleteWeighIn(let args):
+                // The weigh-in delete card: the weigh-in gone → .rejected with its line, NO delete; else that one weigh-in.
+                if let m = try ConfirmedAgentWrite.confirmDeleteWeighIn(args, context: context, executor: executor) {
+                    thread[ei].proposals[pi].state = .rejected(m); return
+                }
             }
             // The card's verb: "Deleted" for a delete card, never "Discarded" (`CoachModelConfirmedVerb.swift`).
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal))
@@ -597,7 +602,13 @@ final class CoachModel {
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            // The weigh-in delete card's failure reads as a delete (CLAUDE.md "CRUD-failure surfacing"); every other card's,
+            // as a save.
+            if case .deleteWeighIn = proposal.payload {
+                ErrorReporter.shared.report("Couldn't delete — please try again")
+            } else {
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
             // Leave the proposal PENDING: nothing is shown as done, and the card stays tappable.
         }
     }

@@ -251,10 +251,12 @@ struct CoachView: View {
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
                 case .confirmed(let verb):
-                    // The one-card copy, the sets card and the two delete cards show their own line; others, the usual one.
+                    // The one-card copy, the sets card, the two workout delete cards and the weigh-in delete card show
+                    // their own line; others, the usual one.
                     confirmedNote(AgentWorkoutCopyScreen.confirmedLine(for: proposal)
                                   ?? AgentSetsCardWords.confirmedLine(for: proposal)
                                   ?? AgentWorkoutDeleteWords.confirmedLine(for: proposal)
+                                  ?? AgentWeighInDeleteWords.confirmedLine(for: proposal)
                                   ?? AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: proposal.finishedWorkoutDate,
                                                                          summary: proposal.summary))
                 case .gone:                 setGoneNote

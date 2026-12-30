@@ -40,7 +40,8 @@ final class CoachCardTitleTests: XCTestCase {
         return try XCTUnwrap(sink.proposals.first, "the real tool offered a copy card — got \(out)")
     }
 
-    /// P6 — every card kind that exists today has exactly today's title. PLANT: one title that differs by a character,
+    /// P6 — every card kind that exists today has exactly today's title (the weigh-in delete card, "Delete this weigh-in?",
+    /// among them since feature "coach-figures-from-the-app", slice 8). PLANT: one title that differs by a character,
     /// or two swapped → RED (the message names the command).
     func testTitle_everyExistingCardKind_isTodaysTitle() async throws {
         let id = UUID().uuidString
@@ -69,6 +70,8 @@ final class CoachCardTitleTests: XCTestCase {
             (.updateNoteText, .writeExerciseNote(note), "Save this note?"),
             (.deleteNote, .writeExerciseNote(clear), "Clear this note?"),
             (.logBodyweight, .logBodyweight(LogBodyweightArgs(weightKg: 80)), "Log this weigh-in?"),
+            (.deleteBodyweightEntries, .deleteWeighIn(DeleteWeighInArgs(entryID: id, confirmedLine: "line")),
+             "Delete this weigh-in?"),
             (.createRoutine, .createRoutine(CreateRoutineArgs(name: "Push Day")), "Create this routine?"),
             (.renameRoutine, .renameRoutine(RenameRoutineArgs(routineID: id, newName: "Pull Day")),
              "Rename this routine?"),
@@ -97,7 +100,7 @@ final class CoachCardTitleTests: XCTestCase {
             (.unarchiveCustomExercise, .unarchiveCustomExercise(custom), "Unarchive this exercise?"),
             (.copyWorkout, copy.payload, "Copy this workout?"),
         ]
-        XCTAssertEqual(table.count, 27, "every card kind is in the table")
+        XCTAssertEqual(table.count, 28, "every card kind is in the table")
 
         for (command, payload, expected) in table {
             let proposal = WriteProposal(command: command, payload: payload, summary: "summary")

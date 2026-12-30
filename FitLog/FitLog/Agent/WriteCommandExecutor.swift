@@ -14,8 +14,8 @@ import SwiftData
 ///   1:1 to `WorkoutRepository` (which stays the SwiftData boundary, unchanged).
 /// - **Inline (Slice 2):** set / session / note / bodyweight writes that used to live inline in views — the
 ///   command performs the `ModelContext` operation the view did (same insert/delete/property-set + `save`, same
-///   order); a set log, edit or delete also undoes its own change when the save fails, and a set delete first saves
-///   the context's other pending changes (see "Sets"). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
+///   order); a set log, edit or delete, and a weigh-in delete, also undo their own change when the save fails, and a
+///   set delete or a weigh-in delete first saves the context's other pending changes (see "Sets", "Bodyweight"). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
 ///   view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
 ///
 /// **Workout notifications live here (follow-up aw, 2026-10-06).** A start, finish, discard, set log and set edit
@@ -49,8 +49,9 @@ struct WriteCommandExecutor {
     /// The one save `copyWorkout` runs (a real SwiftData save error can't be forced). nil → the context's own `save()`.
     /// Unit tests pass a throwing one.
     private let saveCopyWrite: (() throws -> Void)?
-    /// The one save `createRoutineWithEntries`, `addRoutineEntries` and `logSets` run (a real SwiftData save error can't
-    /// be forced). nil → the context's own `save()`. Unit tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
+    /// The one save `createRoutineWithEntries`, `addRoutineEntries` and `logSets` run, and the delete's own save of
+    /// `deleteBodyweightEntries` (a real SwiftData save error can't be forced). nil → the context's own `save()`. Unit
+    /// tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
     private let saveBatchWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
@@ -76,7 +77,8 @@ struct WriteCommandExecutor {
         if let saveSetWrite { try saveSetWrite() } else { try context.save() }
     }
 
-    /// The one save of a routine card's or the sets card's write: the injected one, else the context's own.
+    /// The one save of a routine card's or the sets card's write, or of a weigh-in delete: the injected one, else the
+    /// context's own.
     private func saveBatch() throws {
         if let saveBatchWrite { try saveBatchWrite() } else { try context.save() }
     }
@@ -563,10 +565,26 @@ struct WriteCommandExecutor {
         }
     }
 
-    func deleteBodyweightEntries(_ entries: [BodyweightEntry], origin: WriteOrigin) throws {
-        try run(.deleteBodyweightEntries, origin: origin) {
-            for entry in entries { context.delete(entry) }
+    /// Delete weigh-ins and save — the Analytics weigh-in log's swipe (`.userUI`, no token) and Coach's weigh-in delete
+    /// card (`.agent`, with the token minted in `ConfirmedAgentWrite.confirmDeleteWeighIn`; without one `run` throws
+    /// `confirmationRequired` and nothing is deleted). A FAILED SAVE DELETES NOTHING, for every origin, as `deleteSet`
+    /// does it: first the context's OWN save stores its other pending changes (if it throws, nothing was deleted and the
+    /// error leaves as is), so the deletes are the only pending change; then the deletes are saved through `saveBatch()`
+    /// — the injectable `saveBatchWrite` (Coach passes its `batchConfirmSaveFault`; nil → the context's own save)
+    /// stands for the delete's own save. When that save throws, `context.rollback()` takes the deletes back and the
+    /// error is rethrown, so every weigh-in stays stored and no later save deletes it. No workout is touched: a
+    /// workout keeps the body weight it stored.
+    func deleteBodyweightEntries(_ entries: [BodyweightEntry], origin: WriteOrigin,
+                                 confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteBodyweightEntries, origin: origin, confirmed: confirmed) {
             try context.save()
+            for entry in entries { context.delete(entry) }
+            do {
+                try saveBatch()
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
     }
 }

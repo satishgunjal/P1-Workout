@@ -25,6 +25,7 @@ enum CoachCardTitle {
         case .insertNote, .updateNoteText: return "Save this note?"
         case .deleteNote:                 return "Clear this note?"
         case .logBodyweight:              return "Log this weigh-in?"
+        case .deleteBodyweightEntries:    return "Delete this weigh-in?"   // `delete_weigh_in`, one weigh-in per card
         case .createRoutine:              return "Create this routine?"
         case .renameRoutine:              return "Rename this routine?"
         case .deleteRoutine:              return "Delete this routine?"
@@ -46,7 +47,7 @@ enum CoachCardTitle {
         // No card is ever made for these (no Coach write tool names them, or they are blocked); they keep the
         // fallback title the view always gave them.
         case .setRoutineWeekdays, .addMemory, .updateMemory, .deleteMemory,
-             .deleteBodyweightEntries, .disableAppLock, .restoreReplaceBackup, .eraseCoachData,
+             .disableAppLock, .restoreReplaceBackup, .eraseCoachData,
              .restorePreRestoreSnapshot, .raiseSpendCap:
             return "Log this set?"
         }

@@ -597,37 +597,7 @@ struct ConfirmedAgentWrite {
         return .wrote
     }
 
-    // MARK: - Bodyweight weigh-in (Family 3, Build 3b; soft caution 2026-09-13)
-
-    /// The ONLY hard reject for a weigh-in: the value must be a real POSITIVE, FINITE number — a non-weight,
-    /// not a magnitude. MAGNITUDE IS NOT GATED (operator decision 2026-09-13): a hard ceiling both wrongly
-    /// blocked and, at `≤ 500 kg`, still let an obviously-wrong 900 lb slip. Any positive weight logs; an
-    /// unusually low/high one carries an informational caution on the confirm card (see `bodyweightCaution`).
-    static func isLoggableBodyweightKg(_ kg: Double) -> Bool { kg > 0 && kg.isFinite }
-    /// No-write card text for the ONLY reject — a value that isn't a weight at all (`≤ 0` / non-finite).
-    static let bodyweightInvalidMessage = "That isn't a weight I can log."
-
-    /// Soft-caution thresholds in KG. OUTSIDE `[LOW, HIGH]` the confirm card adds ONE caution line; the value
-    /// still logs on the single confirm tap. Informational bounds, NEVER a gate.
-    static let bodyweightCautionLowKg = 20.0
-    static let bodyweightCautionHighKg = 120.0
-
-    /// The caution line for an unusually low/high weight, or `nil` inside `[LOW, HIGH]`. Evaluated in kg; the
-    /// card renders the value itself in the user's display unit, so an lb user sees the caution beside lb.
-    static func bodyweightCaution(forKg kg: Double) -> String? {
-        if kg < bodyweightCautionLowKg { return "This looks unusually low — are you sure?" }
-        if kg > bodyweightCautionHighKg { return "This looks unusually high — are you sure?" }
-        return nil
-    }
-
-    /// Confirm-card summary — the weight in the user's DISPLAY unit (via the same `UnitConversion.formatWeight`
-    /// the Settings weigh-in list uses) + "now", PLUS one caution line when the value is unusually low/high.
-    /// The caution is part of the SAME card (one confirm tap); it never blocks the write.
-    static func summaryForBodyweight(weightKg: Double, displayUnit: String) -> String {
-        let base = "Add weigh-in: \(UnitConversion.formatWeight(weightKg, unit: displayUnit)) · now"
-        if let caution = bodyweightCaution(forKg: weightKg) { return base + "\n" + caution }
-        return base
-    }
+    // MARK: - Bodyweight weigh-in (Family 3, Build 3b) — the checks and words: `ConfirmedAgentWriteBodyweight.swift`
 
     /// SOLE mint site for log_bodyweight (Build 3b). No re-resolve target — a weigh-in always INSERTS a new
     /// entry at now (validation happened at propose; the args already carry a sane kg). Mints the unforgeable
@@ -640,6 +610,20 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.logBodyweight(entry, origin: .agent, confirmed: token)
         return entry
+    }
+
+    /// SOLE mint site — the weigh-in delete card (`delete_weigh_in`). Re-reads the weigh-in by its id; gone → returns
+    /// "That weigh-in no longer exists, so nothing was changed." and deletes NOTHING. Else mints and deletes that one
+    /// weigh-in through `deleteBodyweightEntries` on the `.agent` path (a failed save deletes nothing and throws). A
+    /// workout keeps the body weight it stored. Returns the refusal line, or nil.
+    static func confirmDeleteWeighIn(_ args: DeleteWeighInArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> String? {
+        guard let entry = AgentWeighInDeleteTool.resolve(args.entryID, in: context) else {
+            return AgentWeighInDeleteWords.goneLine
+        }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.deleteBodyweightEntries([entry], origin: .agent, confirmed: token)
+        return nil
     }
 
     // MARK: - Routines (Family 4, B1)

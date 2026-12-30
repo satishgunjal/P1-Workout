@@ -40,6 +40,7 @@ struct WriteProposal: Equatable, Identifiable {
         case copyWorkout(AgentWorkoutCopyCard)     // one-card copy — a finished workout as a new finished one (its plan)
         case deleteWorkout(DeleteWorkoutArgs)      // the workout delete card — a FINISHED workout, whole (command deleteSession)
         case deleteWorkoutExercise(DeleteWorkoutExerciseArgs) // the exercise delete card — one variation of a FINISHED workout
+        case deleteWeighIn(DeleteWeighInArgs)      // the weigh-in delete card — ONE weigh-in (command deleteBodyweightEntries)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {

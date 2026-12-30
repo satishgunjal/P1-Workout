@@ -255,14 +255,24 @@ entry's decisions.md pointer is its heading's date and title.
   in one card, change RIR, edit, delete); start a session, finish one (with an optional note), discard the active
   one; the copy of a finished workout as a new finished workout (one card: its sets, the changes the user named,
   the final note, the duration); the delete of a finished workout, and of an exercise from a finished workout
-  (coach.md C22); an exercise note's text in the active workout; a weigh-in at now; routine writes (create, empty
-  or with its exercises in one card; rename, delete, reorder; add one entry, or several in one card; remove and
-  reorder entries); custom-exercise writes (create, rename, set defaults, set dimensions, set load kind, delete,
-  archive, unarchive). Each confirmation names its target; note text is shown verbatim, and a discard or a delete
-  states it cannot be undone. (formerly W5, trimmed to what exists) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job
-  3 write classification LOCKED; 2026-12-27 — Coach copies a workout in one card; 2026-12-28 — Coach's cards: one
-  card for a whole request, and Coach knows what was tapped (Amended 2026-12-27 and 2026-12-28,
-  operator-approved; the previous wording and the original kept below.)
+  (coach.md C22); an exercise note's text in the active workout; a weigh-in at now, and the delete of one weigh-in
+  (one per card, a red card); routine writes (create, empty or with its exercises in one card; rename, delete,
+  reorder; add one entry, or several in one card; remove and reorder entries); custom-exercise writes (create,
+  rename, set defaults, set dimensions, set load kind, delete, archive, unarchive). Each confirmation names its
+  target; note text is shown verbatim, and a discard or a delete states it cannot be undone. (formerly W5, trimmed
+  to what exists) · decisions.md: 2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED; 2026-12-27 — Coach
+  copies a workout in one card; 2026-12-28 — Coach's cards: one card for a whole request, and Coach knows what was
+  tapped; 2026-12-29 — Coach's figures come from the app (Amended 2026-12-27, 2026-12-28 and 2026-12-29,
+  operator-approved; the previous wordings and the original kept below.)
+  Previous wording (as amended 2026-12-28), verbatim: “The confirmable writes with an agent tool today: sets (log
+  one, log several of the workout in progress in one card, change RIR, edit, delete); start a session, finish one
+  (with an optional note), discard the active one; the copy of a finished workout as a new finished workout (one
+  card: its sets, the changes the user named, the final note, the duration); the delete of a finished workout, and
+  of an exercise from a finished workout (coach.md C22); an exercise note's text in the active workout; a weigh-in
+  at now; routine writes (create, empty or with its exercises in one card; rename, delete, reorder; add one entry,
+  or several in one card; remove and reorder entries); custom-exercise writes (create, rename, set defaults, set
+  dimensions, set load kind, delete, archive, unarchive). Each confirmation names its target; note text is shown
+  verbatim, and a discard or a delete states it cannot be undone.”
   Previous wording (as amended 2026-12-27), verbatim: “The confirmable writes with an agent tool today: sets (log,
   change RIR, edit, delete); start a session, finish one (with an optional note), discard the active one; the copy
   of a finished workout as a new finished workout (one card: its sets, the changes the user named, the final note,
@@ -1167,7 +1177,10 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
   `"unavailable"` with "That workout is still in progress. Coach can discard it, or delete its sets one at a time.";
   `delete_workout_exercise` with a key no set of that workout has (matched EXACTLY against the stored
   `variationKey`, never by `exerciseID`) → `"unavailable"` with "That exercise isn't in that workout, so nothing was
-  changed." (below).
+  changed." (below);
+- `delete_weigh_in`: a missing or empty `entryId` → `"error"`; an `entryId` that names no stored weigh-in (an unknown
+  UUID, or not a UUID) → `"unavailable"` with exactly "That weigh-in no longer exists, so nothing was changed."
+  (below).
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
 
@@ -1218,6 +1231,29 @@ History's own deletes, one all-or-nothing save, the recordings removed after it 
 whole workout. The card ends `.confirmed(verb: "Deleted")` — `CoachModel.confirmedVerb(for: WriteProposal)` gives
 "Deleted" for the two delete payloads and the command's verb otherwise, so a discard still reads "Discarded"; the
 continuation signal uses the same verb. A delete that throws goes to the generic catch (toast, card pending).
+
+**The weigh-in delete card (`delete_weigh_in`).** `delete_weigh_in(entryId)` (`AgentWeighInDeleteTool`,
+`Agent/AgentWeighInDeleteTool.swift`) re-reads the weigh-in by the `id` `get_body_weight` gave it and answers the
+refusals above with NO card. Otherwise it records ONE pending card per call — command `deleteBodyweightEntries`,
+payload `deleteWeighIn(DeleteWeighInArgs)`: the entry's id and the line after Confirm, built at propose — and returns
+`awaiting_confirmation` with the card's text; nothing is deleted at propose. The card names the weigh-in by its weight
+in the display unit (`UnitConversion.formatWeight`, the Analytics weigh-in log's text), its date
+(`SessionFormatting.dateLabel` of `loggedAt`) and its short time of day (formed as `get_body_weight` forms `time`); the
+handler takes the display unit (the dispatch passes the executor's `displayUnitProvider`), the time zone, the locale
+and the clock as parameters with the device's defaults. The words are `AgentWeighInDeleteWords` (wording owned by
+coach.md "Confirmation cards"); the title "Delete this weigh-in?" makes the card red (`CoachCardLook`). At confirm,
+`CoachModel.confirmWrite` calls `ConfirmedAgentWrite.confirmDeleteWeighIn`, the sole mint site: it re-reads the
+weigh-in by id — gone → `.rejected` with "That weigh-in no longer exists, so nothing was changed.", nothing deleted —
+and only then mints the token and calls `WriteCommandExecutor.deleteBodyweightEntries([entry], origin: .agent,
+confirmed: token)`; the card ends `.confirmed(verb: "Deleted")`. **The token on the executor's delete:**
+`deleteBodyweightEntries(_:origin:confirmed:)` from `.agent` without a token throws `confirmationRequired` and deletes
+nothing; the Analytics log's `.userUI` swipe passes none, unchanged. **A failed save deletes nothing**, for every origin,
+as `deleteSet` does it: first the context's own save stores its other pending changes; then the deletes; then the
+delete's own save through the injectable `saveBatchWrite` (Coach passes `batchConfirmSaveFault`); when that save
+throws, `context.rollback()` takes the deletes back and the error is rethrown, so the weigh-in stays stored and no later
+save removes it. At Confirm the card then stays pending and the toast reads "Couldn't delete — please try again" (every
+other card keeps "Couldn't save — please try again"), with the `[FitLog] ⚠️` log line. No workout is touched: a workout
+keeps the body weight it stored when it started.
 
 **A set added to a finished workout.** `log_set` resolves the session and the exercise and validates and
 canonicalises the `variationKey` exactly as for the active workout (a missing session, an unknown exercise and a
@@ -1318,7 +1354,7 @@ longer valid → the out-of-date line. Otherwise the function mints and calls ON
 `.agent`; the verbs are "Created" and "Added", then the usual continuation. A save that throws reaches the generic
 catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored, and a second Confirm
 writes once. `CoachModel` has one production-neutral seam, `batchConfirmSaveFault` (handed to the executor's
-`saveBatchWrite`; production: nil), used by the sets card too (below).
+`saveBatchWrite`; production: nil), used by the sets card (below) and the weigh-in delete card (above) too.
 
 **The sets card: propose.** `log_sets(sessionId, sets)` (both required; `WriteToolExecutorSetsCard.swift`) takes each
 set as `log_set` takes one — `exerciseId`, `variationKey` and `reps` required, `rir` (integer or null), `setKind`
@@ -1450,7 +1486,14 @@ itself. The old `loadKg` is refused ("Refusals" above).
   with no existing note is refused (a `.rejected` card); clearing a note with a
   recording keeps the recording. The card shows the text verbatim.
 - **`log_bodyweight(weight)`** — weight in the display unit, stored in kg, dated now; only a non-positive or
-  non-finite value is refused; below 20 kg or above 120 kg the card adds a caution line.
+  non-finite value is refused; below 20 kg or above 120 kg the card adds a caution line. Its description says a past
+  weigh-in cannot be backdated or edited, and that `delete_weigh_in` deletes one.
+- **`delete_weigh_in(entryId)`** — ONE red card for ONE weigh-in; its checks, card and Confirm: above ("The weigh-in
+  delete card"). Parameters: `entryId` only, required (the `id` of a weigh-in from `get_body_weight`). Its description
+  says it never writes but shows one red card naming the weigh-in's weight, date and time and saying it cannot be
+  undone; to read the weigh-ins with `get_body_weight` first and pass that entry's `id`, never guessing one and never
+  showing one to the user; one weigh-in per call, ASKING when more than one could be meant; and that a workout keeps
+  the body weight it stored when it started, so deleting a weigh-in does not change a logged workout's volume.
 - **Routines:** `create_routine(name, entries?)`, `rename_routine`, `delete_routine`, `reorder_routines`, `add_entry`,
   `add_entries(routineId, entries)`, `remove_entry`, `reorder_entries`. Names follow `RoutineNameRule` (case, spaces
   and punctuation ignored; a blank name refused). `add_entry` builds the key from option values through the shared
@@ -1499,6 +1542,9 @@ lookup, lines and summaries), `Agent/WriteToolExecutorProposal.swift` (`WritePro
 `Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/WriteToolExecutorSink.swift`
 (`WriteProposalSink`), `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
 `Agent/ConfirmedAgentWriteArgs.swift` (the set, session, note and weigh-in args),
+`Agent/ConfirmedAgentWriteBodyweight.swift` (the weigh-in log card's checks and words),
+`Agent/AgentWeighInDeleteTool.swift` (`delete_weigh_in`'s handler and its payload, `DeleteWeighInArgs`),
+`Agent/AgentWeighInDeleteWords.swift` (its words),
 `Agent/ConfirmedAgentWriteCustomExerciseArgs.swift` (the custom-exercise args),
 `Agent/AgentWorkoutCopyTool.swift` (`copy_workout`'s schema and handler), `Agent/AgentWorkoutCopyCard.swift` (the
 card's payload and the confirm outcome), `Agent/CoachModelCopyCard.swift` (the copy's confirm and one live copy
@@ -1992,6 +2038,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   sentences.** → `AgentWorkoutDeleteToolTextTests` (strings only — whether Coach asks which workout is meant is proven
   on device). A delete that throws at the tap → NO GUARD of its own (the generic catch). A fetch that fails in the
   tap's check → NO GUARD (it throws to the same catch).
+- **The weigh-in delete card: `delete_weigh_in` for a stored weigh-in records ONE pending red card ("Delete this
+  weigh-in?", command `deleteBodyweightEntries`), its two lines exact in the display unit with the year for another
+  year, nothing deleted at propose, and its line after Confirm exact; it is dispatched by `WriteToolExecutor.execute`;
+  an unknown or malformed `entryId` answers `unavailable` with the gone line and NO card, a missing one `error`.** →
+  `AgentWeighInDeleteTests` (P29, P31). **Its Confirm: that weigh-in deleted and every other stored, "Deleted"; a
+  weigh-in deleted since the card refuses with the gone line, nothing else deleted; a failed save leaves the card
+  pending, toasts "Couldn't delete — please try again" and the weigh-in stored; `deleteBodyweightEntries` throws
+  `confirmationRequired` on the `.agent` path without a token.** → `AgentWeighInDeleteTests` (P30, decision 34). **A
+  failed save of `deleteBodyweightEntries` deletes nothing, also after a later save; a save that succeeds deletes only
+  the named weigh-ins.** → `WriteCommandExecutorWeighInDeleteTests` (P32). **Its description and `log_bodyweight`'s
+  new clause.** → `AgentWeighInDeleteTests.testDescriptions_deleteWeighInExact_logBodyweightPointsToIt_entryIdRequired`
+  (strings only — whether Coach asks which weigh-in is meant is proven on device).
 - **Variation keys refused, never filled; re-checked on confirm.** →
   `AgentLogSetVariationKeyTests.testRefuse_missingDimension_neverDefaultFilled`,
   `testConfirm_reChecksKey_refusesWithNoWrite`; `AgentRoutineEntryWritesB2Tests`.
@@ -2023,8 +2081,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The write-tool list and its dispatch are kept by hand and can drift (A42); the read registry is a switch plus a
   schema list. → roadmap: (ah) (the parity test)
 - Writes the UI exposes that Coach has no tool for: memory add, update and delete; settings; enabling App Lock;
-  deleting a variation; deleting a finished session; deleting a weigh-in. → roadmap: NEXT ("bodyweight read +
-  delete") for weigh-ins; (ai) for the rest
+  deleting a variation; deleting a finished session. → roadmap: (ai)
+- Deleting a wrong weigh-in does not correct the body weight a workout already stored: a workout keeps the body
+  weight it stored when it started, so the volume of a workout already logged (a pull-up's or a dip's) is unchanged
+  by `delete_weigh_in` — its description tells Coach to say so. → by design (decisions.md 2026-12-29 — Coach's
+  figures come from the app)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
   its schema says a given mode must equal the current one. → roadmap: (ax)
 - No production path delivers a blocked command's redirect string to the model; Coach's refusal of a blocked
