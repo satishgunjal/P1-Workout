@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — Coach finds things, calculates and talks plainly](#2026-12-30--coach-finds-things-calculates-and-talks-plainly)
 - [2026-12-30 — coach-figures-from-the-app, slice 8: Coach deletes one weigh-in — one red card, and a failed save rolls the delete back](#2026-12-30--coach-figures-from-the-app-slice-8-coach-deletes-one-weigh-in--one-red-card-and-a-failed-save-rolls-the-delete-back)
 - [2026-12-30 — coach-figures-from-the-app, slice 7: Coach reads the weigh-ins — the weight the Analytics log shows, and the workout consent at version 2](#2026-12-30--coach-figures-from-the-app-slice-7-coach-reads-the-weigh-ins--the-weight-the-analytics-log-shows-and-the-workout-consent-at-version-2)
 - [2026-12-30 — coach-figures-from-the-app, slice 6: the workout in progress has the logger's totals — one function for the strip, the cards and Coach](#2026-12-30--coach-figures-from-the-app-slice-6-the-workout-in-progress-has-the-loggers-totals--one-function-for-the-strip-the-cards-and-coach)
@@ -470,7 +471,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 453 entries -->
+<!-- index: 454 entries -->
+
+---
+
+## 2026-12-30 — Coach finds things, calculates and talks plainly
+WHY: the review of 2026-12-27 found that Coach still chose a routine from a list by itself, worked out which day "Monday" was, missed "ohp" and "chins", refused or did sums in its head, restated every card and announced each Confirm, and lost a question the user stopped. This entry records the operator's decisions of 2026-12-29 (questions 12 to 21 of the Feature Design session, and the calculator the operator proposed) and of 2026-12-30 for the whole feature "coach-finds-things-and-talks" (run 20261230-0955-coach-finds-things-and-talks), built slice by slice (8 slices); it is written at slice 1, the calculator, built in 0de985b.
+DECISION (the operator's, 2026-12-29 — questions 12 to 21, and the calculator the operator proposed — and 2026-12-30):
+- (1) The app finds a workout by its day, its place, an exercise or a body area, and a routine by its name.
+- (2) Nicknames for the six built-in exercises live in the catalog file, as CLAUDE.md's catalog rule and the entry of 2026-09-16 ("DESIGN ITEM: exercise aliases / nicknames (deferred)") planned.
+- (3) A calculator in the app, with the app's own conversion.
+- (4) One description of the app's things and one list of what Coach cannot do, inside the first system message, the one cached part of a request.
+- (5) The card speaks, and the follow-up after Confirm says nothing.
+- (6) A stopped question comes back.
+- (7) A tone paragraph and an arithmetic paragraph in the operator's own words.
+BUILT SO FAR — SLICE 1 (0de985b): DECISION (3), the calculator. Coach's twelfth read tool, `calculate`, does add, subtract, multiply, divide, percent_of, percent_change, sum and average (of 1 to 50 values) and convert, in the app, as a pure function — no store, no clock, no settings — in the new file `Agent/AgentCalculator.swift` (`AgentCalculator`), which renders the registry's envelope itself. Every result but convert's is rounded to one decimal, half away from zero, and is never minus zero; convert is the app's own `UnitConversion`, not rounded again, so 60 kg is 132.5 lbs, as every card shows. A division by zero, a percent_change from 0 or no values answers `unavailable` with exactly "That can't be worked out."; a malformed call (an unknown or missing operation, an input that is no number, more than 50 values, a unit other than kg or lbs) gets its exact line as `error`. The description tells Coach to use it for any sum no other tool answers, to pass the numbers exactly as given, to repeat the result as given and name the figures that went into it, and never to build a figure the app refuses to give. New unit tests `AgentCalculatorTests` (P1 the calculator computes, P2 it converts as the app does); `AgentBodyWeightToolTests`, `AgentHealthToolsLoopTests` and `AgentLoopRegistryTests` changed with it. `docs/features/agent-layer.md` ("Read tools") follows. No screen change, no picture, no schema change; no ceiling changed; no LOCKED decision amended in this slice. DECISIONS (1), (2) and (4) to (7) follow in slices 2 to 8.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f883) to (f885) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f883) the rounding is done on binary doubles, so a result that is exactly a half in decimal but not exact in binary can round toward zero — subtract 102.35 − 100 gives 2.3, not 2.4, and an average such as [80.1, 80.2] can do the same; halves on a quarter step are exact, which is why `testRounding_halfAwayFromZero` passes (score 6); (f884) `docs/features/agent-layer.md` says the unknown-operation line carries the operation as passed, but an operation that is not a string reads "Unknown operation ''" — only on a malformed call (score 1); (f885) a result that overflows to infinity (e.g. 1e200 × 1e200) returns `{"status":"error","message":"result encoding failed"}`, not "That can't be worked out." — no realistic workout figure gets near it (score 1).
+ALTERNATIVES REJECTED:
+- (1) A table of nicknames in Swift: exercise data in code.
+- (2) The description as a message of its own: paid in full on every request.
+- (3) A weekday and exercise names on each of the summary's 120 workouts: past the tool-result limit of 12,000 characters; or a lower limit than 120: it would cut a normal three months.
+- (4) Coach saying in advance whether another card follows: a forgotten flag stops a request halfway.
+- (5) The exercise matcher unchanged for routines: a shared word such as "day" matched every routine.
+LOCKS AMENDED (each in its own slice of this run): agent-layer A28 (`docs/features/agent-layer.md`, slice 3) and coach.md C15 (`docs/features/coach.md`, slice 5).
+ALSO RECORDED:
+- (1) Slice 1 of 8 of the feature "coach-finds-things-and-talks" is done; slices 2 to 8 follow.
+- (2) No roadmap follow-up closed.
+- (3) New roadmap follow-ups: (f883) to (f885), from this slice's reviews.
+- (4) No phone check this slice: the feature's phone checks are recorded at its last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
