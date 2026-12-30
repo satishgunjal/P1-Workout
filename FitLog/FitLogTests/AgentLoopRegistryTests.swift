@@ -92,14 +92,14 @@ final class AgentLoopRegistryTests: XCTestCase {
         // added get_personal_records + get_settings to the Build D five, and Build 7e added resolve_exercise
         // — each grew the list by exactly the tools its one concern introduced, all attributable. Feature
         // "coach-figures-from-the-app" added get_body_weight, and feature "coach-finds-things-and-talks" added
-        // calculate: twelve read tools.
-        XCTAssertEqual(sentNames.count, 12, "twelve read tools")
+        // calculate and find_workouts: thirteen read tools.
+        XCTAssertEqual(sentNames.count, 13, "thirteen read tools")
         XCTAssertEqual(Set(sentNames),
                        ["list_exercises", "get_training_summary", "get_noted_sessions",
                         "get_session_detail", "get_variation_trend",
                         "list_routines", "list_exercise_library",
                         "get_personal_records", "get_settings", "resolve_exercise",
-                        "get_body_weight", "calculate"])
+                        "get_body_weight", "calculate", "find_workouts"])
     }
 
     // MARK: - A tool call routes to the right tool and threads back

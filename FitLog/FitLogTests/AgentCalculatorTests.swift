@@ -151,8 +151,11 @@ final class AgentCalculatorTests: XCTestCase {
     }
 
     func testSchema_nameDescriptionParameters() throws {
-        let schema = try XCTUnwrap(AgentToolRegistry.schemas.last, "the registry has schemas")
-        XCTAssertEqual(schema.name, "calculate", "the twelfth read tool, last in the list")
+        let schemas = AgentToolRegistry.schemas
+        XCTAssertGreaterThan(schemas.count, 11, "the registry has at least twelve read tools")
+        guard schemas.count > 11 else { return }
+        let schema = schemas[11]
+        XCTAssertEqual(schema.name, "calculate", "the twelfth read tool, right before find_workouts")
         XCTAssertEqual(schema.description, "Do arithmetic in the app. Use this for ANY sum the user asks for that no other tool already answers: a percentage of a figure, a multiple, a difference, a total, an average, a conversion between kg and lbs. Pass the numbers exactly as a tool or the user gave them. The result is computed by the app: repeat it as given and say which figures went into it (\"85% of 265 lbs is 225.3 lbs\"). NEVER use it to build a figure the app refuses to give: an estimated one-rep max for a bodyweight exercise, or the one-rep maxes of different variations added or averaged.")
         let parameters = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: Data(schema.parametersJSON.utf8)) as? [String: Any], "parameters")

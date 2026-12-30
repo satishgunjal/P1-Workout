@@ -6,7 +6,7 @@ import SwiftData
 /// tools", "The loop").
 ///
 /// Through a loop built by `AgentLoop.live` with a counting provider, a write sink and a Health seam: without the
-/// Health consent the request's tools are the twelve read tools, then the write tools, then exactly
+/// Health consent the request's tools are the thirteen read tools, then the write tools, then exactly
 /// `request_health_access`; with it, the read and write tools then exactly `get_readiness`, `get_readiness_history`.
 /// A loop built with no Health seam carries none of the three in either consent state. The read tools and their order
 /// are the same in every case. The workout consent is granted throughout, so every turn starts.
@@ -93,8 +93,8 @@ final class AgentHealthToolsLoopTests: XCTestCase {
         XCTAssertEqual(names, readNames + writeNames(context) + ["request_health_access"])
         XCTAssertFalse(names.contains("get_readiness"), "no figure tool without the Health consent")
         XCTAssertFalse(names.contains("get_readiness_history"), "no figure tool without the Health consent")
-        XCTAssertEqual(readNames.count, 12)
-        XCTAssertEqual(Array(names.prefix(12)), readNames, "the read tools first, in their order")
+        XCTAssertEqual(readNames.count, 13)
+        XCTAssertEqual(Array(names.prefix(13)), readNames, "the read tools first, in their order")
     }
 
     /// P2: Health consent granted → read, write, then exactly `get_readiness`, `get_readiness_history`; no ask tool.
@@ -104,8 +104,8 @@ final class AgentHealthToolsLoopTests: XCTestCase {
 
         XCTAssertEqual(names, readNames + writeNames(context) + ["get_readiness", "get_readiness_history"])
         XCTAssertFalse(names.contains("request_health_access"), "never all three at once")
-        XCTAssertEqual(readNames.count, 12)
-        XCTAssertEqual(Array(names.prefix(12)), readNames, "the read tools first, in their order")
+        XCTAssertEqual(readNames.count, 13)
+        XCTAssertEqual(Array(names.prefix(13)), readNames, "the read tools first, in their order")
     }
 
     /// P2: no Health seam → exactly read + write, in either Health consent state.
@@ -118,8 +118,8 @@ final class AgentHealthToolsLoopTests: XCTestCase {
             for name in healthNames {
                 XCTAssertFalse(names.contains(name), "\(name) absent without a seam (granted: \(granted))")
             }
-            XCTAssertEqual(readNames.count, 12)
-            XCTAssertEqual(Array(names.prefix(12)), readNames, "the read tools first, in their order")
+            XCTAssertEqual(readNames.count, 13)
+            XCTAssertEqual(Array(names.prefix(13)), readNames, "the read tools first, in their order")
         }
     }
 

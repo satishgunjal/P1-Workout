@@ -737,10 +737,11 @@ sent), `Agent/CoachModelContinuationSignal.swift` (the signal after a confirmed 
 
 ### Read tools
 
-Twelve tools in `AgentToolRegistry`. Eleven of them are each a domain value (`Agent/AgentDomain.swift`) encoded to
-JSON with sorted keys; the twelfth, `calculate`, is the exception described at the end of this paragraph. Every
-result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`, and `calculate` also returns
-`error` for a malformed call (an unknown operation, an input that is no number, too many values, a wrong unit). In
+Thirteen tools in `AgentToolRegistry`. Eleven of them are each a domain value (`Agent/AgentDomain.swift`) encoded to
+JSON with sorted keys; the twelfth, `calculate`, and the thirteenth, `find_workouts`, are the exceptions described at
+the end of this paragraph. Every result is `data`, `empty` or `unavailable`; an unknown tool name returns `error`,
+`calculate` also returns `error` for a malformed call (an unknown operation, an input that is no number, too many
+values, a wrong unit), and `find_workouts` for a `position` that is no whole number of 1 or more. In
 those eleven tools every weight is in the display unit (one conversion point, `w(_:)`, through
 `DisplayUnitProviding` — with two exceptions, below: the session summary's density is `UnitConversion.toDisplay`
 without `w(_:)`'s rounding, and a body weight — a weigh-in's weight in `get_body_weight` and the session summary's
@@ -750,6 +751,9 @@ are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. O
 `Agent/AgentCalculator.swift` with no domain type, rendering the same sorted-key envelope itself. Its numbers are the
 ones the call passed, never a weight read from the store. Its `convert` result is in the call's `toUnit`, which may
 differ from the user's display unit, and carries that `toUnit` as `unit`. Its other results carry no `unit`.
+**`find_workouts` is the other exception**: it names workouts and carries no weight, no figure and no `unit`; its pure
+part, `Agent/AgentWorkoutFinder.swift`, renders the same sorted-key envelope itself, and each workout it lists is the
+value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
 
 - `list_exercises` — exercises with logged finished sets: id, name, load kind, variation keys used.
 - `get_training_summary(range | from+to, weekly, compareRange | compareFrom+compareTo)` — for one period (see
@@ -940,6 +944,64 @@ differ from the user's display unit, and carries that `toUnit` as `unit`. Its ot
   of different variations added or averaged). A pure function — no store, no clock, no settings — in
   `Agent/AgentCalculator.swift`, which renders the registry's envelope itself. Guarded by `AgentCalculatorTests`
   (P1 the calculator computes, P2 it converts as the app does).
+- `find_workouts(day, position, exerciseName, bodyArea)` — the APP finds a workout the way the user names it, so the
+  model never works out a date or picks a workout from a list. Over FINISHED workouts only
+  (`WorkoutRepository.finishedSessions(range: nil)`, their working sets through `workingSetsBySession(of:)`): a
+  workout in progress is never found and never counted. Four arguments, none required; a key absent or JSON null is
+  not passed. They combine, each keeping the workouts it matches:
+  - `day` — "today", "yesterday", a weekday's full English name in any letter case, or a date written yyyy-MM-dd
+    (read strictly, `WorkoutDay.stored`). A weekday is the most recent such day, TODAY INCLUDED ("tuesday" on a
+    Tuesday is today, never the Tuesday before). Today is the registry's clock in its calendar's zone (`today`, as
+    "Coach's periods"); days are counted with `WorkoutDay.adding(days:)` in `WorkoutDay.fixedCalendar`, never through a
+    zone. A workout belongs to a day by its STORED day, `WorkoutDay(session, timeZone: calendar.timeZone)` — the
+    stored `dayKey` when readable, never the day of `startedAt` then.
+  - `exerciseName` — matched exactly as `resolve_exercise` matches that name: the tool calls the registry's own
+    `resolve_exercise` with `{"name": <value>}`. When its `resolution` is "confident", it keeps the workouts holding at
+    least one WORKING set of that `match.exerciseId`; otherwise (ambiguous, no match, no name) it returns
+    `resolve_exercise`'s result UNCHANGED and no workout.
+  - `bodyArea` — lower, upper_push or upper_pull: keeps the workouts holding at least one WORKING set of a BUILT-IN
+    exercise (`ExerciseCatalog.bundled`) whose catalog `category` is that area. A custom exercise has no body area and
+    counts for none; a warm-up never counts.
+  - `position` — a whole number, 1 for the newest of the workouts the other arguments leave, 2 for the one before, and
+    so on. A boolean, 0, a negative, a fraction (1.5) or a string is no whole number of 1 or more.
+  Order: newest first — `startedAt` descending, then the id ascending, as the summary orders its sessions. The
+  refusals are checked before any matching, in the order day, bodyArea, position (then the exercise name): an
+  unreadable `day` → `unavailable`, exactly "Unknown day '{value}'. Use today, yesterday, a weekday's name or a date
+  written yyyy-MM-dd."; an unknown `bodyArea` → `unavailable`, exactly "Unknown body area '{value}'. Use lower,
+  upper_push or upper_pull."; a bad `position` → `error`, exactly "position must be a whole number, 1 or more." A
+  result is `data` with `matchCount` — the TRUE number of workouts that match, before `position` and before the
+  limit — and `workouts`: with `position` that one workout; without it every match, at most the 20 newest. Each
+  workout is exactly `{sessionId, date, weekday, startTime, exercises}`: `date` the stored day, yyyy-MM-dd
+  (`WorkoutDay(…).dayKey`); `weekday` that STORED day's weekday as a full English name ("Monday", the words of the
+  "Today is" message — en_US_POSIX "EEEE" of the day placed in `WorkoutDay.fixedCalendar`), never the weekday of
+  `startedAt`; `startTime` the short time of day of `startedAt` (a `DateFormatter` with no date and the short time
+  style, in the calendar's zone and locale, as a weigh-in's `time`); `exercises` the names of the exercises it holds a
+  WORKING set of, each once, in the order of their first working set by `orderIndex` — the bundled catalog's name,
+  else the user's custom exercise row, else the id. No weight and no figure is in it: those are
+  `get_session_detail`'s, given the `sessionId`. `note`, exactly: without `position`, when `matchCount` is above the
+  number returned, "Showing the 20 most recent of {n} workouts. Name a day to see an older one." ({n} = matchCount);
+  when `day` was passed, without `position`, and more than one workout is returned, "More than one workout matches.
+  ASK the user which one, naming each by its start time and exercises." (this one wins should both apply). No workout
+  — also a `position` past the matches — is `empty`: exactly "No workout on {date}." when `day` was the ONLY argument
+  passed ({date} = `SessionFormatting.dateLabel(for: <that day>, now:, timeZone: calendar.timeZone)`, "Mon · Dec 28"),
+  and exactly "No workout matches that." otherwise. Never the nearest workout. The schema carries `day` (string),
+  `position` (integer), `exerciseName` (string) and `bodyArea` (string, enum lower, upper_push, upper_pull), none
+  required, no other property; it is the LAST entry of `AgentToolRegistry.schemas`, right after `calculate`. The
+  description tells the model to pass the user's words and never work out a date or pick a workout itself, what each
+  argument means and how they combine ("my last leg day" is bodyArea lower with position 1; "Monday's workout" is day
+  monday), to pass the sessionId to `get_session_detail` for sets and figures, that `matchCount` is always the true
+  number, to ASK when `note` says more than one workout matches, that a workout in progress is in the ACTIVE WORKOUT
+  SESSION context, and never to show an id. **`get_training_summary` is unchanged** — its `sessions` keep `date` and
+  `sessionId` only, capped at 120, and its description is as before: a workout's weekday and exercises come from
+  `find_workouts` alone, because the summary's 120 entries carrying them would pass the tool-result limit of 12,000
+  characters. Built in `Agent/AgentToolRegistry+FindWorkouts.swift` (the store, the name match, each workout's words)
+  and `Agent/AgentWorkoutFinder.swift` (pure: the arguments, the day, the filters, the order, the envelope). Guarded by
+  `AgentWorkoutFinderDayTests` (P3 the day: a weekday is the most recent, today included; an empty day's line, never
+  the nearest workout; two workouts on one day and the ask note; the stored day's weekday),
+  `AgentWorkoutFinderFilterTests` (P4: position, the exercise and body-area filters on working sets of built-in
+  exercises, the limit of 20 with the true `matchCount`, no workout in progress) and `AgentWorkoutFinderArgumentsTests`
+  (the refusals and their order, the exercise name answered as `resolve_exercise` answers it, the no-match line, the
+  keys and no weight, the schema word for word).
 
 **A workout's date in the read tools is its day.** The dates `get_training_summary` (each entry of `sessions`, and
 `dateSpan`'s `from` and `to` — the earliest and the latest of the workouts' days in range, taken over every session in
@@ -996,7 +1058,8 @@ over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap)
 Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentToolRegistry+Summary.swift`,
 `Agent/AgentToolRegistry+Records.swift`, `Agent/AgentToolRegistry+BodyWeight.swift`, `Agent/AgentPeriod.swift`,
 `Agent/AgentDomain.swift`, `Agent/AgentDomainPeriod.swift`, `Agent/AgentRecords.swift`, `Agent/AgentBodyWeight.swift`,
-`Agent/AgentPastWorkoutSetRefs.swift`,
+`Agent/AgentPastWorkoutSetRefs.swift`, `Agent/AgentCalculator.swift`, `Agent/AgentToolRegistry+FindWorkouts.swift`,
+`Agent/AgentWorkoutFinder.swift`, `Agent/AgentDomainFoundWorkout.swift`,
 `Agent/DisplayUnitProvider.swift`, `Utilities/WorkoutPeriod.swift`, `Utilities/WorkoutDay.swift`,
 `Repository/WorkoutRepository+Period.swift`, `Repository/WorkoutRepository+Records.swift`.
 
