@@ -6,7 +6,8 @@ extension CoachModel {
 
     /// The outcome signal for a continuation after `proposal` was confirmed and saved. It names the action — the
     /// Swift-built verb and the card's summary, both already display copy — and tells Coach to propose ALL that the
-    /// request still needs (in one card wherever a tool takes several items) or to say it is done. The loop places it
+    /// request still needs (in one card wherever a tool takes several items) or, when it is done, to write nothing at
+    /// all — a follow-up with no text, no card and no Health ask shows nothing (`settle`). The loop places it
     /// as a SYSTEM message, never as user text; `beginRun` adds the cards note after it (`CoachModelCardsNote.swift`).
     /// The model reads the workout's state from the ACTIVE WORKOUT SESSION block, rebuilt from the store each turn, and
     /// what was tapped from the cards note. The same signal after every confirmed card (the one-card copy's included).
@@ -18,7 +19,7 @@ extension CoachModel {
             + "context and in the CARDS note below, then do exactly ONE of these: if the request still needs something that "
             + "no card shows as SAVED or WAITING, propose ALL of it now — in ONE card wherever a tool takes several items, "
             + "never one card for each item — never proposing again what a card shows as SAVED or WAITING, and never "
-            + "starting a new workout while one is active; or, if the request is now fully done, tell the user briefly "
-            + "that it is complete and stop without proposing anything further."
+            + "starting a new workout while one is active; or, if the request is now fully done, write NOTHING: reply "
+            + "with no text at all and propose nothing."
     }
 }

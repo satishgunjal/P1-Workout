@@ -454,6 +454,11 @@ workout's STORED DAY (`SessionFormatting.dateLabel(for:)` of `WorkoutDay`, e.g. 
 `dayKey`, never the day of `startedAt`); in "Start workout for today (<date>)" it is the phone's day of now; `<set>`
 is the app's set notation with its unit token.
 
+**The card speaks.** The card says what will happen, so Coach writes nothing more under it — or at most one short
+sentence about something the card does not show: what it assumed or matched. It never restates the card and never
+says anything is logged, saved or done before the user taps Confirm. Every proposing tool's result tells Coach so
+(the instruction, agent-layer "Write tools and the command layer"); a refusal carries no such instruction.
+
 **Titles** — one pure function of the card, `CoachCardTitle.title(for:)` (`Agent/CoachCardTitle.swift`), read by the
 view and by the older-identical-card rule below: "Log this set?" (one set, `log_set` — and `log_sets` with one set) ·
 "Log these sets?" (the sets card, `log_sets` with two sets or more) · "Update this set's RIR?" · "Update this set?" · "Delete this set?" ·
@@ -763,8 +768,12 @@ Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/Co
 ### Continuations as the user sees them
 
 - After the user confirms a card, Coach may propose what the request still needs on its own — all of it, in one card
-  wherever a tool takes several items — or say the task is done, with no nudge. It never acts without a tap: what it
-  proposes is another card (agent-layer A11).
+  wherever a tool takes several items — with no nudge; a request that needs a second card still gets it. It never
+  acts without a tap: what it proposes is another card (agent-layer A11).
+- After Confirm, the card's own line (e.g. "Logged — …", "Confirmation cards") is the confirmation. When the request is done,
+  Coach is told to write nothing: the follow-up turn still runs ("Thinking…" shows while it does, then goes), and a
+  follow-up with no text, no card and no Health ask shows nothing — no new exchange, no line under the conversation —
+  and the phase ends `completed` (agent-layer "Continuations and copy machinery").
 - Coach is told what the user did with every card it can still see (agent-layer A50): on every turn — a typed
   message and every continuation — the app sends it a note, never shown and never stored, listing each card of the
   last 10 exchanges with its title, its text and whether it is waiting, saved, cancelled, refused (with the line the
@@ -969,6 +978,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   partial text keeps the text.** → `AgentCopyContinuationTests` (`testContinuation_proposalOnlyEmptyText_stillAppendsItsCard`,
   `testContinuation_textAndProposal_appendsExactlyOneExchange`, `testContinuation_textOnly_stillRendersItsText`,
   `testContinuation_failed_showsTheError`, `testContinuation_failedAfterText_keepsTheText_andShowsTheError`).
+- **A follow-up with nothing to say shows nothing: after a confirmed card, a follow-up with no text and no card adds
+  no exchange, shows no line and no second line, and ends `completed`.** → `CoachSilentFollowUpTests`. That Coach
+  then writes nothing → NO GUARD in the gate (model behaviour, proven on device).
+- **The card speaks: every proposing tool's result carries the instruction, its summary the card's own; a refusal and
+  the empty-workout finish carry none.** → `AgentCardInstructionTests`. What Coach writes under a card → NO GUARD in
+  the gate (model behaviour, proven on device).
 - **A copy is one card and one Confirm; it changes only what the user named** (C19, C20). → the one-card copy's
   suites (agent-layer "Rules for changing it": `AgentWorkoutCopyToolTests`, `AgentWorkoutCopyConfirmTests`,
   `AgentWorkoutCopyLiveCardTests`); what Coach says about a change is string-level in `copy_workout`'s description —
@@ -985,7 +1000,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `CoachCardsNoteSendTests`. What Coach then says and proposes → NO GUARD in the gate (model behaviour, proven on
   device).
 - **After a confirmed card the signal asks for all that remains, in one card wherever a tool takes several items —
-  never one step at a time.** → `CoachCardsNoteSendTests.testContinuationSignal_*`;
+  never one step at a time — and, when the request is done, for no text at all.** → `CoachCardsNoteSendTests.testContinuationSignal_*`;
   `AgentCopyContinuationTests.testContinuationSignal_carriesTheRemainingWorkRule`.
 - **Confirm/Cancel per card; Cancel ends only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_marksACancelled_leavesBPending`,

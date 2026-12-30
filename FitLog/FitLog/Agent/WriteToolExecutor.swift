@@ -246,6 +246,10 @@ import SwiftData
     nonisolated func handles(_ name: String) -> Bool { Self.tools.contains { $0.name == name } }
 
     func execute(name: String, argumentsJSON: String) async throws -> String {
+        AgentCardInstruction.attach(to: dispatch(name: name, argumentsJSON: argumentsJSON))   // every card speaks (P11)
+    }
+
+    private func dispatch(name: String, argumentsJSON: String) -> String {
         let args = (try? JSONSerialization.jsonObject(with: Data(argumentsJSON.utf8))) as? [String: Any] ?? [:]
         switch name {
         case "log_set":        return logSet(args)

@@ -1285,6 +1285,18 @@ both written in `ActiveWorkoutView`.
 
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
+**The card's instruction.** Every `awaiting_confirmation` result also carries `instruction`, exactly: "The card is on
+screen and says what will happen. Write nothing more, or at most ONE short sentence that says something the card does
+not show: what you assumed or matched. Never restate the card. Never say anything is logged, saved or done: nothing
+is saved until the user taps Confirm. No lead-in." It is added by ONE function, `AgentCardInstruction.attach(to:)`
+(`Agent/AgentCardInstruction.swift`, the text its one constant `AgentCardInstruction.text`), at the one place every
+write tool's result passes on its way back to the loop: `WriteToolExecutor.execute`, which wraps its private
+`dispatch`. So every write tool carries it — `copy_workout` and `delete_weigh_in` too, and any write tool added
+later — and no tool handler writes `instruction` itself. The existing result text is kept byte for byte (`summary`
+and every other key unchanged) and the key is appended before the closing brace. Any other status (`error`,
+`unavailable`, `rejected`, `empty_choice`, `ask_user`, …) and a result that is not a JSON object gain nothing. It
+is TOOL-LEVEL guidance (CLAUDE.md "AGENT GUIDANCE IS LAYERED"): it rides the tool's result and stands in no
+paragraph of the base prompt. Guarded by `AgentCardInstructionTests` (P11).
 A `WriteProposal` also has `finishedWorkoutDate: String?` — the stored-day line of the FINISHED workout a set card is
 offered for (`AgentPastWorkoutWords.dateLabel(for:)`), fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
 set of a finished workout, `log_set` for a set added to one, and the two delete cards for theirs (below). The pure words of such a card (its dated summary, the
@@ -1751,8 +1763,14 @@ card), the one-card copy's planner, words and builder (`Agent/AgentWorkoutCopy*.
   and in the CARDS note below, then do exactly ONE of these: if the request still needs something that no card
   shows as SAVED or WAITING, propose ALL of it now — in ONE card wherever a tool takes several items, never one card
   for each item — never proposing again what a card shows as SAVED or WAITING, and never starting a new workout
-  while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop
-  without proposing anything further." (three lines). There is no one-step rule: Coach proposes all that remains.
+  while one is active; or, if the request is now fully done, write NOTHING: reply with no text at all and propose
+  nothing." (three lines). There is no one-step rule: Coach proposes all that remains.
+- **A silent follow-up shows nothing.** The continuation still runs after every confirmed card that leaves no card
+  waiting. When it returns no text, no card and no Health ask, the loop ends it `completed` (a round with no tool
+  calls is a finished answer, even with empty text) and `settle` adds nothing: no exchange joins the thread (the
+  thread's rule needs text, a card or a Health ask), `reason` and `reasonFollowUp` stay nil, and the phase is
+  `completed`. Its `AgentTurn` is still recorded, with an empty `userText` and an empty answer. Guarded by
+  `CoachSilentFollowUpTests` (P13).
 - **The cards note (A50).** On EVERY turn `CoachModel.beginRun` starts — a typed message and every continuation (a
   confirmed card, Allow, a re-read) — it reads `CoachCardsNote.text(for: thread, window:)` from the thread as it
   stands at that moment (`Agent/CoachCardsNote.swift`, pure; `Agent/CoachModelCardsNote.swift`). The window is the
@@ -2111,13 +2129,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentWorkoutCopyRemovalTests.testTypedMessage_withCardsInTheThread_carriesTheCardsNoteAfterIt`.
 - **The continuation's signal is the generic one after every confirmed card (verb + summary, the rule for what the
   request still needs — propose ALL of it, in one card wherever a tool takes several items, never again what a card
-  shows as SAVED or WAITING — and the ACTIVE WORKOUT SESSION context), with no one-step rule; every continuation
-  sends the signal, an empty line and the cards note (the signal alone with no write card in the window), the
-  Health ones included.** → `CoachCardsNoteSendTests.testContinuationSignal_*`,
+  shows as SAVED or WAITING — and the ACTIVE WORKOUT SESSION context, and, when the request is done, to write
+  nothing), with no one-step rule; every continuation sends the signal, an empty line and the cards note (the signal
+  alone with no write card in the window), the Health ones included.** → `CoachCardsNoteSendTests.testContinuationSignal_*`,
   `testConfirmedCardContinuation_endsWithSignalEmptyLineNote` (P9), `testHealthAllowContinuation_*` (P10);
   `AgentCopyContinuationTests.testContinuationSignal_carriesTheRemainingWorkRule`,
   `testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues`;
   `AgentWorkoutCopyRemovalTests.testContinuationSignal_afterConfirmedStartAndLogSet_isTheGenericOne`.
+- **A follow-up with no text, no card and no Health ask adds no exchange, shows no line and ends `completed`.** →
+  `CoachSilentFollowUpTests` (P13).
+- **Every `awaiting_confirmation` result carries `instruction`, exactly its text, added at `WriteToolExecutor.execute`
+  only; every other status gains nothing; `summary` is unchanged.** → `AgentCardInstructionTests` (P11). A change to
+  the text is a change to this doc and to that test together.
 - **The cards note is never stored and never shown; it ends when the app is restarted, as the cards do (A50).** A
   change that saves it, renders it or rebuilds it from the turn log must amend A50 first.
 - **An agent write needs a token; blocked commands never write** (A35, A36). →
