@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-30 — coach-figures-from-the-app, slice 8: Coach deletes one weigh-in — one red card, and a failed save rolls the delete back](#2026-12-30--coach-figures-from-the-app-slice-8-coach-deletes-one-weigh-in--one-red-card-and-a-failed-save-rolls-the-delete-back)
 - [2026-12-30 — coach-figures-from-the-app, slice 7: Coach reads the weigh-ins — the weight the Analytics log shows, and the workout consent at version 2](#2026-12-30--coach-figures-from-the-app-slice-7-coach-reads-the-weigh-ins--the-weight-the-analytics-log-shows-and-the-workout-consent-at-version-2)
 - [2026-12-30 — coach-figures-from-the-app, slice 6: the workout in progress has the logger's totals — one function for the strip, the cards and Coach](#2026-12-30--coach-figures-from-the-app-slice-6-the-workout-in-progress-has-the-loggers-totals--one-function-for-the-strip-the-cards-and-coach)
 - [2026-12-30 — coach-figures-from-the-app, slice 4: a workout's figures from the app — density by exact minutes, one average RIR, one best set per variation](#2026-12-30--coach-figures-from-the-app-slice-4-a-workouts-figures-from-the-app--density-by-exact-minutes-one-average-rir-one-best-set-per-variation)
@@ -469,7 +470,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 452 entries -->
+<!-- index: 453 entries -->
+
+---
+
+## 2026-12-30 — coach-figures-from-the-app, slice 8: Coach deletes one weigh-in — one red card, and a failed save rolls the delete back
+WHY: slice 8 of 8, the last, of the feature "coach-figures-from-the-app" (its decisions and slice 1 are the 2026-12-29 entry "Coach's figures come from the app", below; that entry is not changed — this log is append-only, so the pointer that slice 8 is built, and slice 8's facts, are recorded here, in an entry of its own, as slices 2 to 7's are in theirs). The operator's decision behind this slice is already that entry's DECISION (10) — one red card to delete a weigh-in — and the lock that entry's LOCKS AMENDED names for this slice, agent-layer A38; this entry adds no decision of its own. Operator-approved in the Feature Design session of 2026-12-29. Built in c71b83c.
+DECISION (as approved 2026-12-29, applied in this slice):
+- (1) A new write tool, `delete_weigh_in(entryId)` (`Agent/AgentWeighInDeleteTool.swift`, its words in `Agent/AgentWeighInDeleteWords.swift`): the `id` of a weigh-in from `get_body_weight`, one weigh-in per call. It records ONE pending red card, "Delete this weigh-in?", command `deleteBodyweightEntries`, with exactly two lines — "{weight} · {date} · {time}" (the weight in the display unit as the Analytics weigh-in log shows it, the app's date line of its `loggedAt`, its short time of day) and "This weigh-in will be permanently deleted. This cannot be undone." — and nothing is deleted at propose. A missing `entryId` is an `error`; one that names no stored weigh-in is `unavailable` with exactly "That weigh-in no longer exists, so nothing was changed.", and no card. After Confirm: "Deleted — weigh-in: {weight} · {date} · {time}".
+- (2) Confirm (`ConfirmedAgentWrite.confirmDeleteWeighIn`, the sole mint site) re-reads the weigh-in by id — gone → refused with the same line, nothing deleted — and only then deletes that one weigh-in through `WriteCommandExecutor.deleteBodyweightEntries(_:origin:confirmed:)`, the Analytics log's own delete, which now throws `confirmationRequired` on the `.agent` path without the token; the Analytics swipe (`.userUI`) passes none, unchanged.
+- (3) A failed save deletes nothing, for every origin, the Analytics swipe included: the deletes are rolled back and the error rethrown, so the weigh-in stays stored and no later save removes it. At Confirm the card stays pending and Coach's toast reads "Couldn't delete — please try again" (every other card keeps "Couldn't save — please try again").
+- (4) No workout is touched: a workout keeps the body weight it stored when it started, and the tool's description tells Coach so.
+- (5) LOCK AMENDED — agent-layer A38 (`docs/features/agent-layer.md`): the confirmable writes with an agent tool now include "the delete of one weigh-in (one per card, a red card)"; the previous wording (as amended 2026-12-28) is kept verbatim under A38. coach.md's red-card rule names seven titles, "Delete this weigh-in?" among them.
+- (6) File sizes: the weigh-in checks moved word for word from `Agent/ConfirmedAgentWrite.swift` to the new `Agent/ConfirmedAgentWriteBodyweight.swift`, and its ceiling in `scripts/file-size-ceilings.txt` went down 1,194 → 1,178 (in the code commit).
+THE TESTS: new unit tests `AgentWeighInDeleteTests` (P29–P31 and decision 34: the card, its lines and the line after Confirm, the refusals, Confirm deleting that one weigh-in, a weigh-in gone since the card, the failed save's toast, the token on the `.agent` path, the descriptions) and `WriteCommandExecutorWeighInDeleteTests` (P32: a failed save of `deleteBodyweightEntries` deletes nothing, also after a later save); new UI test `CoachWeighInDeleteCardUITests` with the UI-test state `-uitestCoachDeleteWeighInCard` and the picture `screenshots/coach/coach-32-delete-weigh-in-card-dark.png`; `CoachCardDestructiveTests` and `CoachCardTitleTests` changed with it. `docs/features/agent-layer.md` (A38, "Refusals", "The weigh-in delete card", the tools, the files, "Rules for changing it", "Known issues") and `docs/features/coach.md` ("Confirmation cards", "Deleting a weigh-in", "UI-test plumbing", "Rules for changing it") follow. No schema change.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f879) to (f881) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f879) `docs/features/agent-layer.md`'s Known issues still lists "deleting a variation; deleting a finished session" among the writes Coach has no tool for, though `delete_workout` and `delete_workout_exercise` exist — the slice edited that very line (score 4); (f880) `AgentWeighInDeleteTool`'s `resolve()` swallows a failed fetch with `try?`, so at Confirm a fetch error is reported as "That weigh-in no longer exists, so nothing was changed." while the weigh-in is still stored — nothing is deleted, but the message is wrong (score 3); (f881) the card's `{time}` is formatted by its own `DateFormatter`, not the one `get_body_weight` uses, so the two can drift (score 2).
+KNOWN:
+- (1) Deleting a wrong weigh-in does not correct the body weight a workout already stored, so that workout's pull-up or dip volume stays as it was: roadmap (f878), unscored, for the operator.
+- (2) The stale "deleting a variation; deleting a finished session" line in agent-layer.md's Known issues: roadmap (f879), and the slice's writer's report of the same line, (f882), score 2 = HOW OFTEN 2 × HOW BAD 1.
+- (3) A failed fetch at Confirm reported as a weigh-in that is gone: roadmap (f880).
+- (4) The card's time formed by its own formatter: roadmap (f881).
+ALSO RECORDED:
+- (1) Slice 8 of 8 of the feature "coach-figures-from-the-app" is done; the feature's build is complete — its eight slices are committed (6f11fd2, e40cbf1, 169142c, 3ad781e, 52ca3e7, dc9a0f5, a1a0004, c71b83c).
+- (2) Roadmap NEXT item 12, "bodyweight read + delete", is closed: `get_body_weight` at slice 7, `delete_weigh_in` at slice 8. Noted: (ai) — the delete of a weigh-in now has a Coach tool.
+- (3) New roadmap follow-ups: (f878), the feature's record edit for this slice; (f879) to (f881), from this slice's reviews; (f882), from the slice's writer.
+- (4) The feature's nine phone checks (its section 12) are recorded, unticked, in `docs/device-signoff.md`; they wait for the operator's phone test.
 
 ---
 
