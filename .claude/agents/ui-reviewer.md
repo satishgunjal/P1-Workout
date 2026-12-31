@@ -5,9 +5,9 @@ description: >
   the screenshots in the working tree) against the LOCKED decisions in CLAUDE.md (Architecture
   decisions (frozen), Conventions (LOCKED)) and the routing-table docs/** files —
   load notation, ordering rules, set numbering, RIR behavior, logger layout,
-  terminology, and the Analytics screen. Use after any UI change, or
-  periodically, to catch drift. Reports violations with file:line citations; it
-  does NOT edit code.
+  terminology, and the Analytics screen. Spawned by /gate and /capture, or when
+  the operator asks for it directly. Reports violations with file:line citations;
+  it does NOT edit code.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -77,9 +77,12 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - Row RIR pill: amber for 0–1, neutral for 2+, dashed "+ RIR" when unset.
 
 ### E. Logger layout
-- Lower section = thin totals strip (`exercise · N working sets · total volume`;
-  **no e1RM in the strip**) + one self-contained card per variation (its own
-  sets / volume / e1RM / editable note).
+- Lower section = thin totals strip (`exercise · set count · total volume`; **no
+  e1RM in the strip**; docs/features/logger.md LG10) + one self-contained card per
+  variation (its own sets / volume / e1RM / editable note). The strip's count is
+  "N working sets", or names the warm-ups when the exercise has any ("1 warmup
+  set", "3 sets · 2 warmup"). With no volume to show, the strip ends after the
+  count, with no "—".
 - Logger strip has **no** exercise-count; History **does** ("N exercises").
 - Variation chip = pure input selector; all cards always visible.
 - Rest card = one line, pinned **outside** the ScrollView, timestamp-derived
@@ -88,8 +91,9 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   Delete red text, delete requires confirmation.
 - The "Last time" block (`docs/features/logger.md` "The Last time block"), above
   Working / Warmup: a clock-with-arrow icon (never the target symbol); the heading
-  "Last time · <weekday> · <month day>" or "Last time · Today" — middle dots, never
-  a comma; every WORKING set of last time through `SetFormatting.notation`, joined
+  "Last time · <weekday> · <month day>", with the year only when it is not the
+  current year ("Last time · Fri · Oct 17, 2025"), or "Last time · Today" — middle
+  dots, no comma except the one before the year; every WORKING set of last time through `SetFormatting.notation`, joined
   by " · ", no set numbers, at most four to a line, never truncated; the (N+1)th
   set highlighted by a tinted capsule AND semibold (never colour alone), earlier
   sets dimmed; "First time with this variation" (never "lift") with no history.
@@ -112,7 +116,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   internal variable/type name (`LiftOverviewRow`, `lift.name`) is fine — only
   DISPLAYED string literals count.
 - Weight-entry hint for barbell lifts is a **STATIC reminder to enter the total
-  including the bar** (e.g. "Enter total incl. 45 lb bar"), using `barWeightKg`
+  including the bar** (e.g. "Enter total incl. 45 lbs bar"), using `barWeightKg`
   only as the displayed bar figure — **NO per-side calculation** (LOCKED,
   reverted; see docs/features/logger.md + docs/decisions.md 2026-07-25). Bar
   weight is never auto-added; the user logs the **total**.
@@ -123,7 +127,8 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   session-detail header, Today's Last Workout, active and stale cards) and the
   finish sheet's chips through ONE shared function,
   `VariationFormatting.sessionExerciseEntries`; the date line is
-  weekday-prefixed ("Wed · Jul 22"). Not stored, not a routine name
+  weekday-prefixed ("Wed · Jul 22"), with the year only when it is not the current
+  year ("Fri · Oct 17, 2025"). Not stored, not a routine name
   (docs/features/history.md HI7, amended 2026-11-02).
 - **Two separators, two jobs** (CLAUDE.md Conventions, LOCKED 2026-09-30): the
   middle dot ` · ` (U+00B7) joins ELEMENTS within a line (set fields, variation
@@ -134,6 +139,12 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - **iPhone is portrait-only** (CLAUDE.md Conventions, LOCKED, operator, 2026-10-12 — the
   owner): every iPhone screenshot must be portrait; any landscape iPhone layout or screenshot
   is a finding.
+- **The app's two names** (CLAUDE.md "The app's two names", LOCKED 2026-12-17): a text a person reads says
+  "Priority One Workout". "P1 Workout" stands in three places only — under the icon; in a text iOS shows
+  beside that name or that sends the user to a place in iOS Settings (the four permission texts, the
+  "Settings > …" directions); and where the full name does not fit on its line (Today's title at large
+  text sizes). "FitLog" never stands in a text a person reads; as an inside name (type names, identifiers,
+  file names, log lines) it is fine — only DISPLAYED string literals count.
 
 ### H. Analytics screen (see `docs/features/analytics.md` — AN1–AN28)
 Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and the
@@ -177,8 +188,9 @@ Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and th
   required here either; nil/empty/whitespace notes excluded), note-centric
   (analytics #26); **most-recent-first** by startedAt (analytics #28). Each row
   shows date + note + that session's **volume via the existing `sessionVolume`** —
-  not zeroed, "—" only when the whole session's volume is 0 under fallback,
-  **weight-unit applied** to the volume (analytics #27). **Simple pairing — NO
+  not zeroed, "—" only when nothing counted in kg (the volume is 0 and some set
+  was stack/band or used the reps-only fallback), **weight-unit applied** to the
+  volume (analytics #27). **Simple pairing — NO
   computer sentiment/theme/keyword judgment** must be present (that's Phase 5;
   analytics #25). Flag any sentiment/scoring of notes, a new/duplicate volume path,
   a zeroed volume, or un-noted/active sessions appearing.

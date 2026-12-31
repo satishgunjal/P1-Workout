@@ -107,8 +107,7 @@ Make the two **Agent tool** calls below in the SAME message, both with `run_in_b
 so they run at the same time. Do not merge, write the marker or report anything until BOTH have
 returned.
 
-**WHY side by side is safe** (it replaced "run in order" on 2026-10-05, to save the ~5 minutes
-ui-reviewer used to wait):
+**WHY side by side is safe:**
 - **Never two simulator runs at once still holds.** ui-reviewer boots no simulator and runs no
   `xcodebuild` — it reads code and PNGs. verify-fitlog is the only checker that uses the simulator,
   and inside it the unit-test and UI-test runs never overlap (its own run order says so).

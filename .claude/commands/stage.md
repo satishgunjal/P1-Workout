@@ -120,10 +120,11 @@ hook in `.claude/settings.json` is only a second layer, active in CLI sessions.
    the session — `Co-Authored-By: Claude <model name> <noreply@anthropic.com>`. Take the exact line from the
    harness's commit-attribution reminder for the current session; NEVER hardcode or copy a model version
    from an earlier commit or prompt — the session model changes over time.
-6. **Two or more concerns in one gated tree** → separate commits by explicit paths, in the order the prompt
-   gives, re-verifying each commit's files against the tested tree before staging it — each through the
-   guard, without the override; the post-gate docs still come last, under item 2. (Concerns that share a
-   file are `/split-concerns`' job, not this step's.)
+6. **One gate, one gated commit.** The guard clears a commit only while HEAD is the commit the gate ran on
+   (`.claude/hooks/guard-core.sh`, "HEAD moved since the gate"), so a second gated commit from the same
+   gate is blocked. Two or more concerns in one gated tree go into ONE commit, by explicit paths, through
+   the guard, without the override; its message names each concern. A concern that must have a commit of
+   its own gets a gate of its own. The post-gate docs still come last, under item 2.
 7. **Push**, then report the full and short hash, and confirm local `main` = `origin/main` and a clean tree.
 
 ### 6. HANDBACK — the LAST action

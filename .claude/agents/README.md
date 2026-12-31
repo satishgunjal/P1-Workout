@@ -1,8 +1,7 @@
 # FitLog agents & loop harness
 
-Phase 0 (Foundations) deliverables. These are the reusable checking tools the
-rest of v2 leans on. Nothing here changes app behavior — they **verify** and
-**review**.
+The reusable checking tools behind `/gate`. Nothing here changes app behavior —
+they **verify** and **review**.
 
 ## The two agents
 
@@ -179,7 +178,7 @@ chat** and paste its output into the design session, which has no repo access.
 The design session's Claude Code procedures live in `.claude/commands/`, beside `/gate` and `/brief`, so a
 prompt invokes them instead of restating them. The operator starts a message with the command and puts the
 specifics after it (`$ARGUMENTS`). `/plant` and `/capture` are started by the operator or on an order that
-names the command and gives its list; `/context-check`, `/split-concerns` and `/brief` are manual-only
+names the command and gives its list; `/context-check` and `/brief` are manual-only
 (`disable-model-invocation: true`); `/stage` is referenced inline by a build prompt ("Follow /stage.").
 
 - **`/plant`** — plant-and-catch: plant each listed defect, prove its test goes RED for the intended reason,
@@ -188,10 +187,8 @@ names the command and gives its list; `/context-check`, `/split-concerns` and `/
   pictures, hand them to `ui-reviewer`. Runs before the single gate.
 - **`/stage`** — the build-prompt ritual plus the full COMMIT procedure.
 - **`/context-check`** — the post-compaction read-back: memory first, then git.
-- **`/split-concerns`** — two concerns that share files: stash, build and commit the second, restore the
-  first region by region.
 
-### Shared procedure facts (used by `/plant`, `/capture`, `/stage`, `/split-concerns`)
+### Shared procedure facts (used by `/plant`, `/capture`, `/stage`)
 
 These facts are stated ONCE, here, so the commands cannot drift apart.
 
@@ -250,7 +247,7 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
   2026-10-08). Not gated: `git commit --no-verify`, and the commits rebase / merge / cherry-pick create.
 - **Compare the working tree with the tested tree** — hash it exactly the way `.claude/hooks/gate-pass.sh` does
   (a temporary index, so the real index is untouched). The first ten lines are gate-pass.sh's own code
-  (lines 58–67), verbatim; the last line prints the comparison. Run it as ONE shell command (a script or `bash -c`), so the
+  (its "green: snapshot" block), verbatim; the last line prints the comparison. Run it as ONE shell command (a script or `bash -c`), so the
   `trap` removes the temporary index when it ends:
   ```bash
   tmp_index="$(mktemp "${TMPDIR:-/tmp}/fitlog-gate-index.XXXXXX")"
@@ -287,8 +284,9 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
   A session that starts the command on an order passes the order's list whole as the command's arguments
   (probed by the Workshop on 2026-12-18 in a scratch folder: a two-line list arrived whole in `$ARGUMENTS`).
 - **Every CODE slice is reviewed before its gate (adopted 2026-10-16).** After the build and before `/gate`, the
-  Reader runs `/code-review` on the uncommitted changes — and `/security-review` too for security work. Real
-  findings are fixed in the build and reviewed again before the gate. A docs-only or instruction-only slice has no
+  Reader runs `/code-review` on the uncommitted changes — and `/security-review` too for security work. A finding
+  with a score of 8 or more, or one that can lose data, is fixed in the build and reviewed again before the gate; any
+  other finding becomes a follow-up (CLAUDE.md, THE FINDING SCORE). A docs-only or instruction-only slice has no
   gate and no review. WHY: on its first use, the review caught a HIGH data-loss path that the design, the build and
   the tests had all missed (`docs/decisions.md` 2026-10-16, the voice-note orphan sweep).
 
@@ -325,8 +323,7 @@ files only, never creates new). Simulator via `REGEN_DEST`. See
   as before. Use the selector: a full run re-captures every mapped shot, and PNG bytes
   differ run-to-run (the status-bar clock alone changes), so an unscoped run rewrites
   dozens of unrelated files that then have to be reverted by hand.
-- **`home/` IS covered** (since Phase 2b — `HomeScreenshotTests`). The older note that this
-  script skips `home/` was stale and has been removed. What still needs a device+human pass
+- **`home/` IS covered** (`HomeScreenshotTests`). What still needs a device+human pass
   is only the readiness card's CONNECTED triad, which a simulator cannot produce.
 - **`screenshots/load-model/` is NOT covered and cannot be** — no UI test emits those shots
   (they were captured by hand at Phase 4 Build 3d). Passing `load-model` aborts with that
@@ -375,7 +372,7 @@ on one of those must set it itself.
 ## The loop harness
 
 iOS builds need local Xcode + a simulator, so the loop runs **locally** via the
-`/loop` skill (not a cloud CronCreate routine — those can't run `xcodebuild`).
+`/loop` skill (not a cloud scheduled task — those can't run `xcodebuild`).
 `/loop` keeps a prompt running on an interval, or self-paced, within an active
 Claude Code session on this Mac.
 

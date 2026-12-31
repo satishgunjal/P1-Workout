@@ -78,7 +78,7 @@ verdict.
 **Why clean, and why a dedicated path.** Swift emits warnings only for files it compiles, so a warm
 build hides warnings in unchanged files (this once let real warnings sit in committed code while every
 gate reported 0). A clean `build-for-testing` recompiles every file in all three targets (FitLog,
-FitLogTests, FitLogUITests), so every warning re-emits. It takes seconds and runs no tests. It uses a
+FitLogTests, FitLogUITests), so every warning re-emits. It runs no tests. It uses a
 dedicated `derivedDataPath` and deletes it afterwards, so the operator's default DerivedData is never
 touched and its warmth can never mask this check.
 ```bash
@@ -120,8 +120,7 @@ PASS = `** TEST BUILD SUCCEEDED **` AND `SOURCE == 0` AND `compiled > 0`. **`com
 not a pass** — a zero from an empty compile is the false green this step exists to kill (the `rm -rf`
 guarantees a full compile; a 0 means the clean did not take). Any `SOURCE > 0` FAILS the gate (verdict
 BROKEN): report the count and every offending `file:line` printed above. **This clean, all-target check
-IS the 0-warning rule** — it supersedes the old warm, app-only count (which could not see unchanged-file
-or test-target warnings).
+IS the 0-warning rule.**
 
 **The AppIntents exclusion is the ONLY one**, and is why ALL has a non-zero floor — `Metadata extraction
 skipped. No AppIntents.framework dependency found.` is toolchain noise emitted once PER TARGET, so ALL is
@@ -156,10 +155,8 @@ xcodebuild -scheme FitLog \
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 
 # TEST-TARGET WARNINGS are certified by STEP 1 — the clean, all-target `build-for-testing` recompiles
-# FitLogTests + FitLogUITests from scratch every gate, so their warnings always re-emit. The warm count
-# that used to live here was RETIRED (2026-08-30): on an incremental run it printed "⏭️ NOT MEASURED —
-# nothing recompiled", i.e. the gate PASSED while admitting it had not checked — the exact hole that let
-# two warnings hide (02689a9 → 7e-fix 2). Do NOT reinstate a warm warning count here; step 1 owns it.
+# FitLogTests + FitLogUITests from scratch every gate, so their warnings always re-emit. Do NOT add a
+# warm warning count here: it sees only the files it rebuilt, so its 0 can mean "not checked".
 
 # ── HOW MANY TESTS RAN: one script, both steps. Do NOT count result lines by hand. ──────────
 # `grep -c "' passed on '"` is NOT a stable quantity and was replaced on 2026-08-21: xcodebuild
@@ -679,16 +676,12 @@ tail -40 "$TMPDIR/fitlog-ui.log"     # human context only — see the next comme
 # human context only.
 G=/usr/bin/grep
 
-# ── UI-TEST-TARGET WARNINGS (added 2026-08-22) ──────────────────────────────────────────────
-# UI-TARGET WARNINGS are certified by STEP 1 (the clean, all-target `build-for-testing` recompiles
-# FitLogUITests too), so this step no longer counts them warm. The "⏭️ NOT MEASURED — nothing
-# recompiled" concession that used to sit here was RETIRED (2026-08-30) for the same reason as step 2:
-# a gate must not pass while admitting it did not check. Step 1 owns all warnings, all targets, clean.
+# ── UI-TEST-TARGET WARNINGS ─────────────────────────────────────────────────────────────────
+# Certified by STEP 1: its clean, all-target `build-for-testing` recompiles FitLogUITests too. Do NOT
+# add a warm warning count here — it sees only the files it rebuilt, so its 0 can mean "not checked".
 
-# SAME count script as step 2 — the UI count was the WORSE of the two axes. Measured across three
-# consecutive gates: 42 → 41 → 40 against 39 stable source methods, with no code change, because
-# `FitLogUITestsLaunchTests.testLaunch()` executes ONCE PER WORKER under the 2-worker split (4
-# executions in one log). Counting result LINES therefore counted executions, not tests. The
+# SAME count script as step 2. `FitLogUITestsLaunchTests.testLaunch()` can execute more than once in
+# one run, so counting result LINES counts executions, not tests. The
 # script counts distinct tests, so `testLaunch` contributes exactly 1 however often it ran.
 ../scripts/count-tests.sh "$TMPDIR/fitlog-ui.log" "$TMPDIR/fitlog-verify.xcresult"
 ui_tests=$(../scripts/count-tests.sh "$TMPDIR/fitlog-ui.log" "$TMPDIR/fitlog-verify.xcresult" \
