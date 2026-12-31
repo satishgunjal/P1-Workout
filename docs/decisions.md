@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-31 — The roadmap holds open work; a clean-up moves done work to the archive](#2026-12-31--the-roadmap-holds-open-work-a-clean-up-moves-done-work-to-the-archive)
 - [2026-12-31 — The proof tools and rule texts say what is true today: one gate, one gated commit; /split-concerns removed; no personal data in a public repo](#2026-12-31--the-proof-tools-and-rule-texts-say-what-is-true-today-one-gate-one-gated-commit-split-concerns-removed-no-personal-data-in-a-public-repo)
 - [2026-12-30 — coach-finds-things-and-talks, slice 8: the tone and arithmetic paragraphs in the operator's own words, the app's finders for names and days, and coach-scope-17](#2026-12-30--coach-finds-things-and-talks-slice-8-the-tone-and-arithmetic-paragraphs-in-the-operators-own-words-the-apps-finders-for-names-and-days-and-coach-scope-17)
 - [2026-12-30 — coach-finds-things-and-talks, slice 7: a stopped question comes back, and a stop mid-stream ends the turn cancelled](#2026-12-30--coach-finds-things-and-talks-slice-7-a-stopped-question-comes-back-and-a-stop-mid-stream-ends-the-turn-cancelled)
@@ -483,7 +484,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 462 entries -->
+<!-- index: 463 entries -->
+
+---
+
+## 2026-12-31 — The roadmap holds open work; a clean-up moves done work to the archive
+STATUS: adopted (the operator's decision of 2026-12-30; the rule's words have his yes of 2026-12-31).
+DECISION: the note of a finished build and a closed follow-up label stand in `docs/roadmap.md` only until the next clean-up. A clean-up moves them, word for word, to `docs/archive/roadmap-closed.md`. It is due when the roadmap is larger than 300 KB, and it changes records only: no code, no gate. The rule stands at the head of the roadmap. The first clean-up, 2026-12-31: the notes of finished builds (under "NEXT — in order") and the line of closed labels moved to that file.
+WHY: the roadmap had grown to 608 KB. About 180 KB of it was done work, and the closed labels stood on one line of 58 KB; a line that long can make a read fail.
+ALTERNATIVES: a finished build writes its note into the archive at once. Rejected for now: a build's record step writes only `docs/roadmap.md`, `docs/decisions.md` and `docs/device-signoff.md`.
 
 ---
 
