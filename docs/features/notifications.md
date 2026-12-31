@@ -124,7 +124,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 ## Known issues
 
 - Only `CoachScreenshotTests` checks for a system alert in its screenshots; the other screenshot suites don't. →
-  roadmap: (bl)
+  roadmap: (bl), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - Permission is fire-and-forget: the result is ignored and there is no in-app hint when it is denied. →
   roadmap: (cl)
 - Notification categories and actions (for example "Log next set" from the banner) are not designed. → roadmap:

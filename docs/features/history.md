@@ -593,7 +593,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - One-frame overlap of the calendar's day numbers when scrolling back to the top with momentum — parked as
   cosmetic. → roadmap: "PARKED — History-tab calendar flicker"
-- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
+- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - The two tests of the list's freeze do not go red without the fix on every date: of the dates tried on 2026-12-29, the
   Dip workout's delete froze on 3 of 29 and the newest workout's on 6 of 7. A test that does so on every date needs a
   simulated clock. → roadmap: (f833)

@@ -2308,32 +2308,28 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 ## Known issues
 
 - The action log (A45) is not built; 5.3's scope listed it and agent undo, and closed without either. →
-  roadmap: (af)
+  roadmap: (ag)
 - Agent writes have no undo (former component #9's "reversible"). → roadmap: (ag)
 - The write-tool list and its dispatch are kept by hand and can drift (A42); the read registry is a switch plus a
   schema list. → roadmap: (ah) (the parity test)
 - Writes the UI exposes that Coach has no tool for: memory add, update and delete; settings; enabling App Lock;
-  deleting a variation; deleting a finished session. → roadmap: (ai)
+  deleting a variation; deleting a finished session. → roadmap: (ai), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - Deleting a wrong weigh-in does not correct the body weight a workout already stored: a workout keeps the body
   weight it stored when it started, so the volume of a workout already logged (a pull-up's or a dip's) is unchanged
   by `delete_weigh_in` — its description tells Coach to say so. → by design (decisions.md 2026-12-29 — Coach's
   figures come from the app)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
   its schema says a given mode must equal the current one. → roadmap: (ax)
-- Coach holds each blocked command's redirect line in the list of what it cannot do, in its first system message,
-  and is told to say it as one sentence; no tool result carries a redirect (the five blocked commands have no tool),
-  so what Coach writes when refusing is still the model's behaviour (A37). → roadmap: (ak)
-- The note-volume cap (former component #12) is not built. → roadmap: (al)
-- The prompt's content is unguarded (decisions.md 2026-08-31). → roadmap: (am)
+- The note-volume cap (former component #12) is not built. → roadmap: (al), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - A valid but wrong exercise id passed by the model cannot be caught in code; only the golden set measures it. →
   roadmap: (an)
 - Write tools have no golden cases. → roadmap: (ao)
 - The vocabulary primer's reopen condition for write-scope vocabulary (decisions.md 2026-08-30) has no
-  follow-up. → roadmap: (ap)
+  follow-up. → roadmap: (ap), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - The one-active-session guard lives in the tool, not the executor. → roadmap: (aq)
 - The server-side controls beyond the key proxy — per-device quota, a global ceiling, a kill switch, prefix-cache
   ordering — and quota identity (former Q11). → roadmap: (p) for the proxy; (ar) for the rest
-- `response.incomplete` is counted as completed. → roadmap: (l)
+- `response.incomplete` is counted as completed. → roadmap: (l), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - A failed turn's partial text stays in history and is re-sent. → roadmap: (n)
 - An API-key server proxy is required before release. → roadmap: (p)
 - What the user did with a card (confirmed, cancelled, refused) is visible to Coach on later turns only while the
@@ -2341,11 +2337,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - `write_exercise_note`'s snap maps a valid but different key onto the sole logged variation. → roadmap:
   "LOW-PRIORITY follow-up — tighten write_exercise_note's resolve-and-snap"
 - Stale code comments, code comments citing old section names of this doc, and "agent-layer #N" / "LOCKED #N"
-  labels in code that the mapping table below bridges. → roadmap: (at)
+  labels in code that the mapping table below bridges. → roadmap: (at), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - Missing tests: the launch prune and 24-hour guard, the debug key surviving delete-all, the one-active check at
   propose, non-finite bodyweight. → roadmap: (au)
 - Test names `testTransientError…` / `testPermanentError…` use the retired error taxonomy (cosmetic). →
-  roadmap: (av)
+  roadmap: (av), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - Accepted residual, not an issue: the option order can hint at the default (A30) — decisions.md 2026-10-04.
 
 ## History

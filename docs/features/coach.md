@@ -1133,20 +1133,20 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- The Coach tab TITLE is not accent-tinted (the icon is; SwiftUI offers no per-item title colour). → roadmap: (az)
+- The Coach tab TITLE is not accent-tinted (the icon is; SwiftUI offers no per-item title colour). → roadmap: (az), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - The error line is not kept when Coach is reopened. → roadmap: (m)
 - Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved,
   and Coach is no longer told of those cards (the cards note, A50, holds only the cards the app still has).
   → roadmap: (ba)
-- A live one-tap ACT starter is deferred. → roadmap: (bb)
+- A live one-tap ACT starter is deferred. → roadmap: (bb), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - The model's narration prose around a card is not suppressed. → roadmap: (bc)
-- Copy-time overrides. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)"
+- Copy-time overrides. → done (2026-12-28), see `docs/archive/roadmap-closed.md`, "DEFERRED — Copy-time overrides (Fix 2)"
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
-  `-uitestClearAgentTurns`. → roadmap: (bd)
+  `-uitestClearAgentTurns`. → roadmap: (bd), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - Missing tests: the markdown switch on settle, scroll anchoring, a cancel's partial text, input focus, the "Saved
   to Coach Memory" line. → roadmap: (be)
-- Lock labels in code (L1–L19, "LOCKED #12", "LOCKED #13") that the mapping table below bridges. → roadmap: (at)
+- Lock labels in code (L1–L19, "LOCKED #12", "LOCKED #13") that the mapping table below bridges. → roadmap: (at), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 
 ## History
 

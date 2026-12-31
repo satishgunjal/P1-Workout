@@ -135,7 +135,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - The authentication reason strings ("Unlock Priority One Workout", "Enable App Lock", "Disable App Lock") are
   English-only. →
-  roadmap: (cn)
+  roadmap: (cn), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 
 ## History
 
@@ -160,6 +160,6 @@ No changelog and no build-by-build narrative here.
 | #12's mechanism wording ("on unlock the tab tree re-mounts and `TodayView` reconciles the pending token") | amended in AK12 (2026-10-12, operator-approved; original quoted there) |
 | #11's "net-new" | amended in AK11 (2026-10-12, operator-approved; original quoted there) |
 | "Open items" — privacy cover vs. presented modals (RESOLVED) | retired — fulfilled (C1 put the cover in the window; device-verified 2026-08-08) |
-| "Open items" — English-only reason strings | Known issues, (cn) |
+| "Open items" — English-only reason strings | Known issues, (cn), closed 2026-12-31, see `docs/archive/roadmap-closed.md` |
 | "Screenshots (simulator, dark)" | Current behaviour "Tests and screenshots" |
 | "Changelog" | History (the archive) |

@@ -1650,7 +1650,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A device with a store set aside by a recovery from before the recordings list existed (before 2026-10-19) has no
   list for it, so every restore there removes no old recording and replaces none: a backup recording whose name is
   already on the device keeps the device's take, logged only (`docs/features/voice-notes.md` Known issues). → roadmap:
-  (fy)
+  (fv)
 - A crash between a restore's safety copy and its save leaves that copy under its pending name, kept and untrusted
   (it may be the only copy of the user's pre-restore data): the app never shows it, never offers it to the undo, and
   never deletes it, so it takes space and stays in device backups until it is discarded by hand. Likewise a copy whose

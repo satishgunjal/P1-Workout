@@ -278,7 +278,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   roadmap: (bo)
 - No bundled exercise declares `stack` or `band`; the library has six exercises. → roadmap: "Exercise-library expansion"
 - A stale header comment in `Views/CustomExercisesView.swift` (~:8) says logging against stack/band is still to come. →
-  roadmap: (cp)
+  roadmap: (cp), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 
 ## History
 

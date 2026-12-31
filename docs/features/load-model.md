@@ -290,8 +290,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - No bundled exercise declares `stack` or `band` yet (`catalogVersion` 1); the paths are proven by tests and custom
   exercises. → roadmap: "Exercise-library expansion"
 - The screenshots in `screenshots/load-model/` are hand-made and partly stale (LM8); `load-model-03c` / `03d` lack the
-  excluded-volume line. → roadmap: (v), (z)
-- No test seed logs stack or band sets, so no regenerable screenshot shows them. → roadmap: (cf)
+  excluded-volume line. → roadmap: (v)
+- No test seed logs stack or band sets, so no regenerable screenshot shows them. → roadmap: (v)
 
 ## History
 

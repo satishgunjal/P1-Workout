@@ -150,7 +150,7 @@ import input-vector. All six dimensions with severity + code reference:
    (functional path strict on the simulator; the `.complete` value is a **device-signoff item** —
    the simulator does not surface `.protectionKey`). Commit: see decisions.md 2026-08-03.
    **(b) Backup-inclusion (`isExcludedFromBackup`) — STILL OPEN**: the `.m4a` remain in iCloud/Finder
-   device backups, folded into the Phase 3 backup-inclusion gate (roadmap Phase 3 item 2). A Face ID
+   device backups, folded into the Phase 3 backup-inclusion gate (`docs/roadmap.md` follow-up (jd)). A Face ID
    app-gate does not raise the FS protection class — which is why (a) was done independently.
 4. **Temp-file hygiene — Low (corrected 2026-10-10, (bt)).** Recording temp in `tmp/<UUID>.m4a`
    (`VoiceNoteRecorder.swift:52-53`), cleaned on success/failure/cancel;
@@ -202,7 +202,7 @@ store is held OPEN continuously by SwiftData, and background/locked writes (e.g.
 device is locked) would fail under `.complete` — this needs its own investigation of every
 write-while-locked path (rest-timer persistence, notification-driven updates) plus likely
 `.completeUnlessOpen` rather than `.complete`, and possibly a Data Protection entitlement. It is
-tracked as a Phase 3 item (`docs/roadmap.md` → "DEFERRED — SwiftData store-file protection class") to schedule deliberately, NOT bolted onto
+tracked as a Phase 3 item (`docs/roadmap.md` follow-up (jc)) to schedule deliberately, NOT bolted onto
 the audio-file change.
 
 ---

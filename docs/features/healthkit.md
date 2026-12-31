@@ -1217,7 +1217,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   wording
 - Settings' "Apple Health" row, when it reads Connected, opens the detail screen without the training context:
   `SettingsView` doesn't pass the training load (`SettingsView` was outside slice 2b). → roadmap: (hz)
-- The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hx)
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
 - Not an issue, a planned feature: Coach's Health tools exist (agent-layer "Health tools"); the LLM analysis above the

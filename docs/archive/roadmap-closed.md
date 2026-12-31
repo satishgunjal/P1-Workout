@@ -4,6 +4,1797 @@ Historical only, never authoritative (see [README](README.md)). This file holds 
 moved out of `docs/roadmap.md`, word for word: the notes of finished builds and the closed follow-up
 labels. The newest clean-up stands first. The current state is always in `docs/roadmap.md`.
 
+## Clean-up of 2026-12-31, pass 2 — moved from `docs/roadmap.md` as it stood at 09b096d
+
+### Follow-ups that left the open list: 325 closed, 145 merged
+
+**Found 2026-10-02**
+- (e) Gate-report consistency, the remaining half — `verify-fitlog` steps 4a/4b print a ⚠️ heading whenever
+  raw hits exist, even when every hit is judged fine; a verdict and its markers should agree. (The
+  `ui-reviewer` half was fixed by R1 — see (k) on the closed line.)
+  → CLOSED 2026-12-31 — too small to matter: Cosmetic, in the gate's own report; the gate already tells the reader to judge it.
+- (i) Widen `NameRuleTests.testKey_agreesWithTheExerciseMatcher`'s samples to accented and other non-ASCII
+  letters and digits (agreement holds by construction; the test is the backup).
+  → CLOSED 2026-12-31 — too small to matter: The matching is right by design; the test is only a backup.
+- (j) Readiness / Apple Health screens have no TEST-produced screenshots (`ReadinessCardView`, `ReadinessDetailView`,
+  `HealthPrimerView`) — best handled with Phase 5.4. The card and the detail screen are test-made since slice 2b
+  (`screenshots/readiness/README.md`); the primer's first test-made shot comes with the daily readiness history
+  (`readiness-16`, `ReadinessScreenshotTests.testHealthPrimer`, through `-uitestHealthNotAsked`).
+  → CLOSED 2026-12-31 — fixed in the code: All three screens now have test-made pictures.
+
+**Found 2026-10-04**
+- (l) `response.incomplete` is counted as completed, so a truncated answer settles as complete. Owner:
+  `docs/features/agent-layer.md`.
+  → CLOSED 2026-12-31 — out of date: OpenAI is debug-only now; Claude's cut-off answers are handled.
+- (u) `SettingsScreenshotTests.testDarkModePersistence` — decide whether its relaunch needs `-uitestKeepStore`,
+  and give it a store-data assertion if it does.
+  → CLOSED 2026-12-31 — too small to matter: The test now keeps the data and says why; only an extra check is missing.
+- (w) Pin the simulator's status-bar clock during screenshot tests, so a shot changes only when something
+  real changes.
+  → CLOSED 2026-12-31 — too small to matter: Only noise in the test pictures.
+
+**Found 2026-10-05**
+- (z) Check that `ui-reviewer` does not over-apply the load-model exception (it did not report 03c/03d);
+  resolved by (v).
+  → MERGED 2026-12-31 into (v).
+- (ac) Gate speed trial: animations off in UI tests — unmeasured; could change test behaviour.
+  → CLOSED 2026-12-31 — too small to matter: Only an untested speed idea, and it could change test results.
+- (ad) Gate speed trial: parallel unit tests — unmeasured.
+  → CLOSED 2026-12-31 — too small to matter: Only an untested speed idea.
+
+**Found 2026-10-05, the agent-layer.md restructure (R2b)** — each is a Known issue in
+`docs/features/agent-layer.md`.
+- (af) The action log is not built (A45).
+  → MERGED 2026-12-31 into (ag).
+- (ai) Writes the UI exposes that Coach has no tool for — memory add/update/delete, settings, enabling App
+  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 12). Noted 2026-12-30
+  (coach-figures-from-the-app, slice 8, c71b83c): the delete of a weigh-in now has a Coach tool, `delete_weigh_in`
+  (one red card per weigh-in); NEXT item 12 is done.
+  → CLOSED 2026-12-31 — out of date: The main gaps are built; the rest have their own screens.
+- ~~(ak) No production path delivers a blocked command's redirect string to the model (A37).~~ ✅ CLOSED
+  (2026-12-30, coach-finds-things-and-talks, slice 5, ce195cb) — the five redirect lines name today's Settings, and
+  Coach holds them in its list of what it cannot do (in the first system message).
+  → CLOSED 2026-12-31 — fixed in the code: Already closed on 2026-12-30.
+- (al) The note-volume cap (former component #12) is not built.
+  → CLOSED 2026-12-31 — too small to matter: Two other limits already cover it.
+- (am) The prompt's content is unguarded (`docs/decisions.md` 2026-08-31).
+  → CLOSED 2026-12-31 — fixed in the code: Tests now check the key paragraphs, their order and their number.
+- (ap) The vocabulary primer's reopen condition for write-scope vocabulary (`docs/decisions.md` 2026-08-30)
+  has no follow-up.
+  → CLOSED 2026-12-31 — out of date: Coach has been writing for months without needing it.
+- (at) Repoint stale code comments and the "agent-layer #N" / "LOCKED #N" labels in code to the new
+  A-numbers and sections (`docs/features/agent-layer.md`'s mapping table bridges them until then). Stale
+  comments include `AgentLoop.swift:4`, `WriteCommandExecutor.swift:22–25,40–41,44`,
+  `WriteCommand.swift:22–23,26`, `ConfirmedAgentWrite.swift:181`, `CoachSystemPrompt.swift:48–54`,
+  `AgentTurn.swift:7–8,17–18,43–44`, `AgentRetention.swift:17`, `CoachModel.swift:237–238,815`. Code comments
+  that cite OLD SECTION NAMES of agent-layer.md: `WriteCommand.swift:4, :34`; `WriteCommandExecutor.swift:5`;
+  `LLMProvider.swift:39`; `GoldenSet.swift:6`; `Models/AgentMemory.swift:13`; `BackupCouplingGuardTests.swift:103`.
+  Coach's lock labels in code and tests (L1–L19, "LOCKED #12", "LOCKED #13" — Coach's, not routines.md's
+  #13), which `docs/features/coach.md`'s mapping table bridges to C1–C19 until then. And the eight unprefixed
+  5.3c labels in code, which now resolve to the wrong main-series items: "(b)" at
+  `ConfirmedAgentWrite.swift:321, :344, :428, :468`; "(c)" at `CoachView.swift:349` and
+  `AgentConfirmedRowTests.swift:4`; "(d)" at `ConfirmedAgentWrite.swift:584` and `WriteToolExecutor.swift:382`.
+  → CLOSED 2026-12-31 — too small to matter: Notes for developers only; a table already links old to new.
+- (av) Rename `testTransientError…` / `testPermanentError…` in `AgentLoopTests` (cosmetic).
+  → CLOSED 2026-12-31 — too small to matter: Names only.
+
+**Found 2026-10-05, the coach.md restructure (R3)** — each is a Known issue in `docs/features/coach.md`.
+- (az) The Coach tab TITLE is not accent-tinted (the icon is); revisit only if it reads wrong on device.
+  → CLOSED 2026-12-31 — too small to matter: Purely cosmetic, and iOS offers no simple way.
+- (bb) A live one-tap ACT starter — deferred when the inert ACT group was removed (C12).
+  → CLOSED 2026-12-31 — too small to matter: Typing the request already works; a new idea can come later.
+- (bd) Stale code and test comments, and the redundant `-uitestClearAgentTurns`. Found by the R4 part 1
+  sweep: `FitLogTests/AgentProviderTests.swift:164` ("coach-scope-1"), `FitLogTests/GoldenHarnessTests.swift:15`
+  (a name-based destination), `Agent/CoachModel.swift:894` ("coach-scope-11"); the note-analysis card spoken
+  of as present (`Agent/AgentMemoryProvider.swift:9, :17`, `Agent/ConversationHistory.swift:24`,
+  `Agent/AgentLoop.swift:106, :110`, `Agent/CoachModel.swift:9, :23, :86`, `Utilities/UITestSeed.swift:49`,
+  `FitLogTests/AgentLoopBoundsTests.swift:372`, `FitLogTests/CoachTurnTests.swift:9`); "uncalled"
+  (`Models/AgentMemory.swift:19`, `Repository/WorkoutRepository.swift:1123`); `Agent/FeedbackExport.swift:29, :31`
+  ("RETENTION IS UNIMPLEMENTED … not yet built"). From R3: `CoachModel.swift:23–24` (six states, consent
+  unreachable), `:98–101` and `:135–137` (paused line "as reason/reasonFollowUp"), `StreamingTapProvider.swift:10`
+  ("the card"), `CoachView.swift`'s input-focus comment (mechanism "unverified" — device-verified
+  2026-09-18), `CoachScreenshotTests.swift:29–36, 397–400` (the old test name). Every `-uitest…` launch now
+  empties the store, so `-uitestClearAgentTurns` is redundant. From R4 part 2, weak pointers into the slimmed
+  docs: `FitLogUITests/CoachInputFieldUITests.swift:16` and `FitLogTests/VoiceNoteStoreTests.swift:68` (their
+  device-signoff sections are now archive-only), `Repository/WorkoutRepository.swift:674` (a bare
+  `docs/roadmap.md` pointer for note analysis).
+  → CLOSED 2026-12-31 — too small to matter: Comments only; fix them when a file is next changed.
+
+**Found 2026-10-06, the (aw) fix**
+- (bl) One shared screenshot capture helper with the no-system-alert check, used by all 18 screenshot test
+  files — only `CoachScreenshotTests` has the check today. Owner: `docs/features/notifications.md` (the
+  check's reason) and the UI-test suites.
+  → CLOSED 2026-12-31 — too small to matter: A bad picture is easy to see and take again.
+
+**Found 2026-11-07, the move to the new development Mac and its first gate**
+- (lx) The analytics screenshots skip from 07 to 09 — there is no `analytics-08` (ui-reviewer, 2026-11-07,
+  unscored). Owner: `docs/features/analytics.md`.
+  → CLOSED 2026-12-31 — too small to matter: A gap in file numbers only.
+- (ly) TOOLING — Python: non-login shells may still find the system Python 3.9, which breaks `/brief` — see (hn).
+  Owner: `.claude/commands/brief.md`.
+  → MERGED 2026-12-31 into (hn).
+
+**Found 2026-11-07, the file-size check's two reviews**
+- (mb) TOOLING — a Swift file path containing a newline splits its sizes record, so that file escapes measurement (`scripts/check-file-sizes.sh` ~:82; scored 5). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: Nobody names files like that.
+- (mc) TOOLING — the real run repeats `run_check`'s counts-to-exit logic instead of calling it, so the self-test never covers that copy (`scripts/check-file-sizes.sh` ~:309; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: A tiny gap in a tool of the project.
+- (md) TOOLING — step 4g relies on `$ROOT` set by 4e, as 4f does; run in its own shell it exits 127, a false red (`.claude/agents/verify-fitlog.md` ~:556; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: The gate always runs the steps together.
+- (me) TOOLING — the self-test's fixture repos still read some global git settings (`core.excludesFile`, `core.fsmonitor`), a possible false red (`scripts/check-file-sizes.sh` ~:202; scored 3). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: It would only give a false alarm, which is easy to see.
+- (mf) CLAUDE.md's file-size bullet doesn't say that a ceiling raise is committed with `GATE_OVERRIDE=1` (the gate always fails it under rule f), nor that a new entry follows the same rule (CLAUDE.md ~:57; LOCKED wording, the operator's call; scored 2). Owner: `CLAUDE.md`.
+  → CLOSED 2026-12-31 — too small to matter: Very rare, and the operator decides it anyway.
+- (mh) TOOLING — the ignored-file self-test covers only a direct child ignored by name: no nested file, no folder ignored as a whole, no test root (`scripts/check-file-sizes.sh` ~:321; scored 5). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: A tiny gap in a tool of the project.
+- (mi) TOOLING — the self-test passes its own root list (`ST_ROOTS`), so a typo in the real `SYNC_ROOTS` isn't caught (`scripts/check-file-sizes.sh` ~:222; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+  → CLOSED 2026-12-31 — too small to matter: The folder names are right today.
+- (mj) CLAUDE.md's "Every Swift file is measured" doesn't mention that git-ignored files outside the folders Xcode compiles are left out (CLAUDE.md ~:57; LOCKED wording, the operator's call; scored 4). Owner: `CLAUDE.md`.
+  → CLOSED 2026-12-31 — too small to matter: Wording only; the script behaves as wanted.
+
+**Found 2026-11-08, the readiness rubric, the phone checks and the plugin review**
+- (ml) TOOLING — swift-lsp: SourceKit-LSP officially supports Swift Package Manager projects; an Xcode project needs a build server (`buildServer.json`), which FitLog lacks — check how well cross-file features (find references, definitions) work in the Writer.
+  → CLOSED 2026-12-31 — too small to matter: A tool idea with no known problem.
+- (mm) No screenshot shows the rising note, the HRV week reason, or a one-night note in place of the green reason (ui-reviewer, the 2026-11-08 capture).
+  → CLOSED 2026-12-31 — too small to matter: Tests check the words; pictures are extra.
+- (mn) `readiness-11` cuts the "How readiness works" sheet partway into paragraph 7, so no picture shows paragraphs 8–9, including the new safety line.
+  → CLOSED 2026-12-31 — too small to matter: The text is in the app; only the picture is cut.
+- (mp) "How readiness works" paragraph 2 doesn't say that 3–9 bpm below usual is also normal (`Utilities/ReadinessVerdict.swift` ~:665; approved wording, the operator's call; scored 4).
+  → CLOSED 2026-12-31 — too small to matter: The operator approved the text, and it misleads nobody.
+- (mq) The rising note joins two clauses with " · " (`Utilities/ReadinessVerdict.swift` ~:554); reviewers noted it against the separator rule; approved wording, the operator's call (scored 3).
+  → CLOSED 2026-12-31 — too small to matter: The operator approved this text; punctuation only.
+- (mt) `ReadinessRubric.dailyValues` re-implements the strain reading's window (`Utilities/ReadinessRubric.swift` ~:225 against `Utilities/Readiness.swift` ~:805; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Tidiness only; the results are the same.
+- (mu) `Utilities/ReadinessVerdict.swift` grew from 410 to 561 lines, past the 500 soft limit (scored 1).
+  → CLOSED 2026-12-31 — too small to matter: 564 lines, far below the hard limit of 1,000.
+- (mw) The rising rule's "at least 4 of 7 days" can never be the deciding limit (4 of the last 5 days always lie within the 7), so it can't be tested on its own — simplify it or document it (the build, unscored).
+  → CLOSED 2026-12-31 — too small to matter: It has no effect, so it harms nothing.
+
+**Found 2026-11-09, F3's investigation, reviews, capture and gate**
+- (nf) No test of `ReadinessRefresh.run` with a run already in flight (scored 3).
+  → MERGED 2026-12-31 into (mz).
+- (ng) HK16's "night histories" also covers wrist temperature, which reads `sleepDayHistory`, not `nightHistory`; the figures are the same today (`docs/features/healthkit.md` ~:156; scored 2).
+  → CLOSED 2026-12-31 — too small to matter: Wording only; the figures are the same.
+- (nh) Comments at `Utilities/HealthKitManager.swift` ~:22 and ~:50 still say TodayView writes the record (scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Comments only.
+- (ni) The night measure filters and sorts all samples for every stretch, and the unions are computed twice; one sorted pass would do (`Utilities/ReadinessNightHeartRate.swift` ~:31; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: No one will notice the time.
+- (nk) `readiness-17` shows the "Allow heart rate" line beside a resting-heart-rate value, which a real un-asked user can't have — the fixture sets the flag over the green variant (ui-reviewer, the gate of 2026-11-09).
+  → CLOSED 2026-12-31 — too small to matter: The picture is only for the heart rate line.
+
+**Found 2026-11-09, the alternation helper's investigation, review, captures and plants**
+- (nn) The due card goes stale after a routine entry's variation is changed in Settings, a sheet over Today, until Today reappears or the app returns to the foreground (`Views/TodayView.swift` ~:642; scored 6).
+  → MERGED 2026-12-31 into (no).
+- (nr) No test for duplicate routine entries, or for a tie below a winning best score (`FitLogTests/RoutineDueTests.swift` ~:49; scored 3). Left open by the Runner's pilot (feature file, operator-approved 2026-11-15): a plant for "a tie below a winning best score" would go RED only for some dictionary orders, so it cannot be a deterministic proof; for "duplicate routine entries", `entryPairs` returns a Set, so the type may already guarantee it — it needs a look before anyone writes a test.
+  → CLOSED 2026-12-31 — too small to matter: One can't be tested reliably, the other is impossible by design.
+- (ns) RT15 says the + menu lists every routine; it lists only routines with entries (`docs/features/routines.md` ~:210; LOCKED wording, the operator's call; scored 2).
+  → CLOSED 2026-12-31 — too small to matter: Wording only; the app does the sensible thing.
+- (nu) Two routines with identical exercise-and-variation pairs (for example a copied routine) tie on every workout, so the first is always due — as specified (`Utilities/RoutineDue.swift` ~:52; scored 3).
+  → CLOSED 2026-12-31 — out of date: It works as the operator decided; two equal routines can't be told apart.
+- (nv) The due card is worked out at refresh time, so Today left open across midnight keeps yesterday's card and its finished-today hide until a refresh; extends (jo) (`Views/TodayView.swift` ~:634; scored 3).
+  → MERGED 2026-12-31 into (jo).
+- (nx) `testDue_tieKeepsTheRoutinesOrder` can't catch a tie broken by name, because its routines' names and order agree (/plant P9 stayed green) — rename them so the two orders differ.
+  → CLOSED 2026-12-31 — too small to matter: Only a test's choice of names; the app's order is right.
+- (ny) Today offering every candidate is guarded only by the UI test `testRoutineDue_todayOffersOnlyTheDueOne_andTheMenuListsItFirst`, not by a unit test (/plant P7 stayed green against the unit test; unscored).
+  → CLOSED 2026-12-31 — too small to matter: The behaviour already has a test.
+
+**Found 2026-11-15, the Runner's pilot, slice 1 ((np)) — the review**
+- (ob) The new test's precondition checks use a map built by hand (`twoRoutines` plus Dumbbell Plus), not the one `todaysOffer` builds from the entries; only the final `offer(...)` assertion runs the real path, so the two could drift if the fixtures change (`FitLogTests/RoutineDueTests.swift` ~:213; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Test tidiness only; the final check runs the real code.
+- (oc) The new test's comment says the workout is "nobody's last-done on a Monday"; it means no last-done for any of Monday's candidates — it is Dumbbell Plus's (`FitLogTests/RoutineDueTests.swift` ~:203; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (od) The new test's comment names no PLANT label, unlike its siblings in the section (PLANT P1–P6, P8) (`FitLogTests/RoutineDueTests.swift` ~:201; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+
+**Found 2026-11-15, the Runner's pilot, slice 2 ((nq)) — the review, two rounds** ((og) was met in the slice itself — see "Closed follow-up labels")
+- (oh) Some of the P3 test's precondition checks use hand-built inputs: the `todaysRoutines` call takes exercise counts typed by hand, and `everyRoutine` is `twoRoutines` plus Accessories and Rows rather than the map `todaysOffer` builds from the entries. Only the `offer(...)` assertions run the real path, so the preconditions could drift from it if the fixtures change — the same pattern as (ob) (`FitLogTests/RoutineDueTests.swift` ~:266–271; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Test tidiness only, the same as (ob).
+- (oi) The two new tests' comments name no PLANT label, unlike most of their siblings in the section — the same as (od) for slice 1 (`FitLogTests/RoutineDueTests.swift` ~:228, ~:248; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (oj) Two new assertion-message lines are longer than any other line in the file — the review measured about 130–140 characters at round 1's lines 245 and 276; after the fix-up they are at ~:245 and ~:285. Cosmetic only (`FitLogTests/RoutineDueTests.swift`; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Looks only; no effect on the app.
+- (ol) The P3 test's comment ends with a wrong explanation: "(With one such workout, the scan would not stop early and the answer would not change.)" With one non-today workout and the `candidateIDs.contains(id)` check deleted, the scan DOES stop early — that workout fills one slot and Barbell's Nov 4 fills the second, so the loop breaks before Dumbbell's Nov 2 workout; Dumbbell then looks never done and is offered, so the answer stays the same, but by accident. Comment wording only (`FitLogTests/RoutineDueTests.swift` ~:254; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: A comment only; the test itself is right.
+
+**Found 2026-11-15, the Runner's pilot 2, slice 1 ((oa)) — the review**
+- (om) The new test's comment labels its plant "PLANT (pilot 2, P1)", and the same file already has a different "PLANT P1" (the match uses ≥ 0.4, ~:71, from the original RT15 feature). The "(pilot 2, …)" qualifier tells them apart, but a reader searching the file for "P1" finds two different plants. Comment wording only; what the test checks is unaffected (`FitLogTests/RoutineDueTests.swift` ~:233; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+
+**Found 2026-11-15, the Runner's pilot 2, slice 2 ((of)) — the review**
+- (oo) The new test's doc comment ("the scan reaches both, so Dumbbell is the least recently done") and its final assertion message ("still uses the older workouts' matches", plural) say more than the test proves: the assertion would hold the same way if the scan reached only Barbell's Nov 4 workout (see (on)). Neither one says that the oldest match is not checked. Comment and message wording only (`FitLogTests/RoutineDueTests.swift` ~:295, ~:331; scored 2).
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (op) The new test adds its finished workouts already newest first, so on its own it does not check the sort inside `dueRoutine`. Other tests in the file catch a dropped sort (`testDue_leastRecentlyDoneWins` goes RED), and the order matches the app's real input (TodayView's @Query sorts by startedAt, reversed). Noted for completeness only (`FitLogTests/RoutineDueTests.swift` ~:311; scored 1).
+  → CLOSED 2026-12-31 — too small to matter: Another test already checks the sorting.
+
+**Found 2026-11-15, settling (lw) — the build and its gate**
+- (or) R4 PART 5 EVIDENCE, extending (em) and (it): at this slice's gate ui-reviewer returned CONSISTENT after 32 seconds (20:18:54–20:19:26), opened one screenshot (`analytics-07`) and only searched the code for every other screen; and on 2026-11-15 it called the unchanged (lw) code VIOLATIONS FOUND in one gate and CONSISTENT in six. Owner: `.claude/agents/ui-reviewer.md`.
+  → CLOSED 2026-12-31 — out of date: Evidence for a job that was built on 2026-11-16.
+
+**Found 2026-11-15 and 2026-11-16, R4 part 5 slice A — three reviews, two probes, the gate**
+- (ot) `scripts/check-ui-review.sh` matches the block to the prose by COUNT only: a finding described one way in the prose and another way in the block is valid (review round 3, R3-3, scored 10).
+  → MERGED 2026-12-31 into (pc).
+- (ou) Only the ❌ character counts as a finding mark; a finding marked another way is not counted (review round 2, N9, scored 7).
+  → MERGED 2026-12-31 into (pc).
+- (ov) Small items in `scripts/check-ui-review.sh`: awk's stderr is merged into parsed output; a byte substring can split a UTF-8 character in a reason; a missing report leaves an earlier `.result` beside the path; a `--since` beyond the integer range is taken as valid; cosmetic inconsistencies between the script and ui-reviewer.md (review rounds 1 and 3: F9, F11, R3-5, R3-6; each scored 3 or 4).
+  → CLOSED 2026-12-31 — too small to matter: Each is tiny and rare, in a tool only.
+- (ow) R4 PART 5 EVIDENCE, extending (em), (it) and (or): at slice A's gate ui-reviewer took 50 seconds (00:09:28–00:10:18), opened 3 of 122 screenshots and spot-checked the code by search; it did not look at Coach, Routines, Settings, Progress or Readiness. The new report shows this on every gate; slice B makes coverage a rule. Owner: `.claude/agents/ui-reviewer.md`.
+  → CLOSED 2026-12-31 — out of date: Evidence for a job that was built on 2026-11-16.
+- (ox) In the Claude desktop app the Agent tool has no `run_in_background` setting and ran ui-reviewer in the background, while `gate.md` asks for two foreground calls (a probe, 2026-11-15). The gate still waited for both. Owner: `.claude/commands/gate.md`.
+  → CLOSED 2026-12-31 — too small to matter: The check still waits for both results, so nothing goes wrong.
+- (oy) There is no repair step: a report that is not valid costs a whole gate run. Count how often it happens, from the `reason=` lines; add a repair step only with numbers (operator decision, 2026-11-15).
+  → CLOSED 2026-12-31 — too small to matter: A counting note; the later lost runs had another cause, already fixed.
+
+**Found 2026-11-16, R4 part 5 slice B — two reviews, the gate and the probe**
+- (oz) A full re-shoot of the screenshots makes every one required in ONE reviewer run; whether one reviewer can open about 122 is not measured, and it may stall (review round 2, N3, scored 7). Settle it with (pb).
+  → MERGED 2026-12-31 into (pb).
+- (pa) Small items in the floor's code: an unmerged screenshot during a merge is not required; gate.md step 3a's "a `required=` line" is not anchored to the line start; files marked assume-unchanged or skip-worktree are invisible; an unreadable changed PNG is treated as absent; no self-test sample for a copied file or an unmerged record; cosmetics (reviews: N1, N2, N4–N7, F5, F7; each scored 1 to 6).
+  → CLOSED 2026-12-31 — too small to matter: Each needs an unusual setup, in a tool only.
+- (pd) ui-reviewer asked whether the cut-off Today title line in `home-08` is intended; the operator answered yes (2026-11-16). Write that rule into the owning feature doc, with the operator's approval of the wording, so the reviewer stops asking.
+  → CLOSED 2026-12-31 — fixed in the code: The rule is now in the History guide.
+
+**Found 2026-11-18, the Runner's version-2 pilot, slice 1 ((nl)) — the review**
+- (pe) The new P1 unit test, `testRefreshGate_reportsRunning_fromTheFirstOperationThroughEveryQueuedRerun`, can HANG instead of failing: its helper's `abandon` covers only the guarded steps, while steps 3 and 5 `await gate.run(…)` straight from the test and step 6 awaits the first run's task. A broken gate that runs a call made during a run at once instead of queuing it, or never clears its queued operation, leaves an await that never returns, and the repo sets no test time limit, so the unit run hangs rather than turning RED. Every P1 break that leaves the queue working does turn the test RED, and the older queue-and-coalesce test covers the queue (`FitLog/FitLogTests/ReadinessNightTests.swift`; review round 1, R1-1, scored 2).
+  → CLOSED 2026-12-31 — too small to matter: Only happens on broken code, and a hang is noticed too.
+- (pf) The P3 UI test's half after the tap, in `testDetailNotRefreshing_refreshButtonIsBack`, proves little: without the hold switch a fixture refresh starts and ends in one main-actor turn, so the spinner is never drawn and the checks pass at once. A view that draws the spinner but never swaps it back when the refresh ends would stay green; no test covers the move from spinner back to arrow on screen. `docs/features/healthkit.md`'s guard line "and both again once a tapped refresh ends → testDetailNotRefreshing_refreshButtonIsBack" overstates it — a doc fix is a new gated slice (`FitLog/FitLogUITests/ReadinessScreenshotTests.swift`; review round 1, R1-2, scored 2).
+  → CLOSED 2026-12-31 — too small to matter: Test gap about a spinner only.
+
+**Found 2026-11-19, Settings — safe confirmations and honest weight fields, slice 1 ((bp)) — the review**
+- (pg) In `testRestoreFromFileConfirmDark`, the check that Cancel opens no file picker watches for only 3 seconds, while the companion test that proves Restore DOES open the picker allows 1 s + up to 10 s. If a defect made Cancel open the picker and the picker took longer than 3 s to cover the row (a slow simulator under the full suite), the check would pass when it should fail. Fix: give the negative check a window at least as long as the positive one, e.g. `UITestWait.nav` (`FitLog/FitLogUITests/SettingsScreenshotTests.swift`; review round 1, R1-R1-1, scored 4).
+  → MERGED 2026-12-31 into (pm).
+
+**Found 2026-11-19, Settings — safe confirmations and honest weight fields, slice 2 ((kp), (kq), (kr), (ks), (cb), (dj), (ku)) — the review**
+- (pi) In `testEmptyBarField_hintIs45InLbs_and20InKg`, an assertion message claims "the empty entry was left as typed", but the assertion does not check that: `XCUIElement.placeholderValue` returns the placeholder whatever text the field holds, so a unit change that refilled the cleared field (say with "20.5") would still pass both placeholder checks and the final reopen check. The unit test `testUnusableEntries_saveNothing_andAUnitChangeLeavesThemAsTyped` (text == "") does pin the behaviour, so only the UI test's claim is wrong; the hint (P11) is properly guarded (`FitLog/FitLogUITests/BarWeightUnitFlipUITests.swift`; review round 1, R1-F2, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: A message only; another test covers the behaviour.
+
+**Found 2026-11-19, Settings — safe confirmations and honest weight fields, slice 3 ((kt)) — the review**
+- (pj) The Body Weight field's comma rule (P12) is checked only in its logic type: `BodyWeightFieldTests.testComma_enablesLog_andLogs80Point5Kg` turns RED if `BarWeightField.usableNumber` stops accepting a comma or `canLog` stops using it, but no test types a comma on screen. If the view replaced `.disabled(!bodyWeight.canLog)` with a parse of its own, say `Double(bodyWeight.text) == nil`, a comma would leave Log disabled and every test would stay green; the UI test types only "180" (`FitLog/FitLog/Views/SettingsView.swift`, `FitLog/FitLogUITests/BodyWeightFieldUITests.swift`; review round 1, R1-F1, scored 3). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (pm).
+- (pk) A UI test's teardown taps the recorded Weight Unit segment to put the unit back but never checks that it ended up selected, so a tap that missed would leave the next suites in lbs and nothing would report it — against the review rule that a helper confirms its result. Two sites: `FitLog/FitLogUITests/BodyWeightFieldUITests.swift` (new in this slice) and slice 2's `FitLog/FitLogUITests/BarWeightUnitFlipUITests.swift`, which uses the same pattern (review round 1, R1-F3, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The clean-up now fails the test if the unit was not put back.
+- (pl) Two wording problems in `docs/features/settings-export.md`: in "Rules for changing it", the sentence "`logWeight()` takes its kilograms only from `BodyWeightField.takeKilogramsToLog()`; that the button's wiring does → the UI test above" is a fragment; and the parent Profile bullet still carries the Bar Weight details ("typed in the display unit and stored in kg as `barWeightKg` (default …), with the unit beside it") although Bar Weight now has its own sub-bullet — and since Body Weight also shows its unit beside it, "with the unit beside it" reads as if it covered both fields. Every factual claim is true of the code (review round 1, R1-F4, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: One is already rewritten; the other is wording only.
+
+**Found 2026-11-19, the Settings redesign, slice 1 (the main screen, Body Weight, Developer Tools) — the reviews**
+- (pn) SE3's status line, inside `docs/features/settings-export.md`'s Locked decisions, still says the export's bare `try?` is at `SettingsView` ~:1197; after the move it is at about :923, and "Known issues" already says ~:923, so the two disagree. A Locked-section line: the operator's to change (review round 1, R1-F2, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (bv).
+- (po) `docs/features/healthkit.md`'s denied-access lock status line (in its Locked decisions, not HK8) still says "the Settings card reads the same derivation"; Settings now has an "Apple Health" row. A Locked-section line: the operator's to change (review round 1, R1-F3, scored 2). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: One word in a guide.
+- (pq) Three test names still describe the old cards: `testSettingsCardEmptyAndAdd` (`CustomExercisesScreenshotTests.swift`, now a row), `testFeedbackExportCard` (`FeedbackExportScreenshotTests.swift`, now a group on Developer Tools) and `testAgentKeySectionStates` (`AgentKeyScreenshotTests.swift`, now a group). The feature's decision 20 says a test whose premise changed is renamed and declared; what they check is unchanged, so this is cosmetic (review round 1, R1-F6, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: Names only; what they check is right.
+- (pr) No UI test reads the Health line of the Health and Privacy footnote on screen: decision 7's first line is pinned only through `SettingsRowValues.healthFootnote`, so the view could drop or swap that Text and nothing would turn RED; only the App Lock line is checked on screen (`FitLog/FitLog/Views/SettingsView.swift`; review round 1, R1-F7, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (pm).
+- (pt) In `pickSettingsMenuOption`, a menu item that disappears during the settle wait is not tapped-and-noted as the helper intends: every tap form resolves the element again, so XCUITest fails inside the helper with "no matches", and in the three suites with `continueAfterFailure = false` the test stops before the evidence note is written. The test still goes RED; only the evidence is lost (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 2, R2-F2, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: The test still fails as it should.
+- (pu) `pickSettingsMenuOption`'s comment says each try taps a different way (the element, its centre, its left quarter); `item.tap()` normally taps the element's centre, so tries 1 and 2 usually tap the same point (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 2, R2-F3, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (pw) A changed helper comment, repeated in `GoldenSetScreenshotTests.swift` and `FeedbackExportScreenshotTests.swift`, states as fact that a row below the fold is not in the tree XCUITest reads until the list is scrolled to it; that was not measured, and a List can keep a just-below-the-fold cell loaded. The code handles both cases; only the comment overstates (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 3, R3-F2, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (px) `openSettingsScreen` on a list already scrolled past its row: `bringOnSettingsScreen` first drags toward the end up to 24 times — the wrong way — before dragging back toward the top, up to about 48 drags. It still arrives or fails; no current caller reaches this path (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 3, R3-F3, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: Costs seconds at most, and no test uses that path.
+- (py) `testBackupDataCardDark` and `testCoachUsageCardDark` end with `closeSettings()` while on a pushed page, which has no Done; the helper's `if done.waitForExistence(timeout: 2) { done.tap() }` skips quietly and the test ends with Settings open — harmless, since every test relaunches, but a helper step that does not confirm its result. `CoachDataScreenshotTests` goes back first (`FitLog/FitLogUITests/SettingsScreenshotTests.swift`; review round 3, R3-F4, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: Harmless, since every test starts the app again.
+- (pz) `settingsScreenTop` quietly falls back to the window's top edge when none of its five hardcoded screen titles gives a bar in the top half of the window; `isOnSettingsScreen` then counts an element under the Settings bar as on screen, and nothing fails or logs it. A renamed title, or a caller on a pushed screen not in the list (Routines, Custom Exercises, Readiness detail), would make every walk and bring-on-screen check there pass without checking. No current caller reaches it (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 4, R4-F1, scored 4). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: No test uses it that way today.
+- (qa) Two sentences of the changed `isOnSettingsScreen` comment cannot be confirmed from the tree: "the earlier version measured against the lowest bar of the whole tree" describes round-3 code that was never committed, and "in the same gate SettingsScreenshotTests found both headers and their pictures show them at the top" ties the committed pictures to the gate, though a capture run wrote them earlier (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 4, R4-F3, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (qb) `settingsScreenFacts` reads the window frame and the Settings bar's top again after `isOnSettingsScreen` has failed, so the failure message may not show the values that failed the check if a bar or the list was still moving. It gives the evidence, not the verdict (`FitLog/FitLogUITests/ScreenshotVisibility.swift`; review round 4, R4-F4, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: The result is right; only the explanation may differ.
+
+**Found 2026-11-20, the Settings redesign, slice 2 (the Coach screen) — the review**
+- ~~(qc) The blocked-command redirect strings in `Agent/WriteCommand.swift` (~:120–128) name Settings paths that no longer exist: "Settings → Coach Usage → Monthly limit" (now Settings → Coach → Usage) and "Settings → Coach Data → Delete All Coach Data" (now Settings → Coach → Data); slice 1 had already left "Settings → Security → App Lock" and the two "Settings → On This Device → …" paths stale in the same place. No user sees them today — (ak): no production path delivers a redirect string to the model — and the file is outside the feature's fence (`FitLog/FitLog/Agent/WriteCommand.swift`; review round 1, R1-F2, scored 2). Owner: `docs/features/agent-layer.md`.~~ ✅ CLOSED (2026-12-30, coach-finds-things-and-talks, slice 5, ce195cb) — the five redirect lines name today's Settings, and Coach holds them in its list of what it cannot do (in the first system message).
+  → CLOSED 2026-12-31 — fixed in the code: Already struck out and closed on 2026-12-30.
+- (qe) The new Coach-screen UI test checks that the Usage, Memory and Conversation footnotes exist, not which group they sit under, so a footnote moved to another group on the same screen would still pass. P7 asks only that the footnote is on the screen (`FitLog/FitLogUITests/SettingsCoachScreenUITests.swift`; review round 1, R1-F4, scored 2). Seen again 2026-11-20 (the Settings redesign, slice 3, review round 1, R1-F4, scored 1): the Backup and Restore screen's test finds each footnote's exact text anywhere on the screen, not under its own group, so a Back Up footnote moved under Restore (or the reverse) would still pass; a changed wording still turns it RED (`FitLog/FitLogUITests/SettingsBackupScreenUITests.swift`). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (pm).
+- (qf) A few doc and comment texts still use the old card name "Coach Usage": the "Does not own" bullet of `docs/features/settings-export.md` ("Coach Usage and Coach Spend → agent-layer.md "Consent and spend"" — it points to the right mechanism, so wording only), and comments that name the Settings "Coach Usage" card at `FitLog/FitLog/Utilities/UITestSeed.swift:186` and `FitLog/FitLog/Utilities/UserDefaultsKeys.swift:36` (review round 1, R1-F5, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: Wording only, and it points to the right place.
+
+**Found 2026-11-20, the Settings redesign, slice 3 (the Backup and Restore screen) — the reviews and the Writer**
+- (qi) A unit-test doc comment names the old owner of the entry-point check: `FitLogTests/BackupRestoreAllOrNothingTests.swift` ~:1108 says "`SettingsView.restoreAllowed()` calls exactly this", but `restoreAllowed()` now lives in `SettingsBackupView`. The same pattern as (dh), at a site (dh) does not list. Comment-only (review round 2, R2-F1, scored 1). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: A comment only; the check itself is in place.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 8 (Coach's base prompt gains the operator's tone paragraph, after the brevity paragraph, and arithmetic paragraph, after the earlier-answers paragraph; the exercise paragraph now has `resolve_exercise`, `resolve_routine` and `find_workouts` find an exercise, a routine or a workout, and the date paragraph passes a named day to `find_workouts` instead of Coach resolving it; fifteen paragraphs; `coach-scope-17`; `CoachPromptToneAndArithmeticTests`, `AgentHealthPromptTests`, `CoachPromptEarlierAnswersTests`, `AgentLayeringTests`) — the feature's record edit and the reviews**
+- (f907) Whether Coach keeps quiet around a card and after Confirm, sounds natural, and uses the finders and the calculator, never its head, is the model's behaviour and in no test; the feature's phone checks (`docs/device-signoff.md`, coach-finds-things-and-talks) try it, and the golden set has no case for the three new tools (`calculate`, `find_workouts`, `resolve_routine`). (The feature's record edit, slice 8; unscored, for the operator.) Owner: `docs/features/agent-layer.md`; the golden set, `docs/testing-the-agent.md`.
+  → MERGED 2026-12-31 into (ao).
+- (f908) FitLog/FitLog/Agent/AgentLoop.swift — This slice made a code comment wrong. dateAnchorMessage's doc comment says the base prompt's rule for the date anchor is "resolve relative days, don't guess, match yyyy-MM-dd against tool results". Since coach-scope-17 the base prompt says the opposite: pass the user's words to find_workouts and "Do not resolve a relative day yourself." A builder reading the loop would get the wrong rule. It is a comment only; no behaviour changes. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: Only a comment; nothing the user sees.
+- (f909) docs/features/agent-layer.md — The new guard entry in the invariants list is labelled "Decisions 20–23 (coach-scope-17)". Those numbers are the feature file's section-2 decision numbers, and the feature file is not in the repository. Decision numbers start again in every feature, so a reader of agent-layer.md can't tell which decisions are meant. The entries next to it are labelled by prompt version and content. The record round's decisions.md entry may give the numbers a home, but the label alone points nowhere today. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Wording of one label in a document.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 7 (a question the user stopped comes back: a typed turn stopped before any text puts its question back into a blank input field with the line "Stopped — your question is back in the box." (or "Stopped." when newer text was in the field, never overwritten); a stop after text keeps the partial answer with "Stopped before finishing — this is the partial answer."; a stopped follow-up that left nothing, or a stop that left only a card or a Health ask, shows no line; the keyboard stays down after every stop; a stop while the provider's stream is read now ends the turn `cancelled`, not `completed` (`AgentLoop.performRound`); `Agent/CoachModelStopped.swift`, `Views/CoachView.swift`; the UI-test state `-uitestCoachStopBeforeAnswer`, the pictures `coach-33-stopped-question-back-dark` (new) and `coach-08-cancelled-dark` (taken again); `CoachStoppedQuestionBackTests`) — the reviews**
+- (f906) docs/features/coach.md — Stale known issue: "Missing tests: … a cancel's partial text …" still lists the cancelled partial answer as untested. This slice adds `CoachStoppedQuestionBackTests.testStopAfterText_keepsThePartialAnswerWithItsLine`, and the invariant list (line 930) dropped its "Partial text kept → NO GUARD". (score 2)
+  → CLOSED 2026-12-31 — too small to matter: One stale phrase in a document.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 6 (the card speaks: every write tool's result that puts up a card (status `awaiting_confirmation`) carries one more key, `instruction` — Coach writes nothing more, or one short sentence about what it assumed or matched, never restates the card and never says anything is saved before Confirm — added by one function, `AgentCardInstruction` (`Agent/AgentCardInstruction.swift`), at `WriteToolExecutor.execute`, the one place every write tool's result passes, so a write tool added later carries it too, and a refusal or the empty-workout choice gains nothing; the continuation signal after Confirm now says, when the request is fully done, "write NOTHING: reply with no text at all and propose nothing."; a follow-up with no text, no card and no Health ask shows nothing and ends completed; `AgentCardInstructionTests`, `CoachSilentFollowUpTests`, `CoachCardsNoteSendTests`) — the reviews and the slice's writer**
+- (f900) FitLog/FitLog/Agent/AgentLoop.swift — A stale comment. `AgentTurnInput`'s doc still says a continuation makes the model propose the next step 'or says the task is done and stops'. After decision 17 the signal tells Coach to write nothing when the request is done. The header comment of `FitLogTests/AgentContinuationTests.swift` (line 7) has the same old wording. Neither was updated; only code comments are affected. (score 2) — review finding R6-1:F2, HOW OFTEN 2 × HOW BAD 1.
+  → CLOSED 2026-12-31 — too small to matter: Only comments; nothing the user sees.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 5 (Coach's first system message now ends the app's-things block, after an empty line, with the list "WHAT YOU CANNOT DO" and twelve "I can't" lines, each naming the place in today's Settings or the screen where the user does it (constants in `Agent/CoachLimits.swift`); the five blocked write commands (disable App Lock, restore/replace a backup, undo a restore, erase Coach data, raise the spend cap) take their redirect lines from the same constants and stay blocked with no tool; coach.md C15 amended (operator-approved 2026-12-30); `CoachLimitsTests`, `AgentThingsTests`, `AgentWriteSlice2Tests`) — the reviews**
+- (f898) docs/features/agent-layer.md — The invariants list is not updated for this slice. It still says the offered write tools excluding the blocked commands (A42) has 'NO GUARD', although the new AgentWriteSlice2Tests.testBlockedOps_haveNoWriteTool now guards the blocked part. The list also doesn't name CoachLimitsTests (P10) for the limits list; that guard is mentioned only in 'System prompt and memory injection'. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: One stale line in a document.
+- (f899) FitLog/FitLog/Agent/WriteToolExecutor.swift — An app-code addition that no decision orders: a new read-only `commands` property on WriteToolExecutor, used only by the new test testBlockedOps_haveNoWriteTool. Harmless (it maps the private descriptor list), but it is app surface added to serve a test. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Harmless; the user never meets it.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 4 (Coach's first system message carries one description of the app's things, written by the app (`AgentThings`: the built-in exercises' names, the body areas and the four load kinds from the catalog, the variation limit from its constant), after the instructions and before the stored memories, never a message of its own; a custom exercise gets at most two variations on Coach's path — `create_custom_exercise` and `set_custom_exercise_dimensions` answer "An exercise can have up to two variations." and make no card; `list_exercises` no longer says to call it first, `add_entry` no longer mentions a continuation note, and the unknown-exercise-id line of `get_variation_trend` and `get_personal_records` points at `resolve_exercise`; `Agent/AgentThings.swift`, `Agent/CustomExerciseVariationLimit.swift`; `AgentThingsTests`, `AgentCustomExerciseVariationLimitTests`) — the reviews**
+- (f894) docs/features/agent-layer.md — Decision 24 says slice 4 updates the "Known issues" section of agent-layer.md, but it is untouched. Two lines are now stale. Known issue (ap) still treats the vocabulary primer as not built. The mapping table (line 2305) still says "Component #5 vocabulary primer | retired — measured, don't build". Yet the new code comment in CoachSystemPrompt.swift says "The vocabulary (#5) rides the same system message — the app's-things block". The doc and the code now disagree about whether #5 exists. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: Two stale lines in a document.
+- (f895) FitLog/FitLogTests/AgentVariationChoiceGuidanceTests.swift — No test pins two of decision 13's description edits. One is add_entry losing " (or a CONTINUATION note)": the "no CONTINUATION note" check covers log_set only. The other is list_exercises losing "Call this FIRST …". Undoing either edit would pass every test. Yet agent-layer.md line 1650 now states add_entry's ask rule "names no continuation note (A31)", and its guard list (line 2080) credits AgentVariationChoiceGuidanceTests with that rule. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Test tidiness; the wording is correct today.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 3 (Coach's fourteenth read tool, `resolve_routine`, with which the app matches a routine's name as the user said it (the same name, or with its spaces removed; else every word said matches a word of the name by sound or spelling, so a shared word such as "day" never matches alone); one routine is confident and comes as `list_routines` gives it, several are ambiguous and Coach asks, none says "No routine matches '{name}'."; the routine tools' descriptions say the id comes from `resolve_routine` or from `create_routine`'s reply, never picked from `list_routines`; the six built-in exercises carry their nicknames in `Resources/exercise-catalog.json` (`aliases`, `catalogVersion` stays 1), matched after the exact names and before the sound-alike step and reported as exact; agent-layer A28 amended; `Agent/AgentRoutineMatcher.swift`, `Agent/AgentToolRegistry+ResolveRoutine.swift`; `AgentRoutineMatcherTests`, `AgentRoutineMatchToolTests`, `AgentRoutineIdWordsTests`, `ExerciseCatalogAliasTests`, `ExerciseMatcherNicknameTests`) — the reviews and the feature's record edits**
+- (f889) FitLog/FitLogTests/AgentWorkoutFinderArgumentsTests.swift — The test name testSchema_findWorkouts_isLast_rightAfterCalculate_descriptionWordForWord now says something false: find_workouts is no longer the last read tool (resolve_routine is). The assertion message was updated but the name was not. Cosmetic: a misleading name in a test that still checks index 12 and the description word for word. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A test name only.
+- (f890) docs/features/agent-layer.md — The edited first paragraph of "Read tools" now has one line of about 190 characters ("the end of this paragraph; the fourteenth, `resolve_routine`, … returns `error`,"). The rest of the doc wraps at 120. Cosmetic, docs only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Line length in a document.
+- (f892) `docs/data-model.md`'s "Bundled catalog" pointer lists `ExerciseDefinition`'s fields without `aliases`; one line, the manual loop. (The feature's record edit, slice 3; score 1 = HOW OFTEN 1 × HOW BAD 1.) Owner: `docs/data-model.md`.
+  → CLOSED 2026-12-31 — too small to matter: One missing word in a document.
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 1 (Coach's twelfth read tool, `calculate`, does add, subtract, multiply, divide, percent_of, percent_change, sum, average and convert in the app as a pure function (`Agent/AgentCalculator.swift`); every result but convert's is rounded to one decimal, half away from zero, never minus zero; convert is the app's own `UnitConversion`, so 60 kg is 132.5 lbs, as every card shows; a division by zero, a change from 0 or no values answers "That can't be worked out."; a malformed call gets its line as `error`; `AgentCalculatorTests`) — the reviews**
+- (f884) docs/features/agent-layer.md — The doc says the unknown-operation line carries "{value} the operation as passed, empty when absent". The code turns any operation that is not a string (e.g. a number or boolean) into "", so the line reads "Unknown operation ''" and not the value as passed. The schema says operation is a string enum, so this only happens on a malformed call. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A document detail about a malformed call.
+- (f885) FitLog/FitLog/Agent/AgentCalculator.swift — A result that overflows to infinity (e.g. multiply 1e200 by 1e200, or a sum of huge values) fails JSONSerialization's validity check, so the call returns `{"status":"error","message":"result encoding failed"}` and not the approved unavailable line "That can't be worked out." No realistic workout figure gets near this. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: No real workout figure comes near this.
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 8 (Coach can delete one weigh-in — `delete_weigh_in` shows one red card, "Delete this weigh-in?", with the weight, date and time and "This weigh-in will be permanently deleted. This cannot be undone."; Confirm deletes that one weigh-in through `WriteCommandExecutor.deleteBodyweightEntries`, which now takes the `confirmed:` token on Coach's path; a weigh-in already gone refuses the card with "That weigh-in no longer exists, so nothing was changed."; a failed save rolls the delete back, for the Analytics swipe too, and Coach's toast reads "Couldn't delete — please try again"; agent-layer A38 amended; the weigh-in checks moved to `Agent/ConfirmedAgentWriteBodyweight.swift`, `Agent/ConfirmedAgentWrite.swift`'s ceiling 1,194 → 1,178; `-uitestCoachDeleteWeighInCard`, the picture `coach-32-delete-weigh-in-card-dark`; `AgentWeighInDeleteTests`, `WriteCommandExecutorWeighInDeleteTests`, `CoachWeighInDeleteCardUITests`) — the feature's record edit, the reviews and the slice's writer**
+- (f882) `docs/features/agent-layer.md` "Known issues" still says Coach has no tool for "deleting a variation; deleting a finished session", though `delete_workout` and `delete_workout_exercise` exist — the same stale line as the review's (f879). (The slice's writer, slice 8; score 2 = HOW OFTEN 2 × HOW BAD 1.) Owner: `docs/features/agent-layer.md`.
+  → CLOSED 2026-12-31 — too small to matter: One stale document line; the same line as (f879), also closed.
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 7 (Coach reads the weigh-ins — a new read tool, `get_body_weight`, gives the latest weigh-in and, for a period, the weigh-ins newest first, at most 60, with the change worked out by the app, only weigh-ins above 0, each weight the number the Analytics weigh-in log shows; a workout's summary in `get_noted_sessions` and `get_session_detail` carries the body weight it stored (`bodyweightKg`/`bodyweightLbs`, the same number); the workout consent's sentence and data summary name body weight, and the workout consent is at version 2, so the user is asked once more; the two consent pictures retaken; `Agent/AgentToolRegistry+BodyWeight.swift`, `Agent/AgentBodyWeight.swift`, `AgentBodyWeightToolTests`, `AgentToolSessionBodyweightTests`, `AgentConsentVersionTests`) — the reviews**
+- (f870) docs/features/agent-layer.md — The doc and the code comment say every get_body_weight result carries `unit`. Two kinds don't: 'No weigh-ins logged yet.' goes through `.empty(message)`, which builds only {status, message}, and the period refusals return `.unavailable(line)` with no unit. A small mismatch between the docs and the code. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: A document detail; answers with no weight need no unit.
+- (f871) FitLog/FitLog/Agent/AgentToolRegistry.swift — `bodyweight: session.bodyweightKg.map { w($0) }` sends a stored 0 as `bodyweightKg: 0`, even though the summary is meant to say 'never 0'. A workout stores the newest weigh-in as it is (SessionFactory.mostRecentBodyweightKg does not filter out 0), unlike the >0 filter that get_body_weight and Analytics apply. Weigh-ins of 0 can only come from a crafted or damaged backup, since the in-app entry paths check the weight. So this is a rare edge case. (score 2)
+  → MERGED 2026-12-31 into (f875).
+- (f872) FitLog/FitLogTests/AIProviderConsentGateTests.swift — An unchanged old test now passes for the wrong reason. `testNothingChosen_onlyOpenAIGranted_consentRequired_noRequest_noTurn` stores a workout grant of version 1 under OpenAI's key and expects `.consentRequired`, to prove that with nothing chosen the gate reads Anthropic's record. Since the workout version is now 2, a version-1 grant is refused anyway, so the test would stay green even if the gate wrongly read OpenAI's record. The build moved the same kind of fixtures to version 2 in AIProviderConsentStoreTests (lines 123, 175) but missed this one. (score 6)
+  → MERGED 2026-12-31 into (f869).
+- (f873) FitLog/FitLog/Agent/AgentToolRegistry.swift — A workout that stored a body weight of 0 gets `bodyweightKg: 0` in its summary. Decision 30 says the key is left out, never 0, when a workout stored none, and `get_body_weight` treats a 0 weigh-in as no weigh-in. A 0 can reach a session through the start-of-session copy (SessionFactory takes the newest entry with no >0 filter) or through restored or old data. The Analytics log's own `weightKg > 0` filter shows that 0 entries can exist. (score 3)
+  → MERGED 2026-12-31 into (f875).
+- (f874) FitLog/FitLogTests/AIProviderConsentGateTests.swift — An unchanged test now passes for the wrong reason. testNothingChosen_onlyOpenAIGranted_consentRequired_noRequest_noTurn (P12) still seeds a workout grant of version 1 under OpenAI's key. Now that the workout version is 2, that record fails the gate because of its version, so the test no longer proves its rule (with nothing chosen the gate reads Anthropic's record, not OpenAI's). A regression that read OpenAI's key with nothing chosen would stay green here. The slice moved the matching records in AIProviderConsentStoreTests to version 2 for this reason but missed this one. (score 6)
+  → MERGED 2026-12-31 into (f869).
+- (f876) docs/features/agent-layer.md — The docs (and the code comment at AgentToolRegistry+BodyWeight.swift:19) say every get_body_weight result carries `unit`. The 'No weigh-ins logged yet.' result (`.empty(...)`, no fields) and the two refusals carry no unit. Docs and code disagree. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: A document detail; answers with no weight need no unit.
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 4 (a workout's figures from the app — density is the volume in kg ÷ the workout's exact minutes, from the one function the Analytics density chart plots, `WorkoutRepository.sessionDensityKgPerMinute(for:)`, shown by Coach through `UnitConversion.toDisplay` only; one average-RIR function, `WorkoutRepository.averageRIR(of:)`, for the Analytics RIR chart and Coach; `get_noted_sessions` and `get_session_detail` give `bestSetsPerVariation`, one entry per variation with `variationKey` and `label`, in place of `topSetsPerExercise`; `Repository/WorkoutRepository+SessionFigures.swift`, `AgentToolSessionFiguresTests`) — the record round and the reviews**
+- (f864) docs/features/analytics.md — The Analytics doc still points only to `Repository/WorkoutRepository.swift` for density and average RIR. Both are now worked out by the shared functions in the new file `Repository/WorkoutRepository+SessionFigures.swift` (`sessionDensityKgPerMinute(for:)` and `averageRIR(of:)`), and Coach reads the same functions. The 'Duration and density' and 'RIR trend' lines (335-339) do not mention that the chart and Coach share one function. Decision 38 does not name analytics.md for slice 4, so this is a small doc gap, not a departure from a decision. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A missing pointer in a document.
+
+**Found 2026-12-29, coach-figures-from-the-app, slice 2 (one period rule — a finished workout belongs to a range by its stored day, whole, with all its sets — in `WorkoutRepository`'s range figures (`Utilities/WorkoutPeriod.swift`), so Progress's strip, charts and the detail view's history list count the same workouts, and in Coach's `get_training_summary` and `get_noted_sessions`; a stack or band set no longer sets the range total's fallback flag, and the strip's Volume cell keeps its "—" through `ProgressUI.volumeCellText`; the summary counts an exercise only for a working set and gains `excludedSetCount` and `excludedVolumeNote`; `WorkoutPeriodRangeTests`, `AgentPeriodSummaryTests`, `ProgressVolumeCellTests`) — the record round and the reviews**
+- (f856) The Progress screen's row chooser (`ProgressUI.chosenVariationKey`) still counts sets by their own `loggedAt`, while the strip and the charts count by the workout's day. The reviews gave the same gap, scored 6: (f858). (The feature file's section 11, slice 2; score 2 = HOW OFTEN 1 × HOW BAD 2.) Owner: `docs/features/progress.md`.
+  → MERGED 2026-12-31 into (f858).
+- (f857) The Analytics charts (duration, density, RIR, rest) keep their ranges by `startedAt` and `loggedAt`, not by the workout's day. (The feature file's section 11, slice 2; unscored, for the operator.) Owner: `docs/features/analytics.md`.
+  → MERGED 2026-12-31 into (f858).
+
+**Found 2026-12-29, coach-figures-from-the-app, slice 1 (Coach's four set tools — `log_set`, `log_sets`, `edit_set`, `copy_workout` — take the load as the user said it, `load` and `loadUnit` only when the user named a unit, and the app converts it once, when the card is made, with `UnitConversion.fromDisplay`; a call that still passes `loadKg`, an unknown unit or a non-number load is refused with no card; `Agent/AgentLoadArgument.swift`, `AgentLoadArgumentTests`) — the record round and the reviews**
+- (f853) docs/features/agent-layer.md — The doc does not list the new code or its tests. The "Files:" list of "Write tools and the command layer" does not name the new file `Agent/AgentLoadArgument.swift`. "Rules for changing it" has no entry that ties the new load rule (load + loadUnit, the three refusals, one conversion when the card is made) to `AgentLoadArgumentTests`. The existing sets-card rule at line 1775 still says log_set's description has "every other word of it unchanged", but its load words have now changed. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Document wording only; the rule itself is written there already.
+- (f855) FitLog/FitLog/Agent/AgentLoadArgument.swift — Risk during the switch-over. Older tool calls in a conversation's history still carry `loadKg` with already-converted kilograms, such as 102.06 for "225 lbs". Coach might copy such a figure as a bare `load`. For a user whose unit is lbs, the app would then read it as 102.06 lbs and the card would show the wrong weight. The card shows the number before anything is saved, so the user would have to confirm a figure that is visibly wrong. This only lasts while old turns stay in the history. (score 4)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): Earlier tool calls are never sent again, only text; the old argument is refused.
+
+**Found 2026-12-29, coach-stops-ghost-screen-corrections, slice 4 (Coach's screen for a stopped answer — an empty stop shows "Coach stopped before it could answer.", stays out of the conversation and puts a typed question back into a blank field; a stop with something to show keeps the partial-answer line; in debug builds a line names which limit stopped Coach; `-uitestCoachStoppedEmpty`, `CoachStoppedTurnTests`, the picture `coach-31-stopped-empty-dark`) — the reviews**
+- (f849) FitLog/FitLog/Views/CoachView.swift — CoachView.swift grows from about 500 to 510 lines, past the 500-line soft limit for app files (CLAUDE.md Code style: past 500, prefer a new focused file). The debug line's view went to its own file, but the onChange and comment growth stayed here. The gate reports it for information only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only an information line; it is far below the hard limit.
+- (f850) FitLog/FitLog/Agent/CoachUITestState.swift — The `-uitestCoachStoppedEmpty` state passes question: "How did my last session go?", but CoachModel.init reads `question` only for a running phase or a non-empty seeded answer. For this idle state with an empty answer it is never used: the UI test types the question itself. coach.md "UI-test plumbing" lists the question as part of the state ("idle, granted, question …"), which suggests the state carries it. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: No effect on the app or on what the test proves.
+
+**Found 2026-12-29, coach-stops-ghost-screen-corrections, slice 3 (Coach's per-answer limits rose to 10 rounds and 300,000 tokens per turn; exactly 300,000 after a round that asks for tools lets the next round go, 300,001 stops it; CLAUDE.md's "AGENT GUIDANCE IS LAYERED" bracket amended) — the record round and the reviews**
+- (f848) FitLog/FitLog/Agent/ConversationHistory.swift — Two app-code doc comments still give the old per-turn budget. `ConversationWindow.fit` says "the 100,000-token per-turn budget remains the real ceiling", and `LLMProviderCapabilities.maxContextTokens` (FitLog/FitLog/Agent/LLMProvider.swift:54) says "`AgentConfiguration`'s 100,000-token budget". The budget is now 300,000 and lives on `AgentLoop`, not `AgentConfiguration`. Only developers see these comments; nothing changes for the user. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only developers see these comments.
+
+**Found 2026-12-29, coach-stops-ghost-screen-corrections, slice 1 (a finished workout's detail closes itself, once and with no word, when the workout it was opened for is no longer stored, and stays open while it is stored; `SessionDetailGoneUITests`) — the record round and the reviews**
+- (f837) Six follow-ups are still listed as open though the code read on 2026-12-28 shows them fixed: (f807), (f779), (xc), (zx), (zs), (ze); to check at the roadmap cleanup. (The record round; unscored, for the operator.) Owner: this roadmap.
+  → CLOSED 2026-12-31 — out of date: This clean-up is that check; each of the six has its own line.
+- (f838) FitLog/FitLog/Views/SessionDetailView.swift — The close waits until the screen is visible again (`isShown` is set false in onDisappear and true in onAppear). Presenting Coach's fullScreenCover from ContentView very likely fires the detail's onDisappear, so the close only happens after Coach is dismissed: the empty detail (date header, no cards) is uncovered by the cover's slide-down, then popped. Decision 1 says it closes 'while Coach covers it' and that the screen then shown is the list, 'never the detail'. The user sees a short flash of the empty screen before it slides away. P1 still passes, because it only waits for 'Edit' to disappear. (score 6)
+  → CLOSED 2026-12-31 — out of date: The operator's phone check of 2026-12-29 tried this and saw no empty screen.
+- (f839) FitLog/FitLog/Views/SessionDetailView.swift — `closeOnce()` sets `hasClosed = true` before it knows the pop happened, and nothing calls `dismiss()` again. If the one dismiss is dropped, the empty screen stays and every later close is ignored. That can happen when the request is issued from onAppear while Coach's cover is still animating away. The user is left with the ghost screen this slice is meant to remove (Back still works). (score 6)
+  → CLOSED 2026-12-31 — out of date: Only a theory; the phone check closed the screen from History and from Today.
+- (f840) docs/features/history.md — 'Rules for changing it' (each invariant and its guard) gains no entry for the new invariant: the detail closes once when its workout is no longer stored, and stays while it is stored. Its guard, SessionDetailGoneUITests, is named only in the 'Session detail' prose. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: The same document already describes the rule and its test.
+- (f841) FitLog/FitLog/Agent/CoachUITestState.swift — Two comments are now wrong. CoachUITestState.swift:137 says 'Confirm is not tapped in the test', and CoachUITestStateDeleteCards.swift:9 says 'The test never taps Confirm'. SessionDetailGoneUITests now taps Confirm on both delete cards. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A code comment only.
+- (f843) FitLog/FitLogUITests/SessionDetailGoneUITests.swift — Decision 1 names three ways the detail is opened (a History row, Today's "Last Workout" card, Today's "Earlier" rows) and both edit mode and the plain view. Both UI tests open it only from a History row, in the plain view. The fix for the earlier blocking finding R1-1:F1 (Today's card being rebuilt with the previous workout) has no test. That fix depends on SwiftUI keeping the `@State openedForID` when the link's destination is rebuilt. If SwiftUI ever made a new view instead, `openedForID` would become the previous workout's id, `storedSession` would not be empty, and the screen would stay open showing a different workout, with nothing to catch it. (score 6)
+  → MERGED 2026-12-31 into (f842).
+- (f844) FitLog/FitLog/Agent/CoachUITestStateDeleteCards.swift — Two doc comments are now out of date. They say the test never taps Confirm on the delete-card states, but SessionDetailGoneUITests now taps Confirm on both of them and depends on what happens after it (the delete runs, the confirmed line shows, the `.text("")` follow-up turn runs). (score 2)
+  → CLOSED 2026-12-31 — too small to matter: A code comment only; the same matter as (f841).
+
+**Found 2026-12-29, the History list's freeze after a delete: a new list that keeps its place — the Readers' runs and the build**
+- (f835) NOT SEEN, from reading only: `onDisappear` in `FitLog/FitLog/Views/HistoryView.swift` empties the remembered frames of the rows (`HistoryListPlace`), so a tap with no scroll may store an empty place, and a second delete in a row far down, with no scroll between, may then lose the list's place. The check: two deletes in a row near row 100 of 3,000 workouts, with no scroll between. (score 6 = HOW OFTEN 2 × HOW BAD 3) Owner: `docs/features/history.md`.
+  → MERGED 2026-12-31 into (f834).
+
+**Found 2026-12-28, coach-cards-whole-request, slice 5 (the delete cards — new tools `delete_workout` and `delete_workout_exercise` offer ONE red card for a finished workout, or for one exercise of it; Confirm re-checks the card's snapshot and deletes behind the executor's gate, verb "Deleted"; the six destructive titles are red, with a trash icon and a red Confirm) — the reviews and the gate**
+- (f828) FitLog/FitLog/Agent/WriteToolExecutorWorkoutDelete.swift — New tool-handler code (the bodies of delete_workout and delete_workout_exercise) went into a new file named after WriteToolExecutor. Decision 30 keeps such file names for code moved WORD FOR WORD out of one of the three big files; new code is meant to go into `Agent/AgentWorkoutDelete*.swift`. Slice 4's WriteToolExecutorSetsCard.swift set the same precedent. This is about how files are organised only; the app behaves the same either way. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The app works the same.
+- (f829) FitLog/FitLog/Agent/WriteToolExecutorWorkoutDelete.swift — At propose, both delete tools find the workout through ConfirmedAgentWrite.resolveSession, which swallows a failed fetch with try?. A failed read therefore tells Coach "That workout no longer exists, so nothing was changed.", and Coach can tell the user their workout is gone while it is still stored. Nothing is deleted; the message is wrong. (The facts read after it is strict, as R5-1:F2 required.) (score 3)
+  → MERGED 2026-12-31 into (f880).
+- (f830) FitLog/FitLog/Agent/WriteToolExecutorWorkoutDelete.swift — The tool result "The app could not read that workout, so no card was shown. Try again." is not on the operator's approved list. A tool RESULT is displayed copy under CLAUDE.md ("Agent tool strings — RESULTS are displayed copy") because Coach relays it. It appears only when a fetch fails. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: It is clear, follows the text rules, and shows only when a read fails.
+
+**Found 2026-12-28, coach-cards-whole-request, slice 4 (the sets card — a new `log_sets` tool offers ONE card, "Log these sets?", for several sets of the workout in progress, one block per variation; one Confirm stores every set in ONE save, all or nothing, through `logSets` behind the gate) — the reviews, the approved feature file and the record round**
+- (f824) FitLog/FitLog/Agent/WriteToolExecutorSetsCard.swift — Decision 30 says where new code goes: Agent/AgentSetsCard*.swift (and the other prefixes it lists). A file whose name begins with one of the three big files' names is only for existing code moved out WORD FOR WORD. The build puts NEW code (the log_sets handler, the tap-time set builder, the one-save body) in WriteToolExecutorSetsCard.swift, ConfirmedAgentWriteSetsCard.swift and WriteCommandExecutorSetsCard.swift. WriteCommandExecutor* is not one of the prefixes decision 30 allows at all. Also, the code moved into WriteToolExecutorArgumentNumbers.swift (number, seconds) is not quite word for word: its access level changed from private to internal (the file's comment says so). Nothing behaves differently; only the file layout departs from what decision 30 says. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The app works the same.
+- (f825) docs/features/coach.md — The docs' file lists don't name the new Agent/CoachModelPendingCardRule.swift, which now holds `hasPendingCardInLatestExchange` (moved out of CoachModel.swift). Every other new file of the slice is listed in agent-layer.md or coach.md. Both docs still name the rule correctly; only the file that holds it is missing from the lists. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Document detail only.
+- (f826) The app cannot tell whether Coach used `log_sets`, `create_routine` with entries or `add_entries` where it should, nor whether it tells the user to tap after a typed "yes"; the descriptions and the cards note say so, the older-identical-card rule is the safety net, and the phone checks of 2026-12-28 try it. (The feature file's section 11, slice 4; unscored, for the operator.) Owner: `docs/features/agent-layer.md`.
+  → CLOSED 2026-12-31 — out of date: The operator's phone checks of 2026-12-28 tried this and were signed as good.
+- (f827) `docs/features/notifications.md` (outside this run's fence) does not yet say that a confirmed sets card reschedules the stale-workout alert once for all its sets; `docs/features/agent-layer.md` ("Notification side effects come with the write") says it. (The record round; unscored, for the operator.) Owner: `docs/features/notifications.md`.
+  → CLOSED 2026-12-31 — too small to matter: Another document already says it, and the app does it right.
+
+**Found 2026-12-28, coach-cards-whole-request, slice 3 (the routine cards — `create_routine` takes its exercises in `entries` and offers ONE card, "Create this routine?"; a new `add_entries` tool offers ONE card for several exercises of one routine, "Add these exercises?"; each saved by one Confirm, all or nothing, through `createRoutineWithEntries` and `addRoutineEntries` behind the gate) — the reviews**
+- (f822) FitLog/FitLog/Agent/WriteToolExecutorRoutines.swift — Decision 30 puts new code in new files with the listed names (AgentRoutineCard*.swift, CoachCard*.swift, CoachModel*.swift, …). A file named after one of the three big files is only for code moved out of it word for word. The build doesn't keep to this in two places. (1) The new propose handlers for the routine cards (createRoutineWithEntries, addEntries, keyAtPropose) sit in WriteToolExecutorRoutines.swift, next to the moved add_entry, remove_entry and reorder_entries code, not in an AgentRoutineCard*.swift file. (2) The new one-save bodies are in WriteCommandExecutorRoutineCards.swift, a name that isn't on decision 30's list. The user sees no difference; it only matters for keeping the layout predictable. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The app works the same.
+
+**Found 2026-12-28, coach-cards-whole-request, slice 2 (Coach is told what happened to every card — the cards note (A50), written fresh by the app each turn from the write cards of the last 10 exchanges, with their titles, texts and states, and the lost question of a card-only turn, sent after a typed message and with every continuation, never stored or shown; the signal after a confirmed card loses the one-step rule) — the reviews and the approved feature file**
+- (f819) FitLog/FitLog/Agent/CoachCardsNote.swift — The gone-card line "That set no longer exists — nothing was changed." is now written out in two places: `CoachCardsNote.setGoneLine` and the literal in `CoachView`'s gone label. If one is reworded, the note will no longer quote the line the user actually saw. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Both texts are the same today.
+- (f820) FitLog/FitLogTests/ClaudeRequestBodyTests.swift — Stale wording is left in tests. ClaudeRequestBodyTests still uses the old continuation signal ("You just carried out one step … APPLIED") as a fixture. AgentLayeringTests' header comment (line 8) still says a continuation 'carries the multi-step rule'. Neither assertion fails, but both describe a signal that no longer exists. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The tests still pass and prove the right thing.
+- (f821) The cards note (A50) has no bound of its own beyond the last 10 exchanges: each card's text goes in whole, so several long cards (copies of large workouts) make the note long. (score 2 = HOW OFTEN 2 × HOW BAD 1) Owner: `docs/features/agent-layer.md`.
+  → MERGED 2026-12-31 into (f847).
+
+**Found 2026-12-28, coach-cards-whole-request, slice 1 (how a Coach card ends — one place for a card's title, `CoachCardTitle`; Cancel keeps the card, cancelled and dimmed, with its title and text, no buttons and the line "Cancelled — nothing was changed."; an older identical waiting card goes out of date at settle; a "Log this set?" card whose exercise left the library ends refused with "That exercise no longer exists, so nothing was changed.") — the review and the record round**
+- (f816) FitLog/FitLog/Agent/ConfirmedAgentWriteExerciseGone.swift — Decision 30 lists where new code may go (Agent/CoachCard*, Agent/CoachModel*, Views/CoachWriteCard*, …). A new file named after ConfirmedAgentWrite is only for code moved word for word out of that file. This file holds new code: the new constant `exerciseGoneMessage`. ConfirmedAgentWrite.swift itself did not grow (its two changed lines were edited in place), so only the file's name departs from the decision. Same kind of finding as the earlier (f808). (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The app works the same.
+- (f817) FitLog/FitLogTests/AgentMultiCardCarryTests.swift — A comment inside the unchanged test `testMixedOutcomes_oneConfirmedOneGone` (line 188) still says "only cancel" removes a card from the array ("Confirm does NOT remove from the array (only cancel does)"); since slice 1 (0ed3f1d) cancel no longer removes a card — it stays in its place as cancelled. Cosmetic: the test's assertions are unaffected. (score 1 = HOW OFTEN 1 × HOW BAD 1) Owner: the test suites.
+  → CLOSED 2026-12-31 — too small to matter: A code comment only.
+
+**Found 2026-12-28, coach-copy-one-card, slice 6 (the step-by-step copy is removed — the ledger, the copy tie, the one-per-turn cap, copy-target correction, the copy signals and the typed turn's status note, the paused line with Continue copy and Skip this set, the "Set N of M" line, `Agent/AgentPastWorkoutCopyTurn.swift`, `start_session`'s `sourceSessionId` and the copy-start summary; a confirmed card's continuation always carries the generic multi-step signal) — the approved feature file and the review**
+- (f811) The test classes `AgentCopyContinuationTests` and `AgentCopyLedgerTests` keep names that no longer describe them, `AgentConfirmedRowTests` keeps a copy-start example, and `Utilities/UITestSeed.swift`'s comment still names coach-15. (score 1 = HOW OFTEN 1 × HOW BAD 1) Owner: the test suites.
+  → CLOSED 2026-12-31 — too small to matter: Names only; the tests still work.
+- (f812) docs/features/coach.md — Known issues still lists "Copy-time overrides. → roadmap: DEFERRED — Copy-time overrides (Fix 2)". After this feature, copy_workout makes per-set changes (reps, load, RIR, kind) and leave-outs, and C19 now says so. The known issue is false, and decision 22 orders slice 6 to fix Known issues where they name the old copy. (score 4) The record round's R6-1:F1 (2 × 2 = 4, docs/features/coach.md) — Known issues still lists "Copy-time overrides. → roadmap: DEFERRED — Copy-time overrides (Fix 2)"; after this feature copy_workout makes per-set changes and leave-outs, and C19 says so; the known issue is now false.
+  → CLOSED 2026-12-31 — too small to matter: One wrong line in a document; the app is right.
+- (f813) FitLog/FitLogTests/AgentCopyContinuationTests.swift — The renamed tests testContinuation_failed_showsTheError and testContinuation_failedAfterText_keepsTheText_andShowsTheError dropped the old XCTAssertNil(m.reasonFollowUp). No test now checks that a FAILED CONTINUATION shows no second line under the error. If the question-restored hint ever leaked onto a continuation failure, nothing would fail. CoachTurnTests checks reasonFollowUp only for user turns. (score 2) The record round's R6-1:F2 (1 × 2 = 2, FitLogTests/AgentCopyContinuationTests.swift) — the renamed tests testContinuation_failed_showsTheError and testContinuation_failedAfterText_keepsTheText_andShowsTheError dropped XCTAssertNil(m.reasonFollowUp); no test now checks that a failed continuation shows no second line under the error.
+  → CLOSED 2026-12-31 — too small to matter: At worst a cosmetic extra line; no fault is known.
+- (f815) FitLog/FitLogTests/UITestLaunchIsolationTests.swift — Comments still name the deleted coach-15 copy UI test as the reason for the UI-test store reset: UITestLaunchIsolationTests.swift:10-16, and UITestSeed.swift:29-31, which decision 19 keeps untouched. The test name AgentCopyContinuationTests.testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues now names a copy half it no longer has (its doc comment says the name is kept). Cosmetic: a reader may look for a test that is gone. (score 1) The record round's R6-1:F4 (1 × 1 = 1, FitLogTests/UITestLaunchIsolationTests.swift) — comments still name the deleted coach-15 copy UI test (UITestLaunchIsolationTests.swift:10-16, UITestSeed.swift:29-31), and the test name testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues names a copy half it no longer has.
+  → CLOSED 2026-12-31 — too small to matter: A comment only; the same matter as (f811).
+
+**Found 2026-12-28, coach-copy-one-card, slice 4 (the tool, the card and Confirm — the tool `copy_workout` live beside the old step-by-step copy: it asks for a missing duration or note choice, refuses with its line and no card, or records ONE pending card that carries its plan and shows the card text; Confirm checks, mints and stores the copy in one save under the verb "Copied"; one live copy card) — the review**
+- (f807) FitLog/FitLog/Views/CoachView.swift — The copy_workout tool is live in this slice: it is registered in WriteToolExecutor.tools and dispatched. But the screen still shows the copy card the generic way. confirmTitle has no .copyWorkout case, so the pending card reads "Log this set?" where decision 16 orders "Copy this workout?". The confirmed line is built with the generic CoachModel.confirmedLine(verb:summary:) from the card text, so it reads "Copied — Copy of Mon · Dec 21 — 5 sets · 65 min" and then repeats the "Saved as a finished workout for today (…)" line. Decision 10 orders "Copied — Mon · Dec 21 — 5 sets · 65 min", an empty line, then the blocks, with the saved-as line not repeated. AgentWorkoutCopyWords.confirmedText exists, but its own comment says nothing uses it yet. coach.md is to document this in slice 5 (decision 22), so the screen work is probably planned for slice 5. Until then, a build put on a phone between slices shows a whole-workout copy under a 'log one set' title. Nothing is written wrongly: the body text says what will be saved. (score 6 = how often 2 × how bad 3; no data loss; the review's R4-1:F1, slice 4, c497cd4)
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the card now has its own title and its own confirmed line.
+- (f808) FitLog/FitLog/Agent/CoachModelCopyCard.swift — Decision 20 says new code goes into new files named Agent/AgentWorkoutCopy*.swift, and that only code moved WORD FOR WORD goes into files named after a ceiling file. CoachModelCopyCard.swift is NEW code (the confirm wrapper and one-live-card retirement) but sits under a CoachModel* name. It does follow the repo's own CoachModel+feature naming (CoachModelHealth.swift, CoachModelHealthRecheck.swift), and none of the three ceiling files grew. Only the naming departs from the decision. (score 1 = 1 × 1; no data loss; the review's R4-1:F2, slice 4, c497cd4)
+  → CLOSED 2026-12-31 — too small to matter: The app works the same.
+
+**Found 2026-12-28, coach-copy-one-card, slice 1 (the one-card copy's plan, pure and not used by anything yet — one row per source set in order, stack and band sets included, keys tidied to the canonical key; rows that cannot be copied, an archived custom exercise still copied; changes shown beside the source's values; sets left out; the duration, 1 to 600 minutes or "same as source"; the note choice, keep, replace or none; the "ask" outcome; the source checks with their refusal lines) — the reviews**
+- (f804) FitLog/FitLogTests/AgentWorkoutCopyPlanChangesTests.swift — Missing test for decision 8's order across checks (d) to (f). No test proves that a set-id or value refusal wins over "Nothing would be left to copy." or over an out-of-range duration, or that "nothing left" wins over an out-of-range duration. Only the duration-before-ask order is pinned (testDuration_0_refused). A swap of these checks in the planner would stay green, and the user would read a different refusal line than the decision orders. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: Either sentence is true for the user.
+
+**Found 2026-12-27, coach-claude-default, slice 7 (the default provider — Anthropic is Coach's default provider in every build, Release included: `AIProvider.appDefault` is `.anthropic`, and nothing stored, any stored word other than exactly `openai`/`anthropic` and a stored choice that is not honoured give `claude-sonnet-5-6` at effort `medium`; OpenAI stays a choice in debug builds only; with nothing chosen, consent is Anthropic's) — the reviews, the record round and the security review**
+- (f798) screenshots/settings/settings-35-coach-health-allow-alert-dark.png — Out-of-date pictures. The UI tests that make settings-10, settings-34, settings-35 and coach-18 (and coach-04, from the Coach consent-prompt test) now produce the Anthropic launch state, but the committed PNGs still show OpenAI. settings-35, opened here, shows the footnote "What Coach may send to the OpenAI API…" and the alert text "…to the OpenAI API". settings-export.md now describes settings-10 as showing the Provider menu reading "Anthropic" and the Model menu `claude-sonnet-5-6`. No PNG is in this diff. (score 6) The record round's R7-1:F2 (score 6): settings-10, settings-34, settings-35, coach-18 and coach-04 showed OpenAI when reviewed; this slice's capture retook the twelve section-7 pictures (all five among them, in abf568b); check in the full screenshot sweep that no other committed picture still shows the OpenAI launch state (with settings-05, settings-06, coach-data-01, coach-data-02 and coach-17, left out by the feature file).
+  → MERGED 2026-12-31 into (pb).
+- (f800) FitLog/FitLogTests/AIProviderResolverTests.swift — Misleading test names left in place. `testHonourStoredChoiceNo_returnsTheOpenAIDefault_whateverIsStored` now asserts the Anthropic default (agent-layer.md notes this), and `testScriptedRun_anthropicChosen_recordsSonnetOnEachResult` chooses nothing. A reader skimming test names gets the old meaning. (score 2) The record round's R7-1:F4 (score 2): rename both (slice 7, abf568b).
+  → MERGED 2026-12-31 into (f797).
+
+**Found 2026-12-26, coach-claude-default, slice 6 (the prompt's one-rep-max sentence — Coach's system prompt, now `coach-scope-15`, says in its second paragraph that a bodyweight exercise such as pull-up or dip has no estimated one-rep max in this app: Coach never works one out and never offers to, and speaks of the top added-load set or the reps instead) — the reviews**
+- (f796) FitLog/FitLog/Agent/CoachSystemPrompt.swift — The type doc comment's list 'The rules it expresses, all preserved' (lines 21–32) does not mention the new one-rep-max rule; only the version-history comment on `version` does. Code-comment staleness only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a code comment; the rule itself is in place.
+
+**Found 2026-12-26, coach-claude-default, slice 5 (a cut-off Claude reply — a reply cut at the reply limit, `stop_reason` `max_tokens`, ends the Coach turn as degraded: `ClaudeStreamDecoder` emits `LLMEvent.outputLimitReached` after the usage and before `completed`, and `AgentLoop` keeps the text and usage, sends no further round, shows no error message and does not retry; Coach shows the existing line "Stopped before finishing — this is the partial answer.") — the record round and the reviews**
+- (f792) A cut-off reply on OpenAI (`response.incomplete`) still ends as a completed turn; only Claude's ends degraded (the operator, 2026-12-26: OpenAI is the baseline and stays as it is). The older follow-up (l) names the same OpenAI behaviour (slice 5, 3517ed0: the record round). Owner: the operator.
+  → CLOSED 2026-12-31 — out of date: OpenAI is debug-only now; the same as (l), also closed.
+
+**Found 2026-12-26, coach-claude-default, slice 4 (the cache lifetime — the stable start of every Claude request, the tool list and the system prompt with the user's memory facts, is cached for one hour: the first system block's marker is `{"type": "ephemeral", "ttl": "1h"}`, still the only cache marker of the request) — the record round and the reviews**
+- (f787) The spend estimate and a one-hour cache: the first sending of the cached start is billed at twice the input price and a read at a twentieth, while the figure prices every input token at the full price; the exact figure still needs a stored cached-token count per turn — the existing schema follow-up (xf) (slice 4, 839d0f3: the record round). Owner: `docs/features/agent-layer.md`.
+  → MERGED 2026-12-31 into (xf).
+- (f788) docs/features/agent-layer.md — The rewritten spend-estimate note says that over a turn with tool rounds the estimate reads high. That is no longer always true with the one-hour write at 200%. Take a two-round turn after more than an hour without a question: round 1 writes the prefix (+100% of its input price against the estimate) and round 2 reads it (−95% for Sonnet and Opus, −90% for Haiku). So the estimate reads slightly LOW, by 5–10% of the prefix's price, not high. Under the old 125% write the sentence held; the new figures break it for two-round turns. Only the doc is affected; the code and the figure itself are unchanged. (score 6)
+  → MERGED 2026-12-31 into (xf).
+- (f789) docs/security.md — New privacy claim about a third party with no date and no source. It says Anthropic's documentation says the cached part is held 'in memory only, not stored at rest, and never shared across organizations'. Every other retention claim in this paragraph carries its 'Read on <date>'. This one doesn't, and nothing in the repository supports it. The in-memory, not-at-rest wording comes from Anthropic's data-retention / zero-data-retention pages, so it may not apply word for word to a standard (non-ZDR) key's one-hour cache. A misstated retention claim in security.md could mislead the release-time review (roadmap (yh), (yi)). (score 6)
+  → MERGED 2026-12-31 into (yi).
+- (f790) docs/security.md — The older sentence '**Review:** this change was built without a dedicated security review (the operator's decision, 2026-12-12)' now comes straight after the new one-hour cache sentence. A reader can take 'this change' to mean the one-hour cache, while decision (10) of this feature says every code slice gets the Runner's security review. The rewrap also leaves 'dedicated' alone on its own source line. It reads the same once rendered, but it is untidy. (score 2)
+  → MERGED 2026-12-31 into (yh).
+- (f791) FitLog/FitLog/Agent/ClaudeRequestBody.swift — The one-hour cache lifetime means Anthropic now holds the cached start of every Claude request for at least an hour instead of about five minutes. That start is the tool list plus the system prompt with the user's memory facts, which are user-written personal data. Two things make this low risk. First, no new data leaves the phone: the same text was already sent with the user's per-provider consent, and Anthropic's own pages allow up to 30 days of retention anyway. Second, memory never holds Health data, because no memory fact is offered from a turn that read Health. There are two small side effects. If the user withdraws consent or edits or deletes a memory fact, the earlier text can stay in Anthropic's in-memory cache for up to an hour, and the app cannot clear it. Each further question within the hour also resets the hour. docs/security.md now states this correctly, but the release privacy policy and privacy label, already a roadmap blocker, should also mention the one-hour holding. Follow-up only: leave the code as it is. (score 6)
+  → MERGED 2026-12-31 into (jd).
+
+**Found 2026-12-26, coach-claude-default, slice 3 (the reply limit — `AgentLoop`'s default `maxOutputTokens` is 16,000, was 4,096, for both providers: Claude's `max_tokens`, OpenAI's `max_output_tokens`) — the reviews**
+- (f782) docs/roadmap.md — The roadmap still says the reply limit is 4,096 tokens. Follow-up (f779) says "the reply limit is still 4,096 tokens (`AgentLoop` `maxOutputTokens: Int = 4096`)", and (yd) (line 979) and decisions.md:948 both say "`max_tokens` (4,096 today)". After this slice the code sends 16,000. CLAUDE.md lets roadmap.md and decisions.md change after the gate, when the commit prompt names them, so the commit step may close this. Until then the operator reads a wrong figure and an open follow-up that this slice settles. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: The limit is 16,000 now, and closing f779 removes the old text.
+- (f784) FitLog/FitLogTests/AIProviderReplyLimitTests.swift — The test's header cites the 16,000-token limit as "decision 14" of the feature. The roadmap follow-up (f779) cites the same limit as "decision (5)". One of the two pointers is wrong, so a reader can be sent to the wrong decision in the feature file. The feature file is not in this repository, so I couldn't check which one is right. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only a comment in a test.
+
+**Found 2026-12-26, coach-claude-default, slice 2 (the reasoning effort is per provider — `medium` for every Claude model, `low` for OpenAI, from `AIProvider.reasoningEffort`; the Mac harness's unset `GOLDEN_EFFORT` follows the provider) — the reviews**
+- (f779) FitLog/FitLog/Agent/AgentLoop.swift — After this slice, Claude requests ask for effort `medium`, but the reply limit is still 4,096 tokens (`AgentLoop` `maxOutputTokens: Int = 4096`). The feature's decision (5), a 16,000-token limit, lands in a later slice. Until then a Claude reply that spends more tokens at medium effort is more likely to hit the limit and end as a partial or empty answer. No data is lost or leaked. For now this reaches only the operator: Anthropic can be chosen only in a DEBUG build's Developer Tools until slice 7. Follow-up: make sure decision (5) ships before or with slice 7. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: The reply limit is now 16,000 tokens.
+- (f780) FitLog/FitLog/Agent/AIProvider.swift — The type's doc comment says `AgentConfiguration.swift`'s `extension AIProvider` gives each provider its model list, default model and endpoint. It now also gives the reasoning effort (`reasoningEffort`), but that comment wasn't updated. Line 6 already says the effort lives only in AgentConfiguration.swift, so this is only an incomplete comment. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a code comment.
+- (f781) FitLog/FitLog/Agent/AgentConfiguration.swift — The new doc comment calls `AIProvider.reasoningEffort` the effort's 'only source (A8)', read by `standard(for:modelId:)`. But OpenAI's `low` is also written separately as the default in `init` (line 65). Change the OpenAI case later and `AgentConfiguration()` stays at `low`. Decision (7) keeps those no-argument values on purpose, and no production path reads them. The golden harness test (`GoldenHarnessTests.goldenEffort`) also reads the property, so 'standard reads it' isn't the whole list. Both literals are in the same file, so A8 is still kept. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only a comment, and no real path reads the second value.
+
+**Found 2026-12-26, coach-claude-default, slice 1 (Claude's models are claude-sonnet-5-6, claude-opus-5-6 and claude-haiku-5-5, Sonnet 5.6 the default; the two new price rows) — the reviews**
+- (f777) docs/device-signoff.md — No device check covers the two new model ids. The existing Tier-2 items check that Anthropic accepts claude-sonnet-5-5 and claude-opus-5-5 on a real account (device-signoff.md:328, 338), and they say this is 'in no test'. This build makes claude-sonnet-5-6 the default and adds claude-opus-5-6, but no unticked item asks for one real question on each new id. If Anthropic rejects an id, Coach fails in the DEBUG build and no gate can see it. (score 6)
+  → CLOSED 2026-12-31 — out of date: The default model was checked on the phone; the other is debug only.
+- (f778) tools/agent-report/Sources/agent-report/main.swift — The edited header comment folds a long sentence onto one line, so line 12 runs far past the file's line width. Cosmetic only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only the look of a comment.
+
+**Found 2026-12-18, /gate, /plant and /capture on the Workshop's order (manual loop) — the build**
+- (f776) TOOLING — wording only, no proof changes: three places still speak as if only the operator starts the gate, although since 2026-12-18 (2893afe) /gate, /plant and /capture are also started by a session on an order that names the command (CLAUDE.md, "Procedures live in `.claude/commands/`"). `.claude/commands/gate.md:16` ("**Every /gate you type runs in FULL**") and `:190` ("the operator runs the gate again"), both in the command's BODY, which the automatic builder reads, so a change there is tried under the automatic gate's own rules first; and `.claude/agents/README.md:177`, the heading "### The procedure commands (operator-invoked)". Nothing is written or lost; a session reading them may take the gate for the operator's alone. (score 5 = how often 5 × how bad 1)
+  → CLOSED 2026-12-31 — too small to matter: Wording only; CLAUDE.md already states the rule.
+
+**Found 2026-12-18, workout-stored-day, slice 6 (Coach's read tools return the workout's stored day as their dates, the order and range still by the moment) — the reviews**
+- (f772) FitLog/FitLog/Agent/AgentToolRegistry.swift — `get_training_summary`'s `sessions` and `get_noted_sessions` are still ordered by `startedAt`, newest first, but each entry now shows its stored day. After travel, two workouts about a day apart can appear in a 'newest first' list with their dates out of order (the test's E 2026-11-09 sits above D 2026-11-12). The `range` filter also stays on `startedAt`, so a workout near the edge of a range can carry a date just outside it. The doc states both on purpose (agent-layer.md:644-645). The only risk is that Coach describes the order or the range edge wrongly. Follow-up only. (score 4) Since 2026-12-29 (e40cbf1, coach-figures-from-the-app slice 2) its range half is closed: a workout is in a period by its stored day, whole, so a workout in range never carries a date outside it; the order of Coach's lists stays by `startedAt`, and that half stays open.
+  → MERGED 2026-12-31 into (kz).
+- (f773) FitLog/FitLogTests/AgentToolStoredDayTests.swift — The test for an unreadable stored day depends on the test machine's time zone. Workout C's fallback day is 2026-11-30T12:00Z read in the phone's zone of now (`.autoupdatingCurrent`). On a machine or simulator set to UTC+12 to UTC+14 (New Zealand, Tonga, Kiribati), it becomes 2026-12-01, and the assertions at lines 109, 114 and 118 fail. The comment admits the UTC−12…UTC+11 limit. This affects only the test, never the app. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: It touches only the test, and the pinned Mac is not there.
+
+**Found 2026-12-18, workout-stored-day, slice 4 (training-load rows are keyed by the workout's stored day in the injected calendar) — the reviews** ((f766) is closed — see "Closed follow-up labels")
+- (f768) At the 35-day edge two days decide one workout: the fetch's `since` is on the start moment, the row's window on its stored day, so after a zone change the chronic average can be one workout short. (R4-1:R3; score 2 = how often 1 × how bad 2)
+  → MERGED 2026-12-31 into (f767).
+- (f769) No test covers the non-Gregorian branch (placing the stored day in a Gregorian calendar with the injected calendar's zone); both test calendars are Gregorian, so a later edit using the injected calendar directly on a Buddhist or Japanese calendar phone would fail no test. (R4-1:R4; score 2 = how often 1 × how bad 2)
+  → MERGED 2026-12-31 into (fa).
+
+**Found 2026-12-18, workout-stored-day, slice 3 (History's week groups, Today's workouts this week and workingSetsThisWeek read the stored day against the phone's week) — the reviews**
+- (f765) FitLog/FitLog/Views/HistoryView.swift — If one workout's stored day falls after this week (for example, it was logged on Sunday in a zone further east, and the phone is now somewhere it is still Saturday), that workout gets the title "December 2026". Because it is the newest by startedAt, that month group comes first. groupedSessions then puts every older workout from the same month into this first group. So workouts from earlier in December show at the top, above "This Week" and "Last Week". The doc's "The weeks" section says the list stays ordered by startedAt, newest first; in this case it is not. Nothing is written, so no data is lost; only the order of the list is wrong. Follow-up, score 1 × 3 = 3. (score 3)
+  → MERGED 2026-12-31 into (kz).
+
+**Found 2026-12-18, workout-stored-day, slice 1 (the date line is made from the stored day) — the brief and the reviews** ((f759) is closed — see "Closed follow-up labels")
+- (f760) FitLog/FitLog/Utilities/SessionFormatting.swift — dateLabel(for:) formats in WorkoutDay.fixedCalendar (always Gregorian) and decides 'with the year' by Gregorian year. The old dateLabel used the device's calendar (.autoupdatingCurrent). On a phone set to a non-Gregorian calendar (Buddhist, Japanese, etc.), the workout date line changes its year form and its this-year test. history.md ("The date line (HI7)") says 'The look of the line is unchanged', which holds only for Gregorian-calendar phones. (score 2)
+  → MERGED 2026-12-31 into (fa).
+- (f761) FitLog/FitLog/Views/AnalyticsView.swift — Analytics' notes list is ordered by startedAt (`WorkoutRepository.notedSessionsWithVolume`) while each row shows the stored day (`noteDateText(for:)`), so after a zone change two neighbouring rows can read out of date order. The docs and tests choose that order deliberately. (score 2)
+  → MERGED 2026-12-31 into (kz).
+- (f762) FitLog/FitLogTests/WorkoutDayTests.swift — The 'near midnight' case's message says '11:50 PM in New York', but the case runs with zone Asia/Kolkata. The test is still right, since the expected line is the stored day whatever the zone, but the message describes a different setup than the one it runs. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a test's message; the check itself is right.
+
+**Found 2026-12-18, priority-one-workout-name, slice 4 (the full name in Coach, and the rule on the app's two names) — the approved feature and the reviews**
+- (f754) FitLog/FitLog/Agent/AgentHealthSchemas.swift — Six texts a person reads were changed, but none of them is on this slice's approved list, which is "none". They are the offline error (AgentFailure.swift:170), the three Health tool results that Coach passes on to the user (AgentHealthSchemas.swift:42-45), and the feedback export's heading and provenance note (FeedbackExport.swift:143,168). Each one only swaps "FitLog" for AppName.full, which is what the operator's rule asks for (CLAUDE.md:67, decision (1) of 2026-12-17). But AgentHealthWords' own doc comment says these are "character for character as approved", and this review can find no approval of the new wording. No data risk. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: The operator's own naming rule asks for exactly this change; nothing else in them changed.
+- (f755) screenshots/coach/coach-18-health-card-dark.png — Three committed screenshots are out of date. coach-18 (and coach-19/coach-20, made from the same fixture) still show the old answer: "Coach can't read your Health data yet and FitLog is asking for your permission now…". This slice changed CoachUITestState.healthAskAnswerDoNotCopy to say "Priority One Workout", and coach.md:257-259 names these pictures as the Health card's record, so they no longer match the code. (score 2)
+  → CLOSED 2026-12-31 — fixed in the code: All three pictures now show Priority One Workout.
+- (f756) FitLog/FitLog/Agent/AgentHealthHistory.swift — A doc comment is out of date. It still quotes the old empty result "FitLog has no readiness record for those days.", but the result is now "Priority One Workout has no readiness record for those days." (AgentWords.noRecord). (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a code comment; the shown text is right.
+
+**Found 2026-12-18, priority-one-workout-name, slice 3 (the full name in the app's other texts) — the approved feature and the reviews**
+- (f746) From the approved feature (section 11), at slice 3: the lock screen has no automatic picture and its look at large text is checked on the phone only; a picture needs a test switch in the lock's code (`docs/decisions.md` 2026-12-18, slice 3). Owner: `docs/features/app-lock.md`.
+  → CLOSED 2026-12-31 — too small to matter: The operator checked the lock screen on the phone; it only affects looks.
+- (f748) docs/features/healthkit.md — The doc mixes the names and keeps approval notes that no longer hold. One sentence now reads "differ from Priority One Workout's by a minute or two (FitLog's figure is ...)". Paragraph (7) is still called "operator-approved 2026-10-29, unchanged", although it has changed. The nine paragraphs are still credited to their 2026-11-08 approval, with no note of the rename. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only the wording of an internal document.
+- (f749) screenshots/readiness/README.md — No screenshot was retaken in this slice, although the shots of ReadinessScreenshotTests (readiness-03 sleep explanation, readiness-16 primer) and SettingsScreenshotTests (settings overview with the App Lock footnote and version line, settings-03 data card, the backup screens) now show changed text. The committed PNGs still show "FitLog". screenshots/readiness/README.md:21 and :34 still quote "How FitLog counts sleep" and "FitLog only reads this." (score 2)
+  → CLOSED 2026-12-31 — fixed in the code: The pictures are retaken; only two quotes in a README are old.
+- (f751) docs/roadmap.md — Roadmap item (cn) still quotes the old Face ID reason "Unlock FitLog", while app-lock.md's Known issues, which points to (cn), now says "Unlock Priority One Workout". (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a quote in the roadmap; the app shows the new name.
+- (f752) FitLog/FitLog/Utilities/AppName.swift — The Passcode Required message and the App Lock footnote use the full name. The message sends the user to iOS Settings ("Set a device passcode in iOS Settings"), where the app is listed as "P1 Workout". Decision (1) gives the short name to "a text that sends the user to a place in iOS Settings". Here the user goes to the device Passcode settings, not to the app's own page, so the full name is arguably right. Reported so the operator can confirm. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: The full name is right here; the message leads to the phone's passcode page.
+
+**Found 2026-12-18, priority-one-workout-name, slice 2 (Today's title drawn in the page) — the reviews**
+- (f744) FitLog/FitLogUITests/TodayTitleUITests.swift — The new tests depend on the simulator's screen width and on the clock. Test P2 expects the full name at the default text size. That holds on the pinned iPhone 17, but on a 375-pt-wide simulator the app would correctly show "P1 Workout" and the test would fail. P2 also builds the date line from the test process's Date() after launch, so a run that crosses midnight looks for the wrong day. Only the tests are affected. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The tests always run on one fixed simulator.
+- (f745) FitLog/FitLog/Views/TodayView.swift — No current doc describes Today's new title. Where it is drawn, the switch between the two names, the bar showing no title, and the identifier "FitLog" appear only in decisions.md 2026-12-17, items (6) and (7). Today has no feature doc and no row in the routing table, and no docs/ file changes in this build. Docs only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The code comment and the decisions log already explain it.
+
+**Found 2026-12-18, priority-one-workout-name, slice 1 (P1 Workout under the icon) — the approved feature and the reviews**
+- (f736) docs/features/settings-export.md — The doc now quotes the new iCloud-unavailable message ("…on for P1 Workout…") but still introduces it as the alert's "unchanged message". The message has just changed, so the word "unchanged" no longer fits. Doc wording only. (score 1)
+  → MERGED 2026-12-31 into (f740).
+- (f738) docs/features/settings-export.md — The doc still says the "iCloud Backup Failed" alert keeps "its unchanged message", but this build changes the message (FitLog → P1 Workout). The wording is now misleading. The Restore from iCloud alert's message changed too, at SettingsBackupView.swift:305, and the doc doesn't mention it. (score 1)
+  → MERGED 2026-12-31 into (f740).
+- (f739) FitLog/FitLog/Views/HealthPrimerView.swift — The Health primer and the system Health sheet that follows it now name the app differently. The primer still says "FitLog reads your sleep… FitLog only reads this." Its Continue button then opens the system sheet, which now says "P1 Workout reads your sleep… P1 Workout keeps…". healthkit.md:539 says the usage string is changed "with the primer and HK3". The build changed the usage string alone. The doc also still calls the sheet's second sentence "operator-approved 2026-11-01", but that sentence's wording has changed. (score 4)
+  → CLOSED 2026-12-31 — fixed in the code: The explanation has the new name; short and full name now follow the operator's rule.
+- (f742) FitLog/FitLog/Utilities/AppName.swift — The names are typed out by hand in several places instead of coming from one source. No app code uses AppName.full; only AppNameTests reads it. "Priority One Workout" is hard-coded in Info.plist. "P1 Workout" is hard-coded six times in each build configuration of the pbxproj: the display name, and the four usage strings, two of which use it twice. No test checks the display name or the permission strings, so a later edit could let them drift from AppName.short without any test failing. (score 1)
+  → CLOSED 2026-12-31 — out of date: The app code now uses the shared name; the rest must be typed there anyway.
+
+**Found 2026-12-17, the gate runs on its own simulator — the Reader's code review**
+- (f733) TOOLING — four small points of `scripts/gate-sim-prepare.sh`, none loses data or gives a false pass: only the script itself removes the udid file, so when step 1 is cut before it runs, steps 2 and 5 use the simulator of the gate before (step 1 is ❌ then; scored 2; a possible fix: remove the file at the top of step 1's block too); a `simctl` call that meets its time limit makes bash print one more line (scored 2; `wait "$p" 2>/dev/null` after the kill); the header says the pinned simulator is not changed, but each gate shuts it down, which would end a /plant or /capture of another session (scored 4); the time limits together pass step 1's 10 minutes (scored 2). Owner: `.claude/agents/verify-fitlog.md`, steps 1 and 2.
+  → CLOSED 2026-12-31 — too small to matter: Developer tool only; none loses data or gives a false pass.
+
+**Found 2026-12-16, the gate starts its UI tests from a script — the Reader's code review and the build**
+- (f732) TOOLING — three small points of `scripts/gate-ui-start.sh`, none loses data: its ❌ line for an earlier UI run names the pid of the wrapper shell, so who ends that pid leaves the old `xcodebuild` going, and the next gate starts a second run on the same simulator, log and result bundle (scored 4; the Reader 8 or 4; a possible fix: also refuse while any process's command holds `fitlog-verify.xcresult`, and say in the line to wait); 5a called twice in one gate calls this gate's own run an earlier gate's, a wrong ❌ (scored 3); an earlier run that ends during a new gate writes a stray "step5 end" into its timing line (scored 2). Owner: `.claude/agents/verify-fitlog.md`, step 5.
+  → CLOSED 2026-12-31 — too small to matter: Developer tool only; needs a stopped gate and a second start.
+
+**Found 2026-12-16, the History list's freeze after a delete — the Reader's code review and the build**
+- (f730) Four small points, none changes what the app does: the two seed helpers of `Utilities/UITestSeed+HistoryLonePeriod.swift` read the process's own launch arguments, not the `arguments` handed to `UITestSeed.seedIfRequested`, so a unit test could not reach the new seed; the comments on S4 and S5 in `Utilities/UITestSeed.swift` and the header of `SessionDetailDeleteSetUITests` name only the default days (12 and 40); the new file's header says that `seedHistory` is at its ceiling, but the ceiling is the whole file's; its line 27 is longer than 120 characters (highest score 1). Owner: `docs/features/history.md`.
+  → CLOSED 2026-12-31 — too small to matter: Does not change what the app does.
+
+**Found 2026-12-15, coach-health-readiness, slice 6 (the health paragraph and the Health starter) — the reviews and the feature file**
+- (f724) docs/features/agent-layer.md — The new guard entry says the health paragraph's behaviour (no caveat on a reported readiness or Health figure; the not-a-doctor line only when an answer interprets) 'is measured by the golden set'. But the golden set in docs/testing-the-agent.md has no readiness or Health-figure case. Its only health case is `physio-shoulder` (health-as-log plus the not-a-doctor line). So nothing measures the new no-caveat half of decision 37, and the doc overstates its coverage. Follow-up: add a golden case, or say NO GUARD for the behaviour. (score 4)
+  → MERGED 2026-12-31 into (f726).
+- (f725) FitLog/FitLog/Agent/CoachSystemPrompt.swift — The version-history doc comment goes from `-10`→`-11` straight to `-12`→`-13` and never mentions `-11`→`-12` (the 2026-09-29 layering cleanup). The gap was already there; this change adds onto it without filling it. Code comment only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a code comment.
+
+**Found 2026-12-15, coach-health-readiness, slice 5 (Settings → Coach's Permissions group; Coach's screen follows the cutoff) — the reviews and the build**
+- (f720) FitLog/FitLog/Agent/CoachModelCutoffReload.swift — When Coach sets the cutoff itself, the next time the Coach screen opens it drops the cards of answers that should stay. Coach sets the cutoff itself in two places: the A49 check before a turn (`beginRun` → `cutConversationIfHealthAnswersLackConsent` → `setConversationCutoff`) and Not now over a grant. Neither updates `loadedCutoff`. So the next time the cover appears, `screenAppeared` sees a different cutoff and rebuilds the whole thread through `loadThread`. `loadThread` never rebuilds in-memory state. As a result, the turn that ran AFTER the A49 cutoff loses its pending write cards, its memory offer, its Health card and its re-read line, even though the turn itself stays visible. coach.md "Clear Conversation" and this file's doc comment say only turns AT OR BEFORE the cutoff lose their cards ("and with them every in-memory card and line of theirs"). The tests never seed a card on a turn after the cutoff (`testCutoffSetToNow_thenATurnAfterIt_appearShowsThatTurnAlone` checks a turn that never had one), so nothing catches this. Nothing stored is lost: the user has to ask again for the write or the memory offer. (score 6)
+  → MERGED 2026-12-31 into (f818).
+- (f722) docs/features/agent-layer.md — Small doc problems. agent-layer.md's cross-reference line now breaks oddly ("…and the debug-only Coach / Feedback group on / Settings → Developer Tools"). settings-export.md line 11 now runs past the docs' wrap width. coach.md C6's list of what Settings → Coach hosts ("usage, memory, clear conversation, data") no longer names every group now that there is a Permissions group. The decision itself (controls in Settings, not an agent surface) still holds, and C6 is locked, so any wording change is the operator's call. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only document wording.
+- (f723) A turn already running when the cutoff is set (Turn Off or Clear while an answer streams) still joins the on-screen thread when it settles, and stays there until the next cutoff change, even if it was created before the cutoff; the prompt window already hides it (slice 5, 263d5e1: the build; score 2 — how often 1, how bad 2, below 8 so left alone). Owner: `docs/features/coach.md`.
+  → MERGED 2026-12-31 into (f818).
+
+**Found 2026-12-15, coach-health-readiness, slice 4 (the re-read after a Health answer) — the reviews, the feature file and the build**
+- (f713) FitLog/FitLog/Agent/AgentHealthReadiness.swift — The re-read compare covers the whole `data` result, including `trainingContext` and a verdict worked out from the training load, which is read from the workout log at re-read time. A change to the LOG during the re-read (a set confirmed and saved) can make the compare "different" even though Apple Health did not change. Coach then sends a follow-up whose signal says "Priority One Workout read Apple Health again and today's readiness differs". Strictly, A11 allows a start only for a re-read that "changed today's readiness". The training load is part of that verdict, so this edge reads loosely rather than breaking the lock. (score 3)
+  → MERGED 2026-12-31 into (f711).
+- (f714) FitLog/FitLog/Agent/CoachModelHealthRecheck.swift — The re-read (and its possible follow-up continuation) starts for any typed turn whose exchange joined the thread with answer text, whatever the turn's status: a turn the user STOPPED with the stop button (.cancelled with partial text after get_readiness), a .failed turn with partial text, or a .degraded one. If today's reading then differs, Coach sends a paid follow-up request the user did not ask for, right after they stopped the turn. Health consent is still checked, so nothing leaks. (score 6)
+  → CLOSED 2026-12-31 — duplicate of another note: The same finding as (f711).
+- (f715) FitLog/FitLog/Agent/AgentHealthReadiness.swift — sameReading compares the whole data result except readAt, including `trainingContext`, which data() computes from the workout store as of seam.now(). A working set logged/confirmed in the seconds between the answer and the end of the re-read changes the training context, so the re-read counts as 'different' and the follow-up starts with a signal telling the model today's readiness changed when only the log did. (score 3)
+  → CLOSED 2026-12-31 — duplicate of another note: The same cause as (f711): the second Health check after an answer.
+- (f716) FitLog/FitLog/Agent/CoachModelHealthRecheck.swift — A Clear Conversation in Settings (which writes only the UserDefaults cutoff) while a re-read runs leaves the in-memory thread unchanged, so the follow-up can still start; its request history (StoreConversationHistory, filtered by the new cutoff) no longer holds the answer the signal calls 'your last answer', and Coach replies with no context. Consent still granted, no leak. (score 3)
+  → MERGED 2026-12-31 into (f711).
+- (f717) docs/features/agent-layer.md — Doc/code mismatch: 'The re-read after an answer' says 'Settle completes first; then, in a task the model owns, the exchange shows the line "Checking Apple Health again…"'. In code the line is set synchronously inside settle (updateExchange before the Task); only the refresh runs in the task. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only document wording; the user sees no difference.
+- (f718) To judge on the phone and from later golden cases: whether each model passes the re-read's follow-up on in two or three sentences, and whether `request_health_access`'s one-sentence instruction reads well on OpenAI and on Claude (slice 4, b53faf6: the feature file's record edit). Owner: the operator.
+  → MERGED 2026-12-31 into (f726).
+- (f719) The pinned simulator was not cleaned after gate 5 (the writer had no shell); if a later gate finds an empty Coach thread in CoachTurnTests or CoachScreenshotTests, uninstall FitLog and its UI-test runner from the pinned simulator first (`.claude/agents/README.md` "Shared procedure facts") (slice 4, b53faf6: the build). Owner: the operator.
+  → CLOSED 2026-12-31 — out of date: Many later test runs passed, and tests now use their own simulator.
+
+**Found 2026-12-15, coach-health-readiness, slice 3 (the Health data card) — the reviews and the build**
+- (zw) FitLog/FitLog/Agent/CoachModelHealth.swift — The automatic cutoff (Not now over a granted consent, or the provider-switch check before a turn) does not refresh the visible thread. The screen keeps showing exchanges the model no longer receives. On the next open they are gone with no message, though the user never chose Clear Conversation. This breaks coach.md's 'the screen and the model see the same turns' and C13's description of the cutoff. Nothing is deleted. (score 4)
+  → MERGED 2026-12-31 into (f818).
+- (zx) FitLog/FitLog/Agent/CoachSystemPrompt.swift — This slice is the first that lets the user grant the Health consent and Coach read Health figures, but A22 (agent-layer.md:150) and the system prompt still say Health questions are 'read as questions about the training log', with a not-a-doctor line on every health answer. The approved A22 amendment (Health tools, no caveat on a readiness verdict) is not in the doc or the prompt, so readiness answers can carry the caveat or lean on the log. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the instructions and the locked rule now cover Health data.
+- (f705) FitLog/FitLog/Agent/CoachModelHealth.swift — The A49 memory rule checks only the settling turn's own tool calls. A LATER turn that called no Health tool still has the earlier Health answer in its conversation window, so it can offer a ⟦REMEMBER⟧ fact that quotes a Health figure (e.g. 'HRV has been low this week'). If the user taps Remember, the figure goes to AgentMemory, which is in FitLog's backup and iCloud. That is what A49's WHY says must not happen, though the lock's wording ("an answer of a turn that read Health") is met. The user sees the text and must tap Remember. (score 6)
+  → MERGED 2026-12-31 into (zy).
+- (f710) TOOLING — wording only, no proof changes: `.claude/agents/README.md` lines 342-343 still name `Agent/CoachModel.swift` as the home of `CoachUITestState`; it is now `Agent/CoachUITestState.swift`. A manual fix: the Runner does not change `.claude/` (slice 3, 1c3f7b5: the build; seen again 2026-12-28 in the manual slice 63c11b3, the line numbers as of then). (score 1 = how often 1 × how bad 1) Owner: the operator.
+  → CLOSED 2026-12-31 — too small to matter: One word in a tool document.
+
+**Found 2026-12-15, coach-health-readiness, slice 2 (what the two Health tools return) — the reviews**
+- (zh) FitLog/FitLog/Agent/AgentHealthHistory.swift — Each record's `weekday` and the range filter use the stored `day` Date read in the current time zone, while `date` is the stored dayKey and the detail screen's strip matches records by dayKey. After the user crosses time zones, a stored start-of-day can fall on the previous or next local day. A record can then show a weekday that doesn't match its date (e.g. 2026-12-14 'Sunday'), and the first day of the range can be counted in or left out by one day. (score 6)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The weekday and the range are made from the stored date text alone.
+- (zi) FitLog/FitLog/Agent/AgentHealthReadiness.swift — get_readiness calls the source's refresh() before it checks the access state. When Apple Health is not connected or not available, HealthKitManager.refresh therefore runs its HealthKit queries for types never asked for and sets `lastRefreshed`/`signals` in memory. The app's own path, ReadinessRefresh.run, refuses unless `isHealthDataAvailable && hasRequestedAuthorization`. The answer itself is still right (not connected / unavailable). Side effect: after a later Connect, accessState can read accessOff for a moment from the empty signals until the primer's refresh lands. (score 2)
+  → MERGED 2026-12-31 into (zj).
+- (zl) docs/security.md — The new security paragraph describes the Health consent as asked 'on a card in Coach' and 'switched on or off on Settings → Coach'. It also says no memory is offered from a turn that read Health, and that turning the consent off sets the conversation cutoff — all as current behaviour. None of these is built yet: agent-layer.md 'Consent and spend' says 'Nothing in the app grants the Health consent yet: the card in Coach and the Settings switch … come later', and no code suppresses memory after a Health read. The figure tools now return data once the consent is granted. A later slice that adds the grant before the memory rule would leave security.md claiming a protection that doesn't exist. (score 3)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): All four Health protections are built: the card in Coach, the Settings switch, no memory offer from a turn that read Health, the cutoff when Health is turned off.
+- (zm) docs/features/agent-layer.md — The doc says 'Every record keeps `date`, `weekday`, `headline` and `restingHeartRate`', but a record the coding can't read has no `restingHeartRate` (code and test both confirm this). The same sentence is in the doc comment at AgentHealthHistory.swift:22. (score 2)
+  → CLOSED 2026-12-31 — fixed in the code: Fixed in the document and in the code comment.
+- (zn) FitLog/FitLog/Agent/AgentHealthReadiness.swift — The Health consent is checked once, before `get_readiness` awaits a refresh that can take several seconds (plus polling of a refresh already running). If the user turns the Health consent off during that wait, the tool still reads and returns the figures, and they go to the provider. A49 says that without the consent 'a call to one returns none'. The loop also doesn't check the consent again before the next request, so the window exists in general; this await makes it wider. (score 6)
+  → MERGED 2026-12-31 into (zj).
+- (zo) FitLog/FitLog/Agent/AgentHealthReadiness.swift — 'A reading from today' means the same calendar day, not the same sleep day. A reading taken after midnight but before the user slept (for example, the app opened at 00:30) counts as today's next morning, so Coach uses it from memory without a refresh: last night's sleep shows as missing or partial, or the headline says 'Waiting for last night's data'. It only happens when Today's own foreground refresh hasn't finished yet. (score 4)
+  → MERGED 2026-12-31 into (zg).
+- (zp) FitLog/FitLog/Agent/AgentHealthReadiness.swift — The wait for a running refresh has no ceiling. If a HealthKit read never returns, the tool polls every 100 ms until the turn is cancelled, and the user sees Coach thinking with no end. (score 2)
+  → CLOSED 2026-12-31 — duplicate of another note: The same finding as (zk).
+- (zq) FitLog/FitLog/Agent/AgentHealthHistory.swift — The range has no upper bound. Records dated after today (after the clock was set forward and then back) are listed and counted, so `daysWithRecord` can be larger than `days`. (score 2)
+  → MERGED 2026-12-31 into (zv).
+- (zr) docs/security.md — The new security paragraph describes things that aren't built yet as current: the Health consent 'asked on a card in Coach' and 'switched on or off on Settings → Coach', and turning it off setting the conversation cutoff. No app code grants or revokes the `health` scope yet, and no memory or cutoff code mentions Health. Nothing can leak today because the consent can't be granted, but the doc is ahead of the code. (score 2)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The same as (zl): the card, the switch and the cutoff are built.
+- (zs) FitLog/FitLog/Agent/AgentHealthSchemas.swift — Because this slice makes get_readiness return real figures, the gap below now matters. A reading taken earlier the same day is used from memory with no refresh. That reading can come from before the watch synced the night, for example "Waiting for last night's data" at 06:30. get_readiness's description tells the model "Priority One Workout reads Apple Health again by itself after this call and tells the user if anything changed", but that re-read (the A11 amendment's start without a tap) does not exist in the code yet. Using the reading from memory is what the feature's decisions say, and the detail screen shows the same thing. Only the re-read that the description promises is missing. No user can reach this today, because nothing grants the Health consent. (score 3)
+  → MERGED 2026-12-31 into (zg).
+- (zt) docs/security.md — The new security.md paragraph describes parts of the feature that are not built as if they are current. It says the Health consent is "asked on a card in Coach … and switched on or off on Settings → Coach", that "no memory fact is offered from a turn that read Health", and that "turning the Health consent off sets the conversation cutoff". None of these exists in the code. agent-layer.md:448-450 says the opposite, and correctly: "Nothing in the app grants the Health consent yet: the card in Coach and the Settings switch … come later in this feature". (score 3)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The same as (zl): the card, the switch, the memory rule and the cutoff are built.
+- (zu) FitLog/FitLog/Agent/AgentHealthReadiness.swift — Coach's refresh is a new way to start a HealthKitManager refresh, and it writes no record. If Today appears or comes back to the foreground while Coach's refresh is running, the RefreshGate makes Today's `await refresh()` return at once. ReadinessRefresh.run then records the old in-memory inputs, as of the old lastRefreshed. The fresh reading that Coach's refresh brings in is not recorded until Today refreshes again, so today's record can be missing from the 'Last 7 days' strip and from the history. The same race already exists between Today's own triggers. Coach adds one more way to hit it. The gap fills in on Today's next refresh. (score 4)
+  → MERGED 2026-12-31 into (mz).
+
+**Found 2026-12-14, coach-health-readiness, slice 1 (the Health consent and the Health tool family withheld without it) — the reviews**
+- (zd) FitLog/FitLog/Agent/AgentHealthToolExecutor.swift — With the Health consent granted, get_readiness answers "Apple Health isn't connected in Priority One Workout. Connect it from the Readiness card on Today." even when Apple Health IS connected (or loading). Today nothing in the app grants the Health consent and Coach passes no Health seam, so production never reaches this. Once a later slice adds the grant before the real result is built, Coach would tell a connected user to connect Health. (score 4 = how often 1 × how bad 4; review R1-1, F1)
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: Coach now returns the real readiness.
+- (zf) docs/features/coach.md — coach.md "UI-test plumbing" still says only that production uses UserDefaults consent. It does not say that every `-uitest…` launch now uses one in-memory consent store, held for the launch (AgentHealthConsentSource.live), instead of the simulator's stored consent. Before this change, only scripted `-uitestCoach…` launches did. agent-layer.md has the new rule; coach.md, which owns the UI-test plumbing for Coach, does not. (score 2 = how often 1 × how bad 2; review R1-1, F3)
+  → CLOSED 2026-12-31 — too small to matter: Only a test note in a document.
+
+**Found 2026-12-13, coach-claude-provider, slice 10 (the golden set on Claude) — the reviews, the operator's next step and the record round**
+- (yk) tools/agent-report/Sources/agent-report/main.swift — The new claude-haiku-5-5 price row is valid only for prompts up to 100,000 tokens, but the report's single long-context limit is still terra's 272,000. A Haiku case with 100,000 to 272,000 input tokens gets the short rate with no flag. That goes against the tool's own header comment (line 13: 'NOT silently costed at short rates'). The doc in testing-the-agent.md admits this, but the report output says nothing. Operator-only, off-device tool; a golden case rarely goes past 100k input tokens. (score 6)
+  → MERGED 2026-12-31 into (zc).
+- (yl) FitLog/FitLog/Views/GoldenSetView.swift — `GoldenSetComposition.makeRunner(context:choice:)` passes `choice` to the provider factory only. The runner's loop (`GoldenRunner` → `AgentLoop.live` with no choice) still reads the app's store for the model it sends, the stamp and the consent. So with a non-nil choice that differs from `AIProviderChoiceSource.live`, the Claude adapter could be sent the OpenAI model id, or the reverse. The type comment says 'Everything here follows the provider and model choice'. No production caller passes a choice (GoldenSetView passes none), so today this is only a test seam that can mislead. (score 3)
+  → MERGED 2026-12-31 into (ym).
+- (yn) FitLog/FitLog/Views/GoldenSetView.swift — `GoldenSetComposition.makeRunner(context:choice:)` hands `choice` only to the provider factory. `GoldenRunner` then calls `AgentLoop.live` with no choice, so the model it sends and stamps, and the consent store it checks, come from the app's store (`AIProviderChoiceSource.live`). If a caller passes a `choice` that differs from the app's store, a run would send the Claude adapter OpenAI's model id, or the other way round, and check the other provider's consent. Production always passes nil, so the code does nothing wrong today. But the new doc comment says "Everything here follows the provider and model choice … `choice` nil = the app's store, read when each function is called", which suggests a passed `choice` is honoured all the way through. That is true for `makeProvider` and `estimateUSD`, not for `makeRunner`'s loop. The `choice` parameter existed before this slice; the claim that everything follows it is new. (score 2)
+  → MERGED 2026-12-31 into (ym).
+- (yo) tools/agent-report/Sources/agent-report/main.swift — The report's long-context check uses only terra's 272,000-token limit. The new Haiku row's own note says its rate holds for prompts up to 100,000 tokens, so a Haiku case with 100,000 to 272,000 input tokens is costed at the short rate with no flag. The file's header still says a case over the long-context limit is "FLAGGED and NOT silently costed at short rates". testing-the-agent.md admits the gap, but the tool's header doesn't. Golden cases come in around 15k input tokens, so this rarely bites. It would be a wrong cost figure in an operator-only Mac tool. (score 3)
+  → MERGED 2026-12-31 into (zc).
+- (yp) FitLog/FitLogTests/AIProviderGoldenSetTests.swift — Gap in the proof. The consent test passes the runner a consent store built over an Anthropic choice it supplies itself. The production golden run passes no consent, and `AgentLoop.live` makes its default store from the app's choice. This test never covers that path. agent-layer.md's new invariant line says AIProviderGoldenSetTests guards "without the chosen provider's consent the run stops", but it proves only the runner with an injected store. The code path itself looks right, since `AgentLoop.live` feeds `choice` to the default consent store. (score 2)
+  → MERGED 2026-12-31 into (ym).
+- (yq) FitLog/FitLog/Agent/GoldenRunner.swift — An old code comment is now further out of date. GoldenRunner's header still says "the only place a real `OpenAIResponsesProvider` is wired is the `#if DEBUG` view composition". After this slice the composition can build `ClaudeMessagesProvider`, and the Mac harness builds either adapter through `AIProviderSending.makeProvider(for:keyProvider:)`. Comment only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only a comment in a debug tool; nothing goes wrong.
+- (yr) FitLog/FitLog/Views/GoldenSetView.swift — `GoldenSetComposition.makeRunner(context:choice:)` only uses a passed `choice` to build the provider. `GoldenRunner` then builds each case's loop with `AgentLoop.live(...)` and passes no configuration and no choice, so the model sent and stamped, and the consent checked, come from the app's store (`AIProviderChoiceSource.live`). If a caller passed a choice that differs from the app's store, a Claude adapter could be sent the OpenAI model id, or the run could be checked against the other provider's consent. The new doc comment says everything in the composition follows `choice`, which overstates it for `makeRunner`. Production always passes nil, so the two always agree today. (score 3)
+  → MERGED 2026-12-31 into (yf).
+- (ys) tools/agent-report/Sources/agent-report/main.swift — The off-device report prices `claude-haiku-5-5` at its rate for prompts up to 100,000 tokens, but the only long-context flag is terra's 272,000-token threshold. A Haiku case with 100k–272k input tokens is costed at the short rate without a flag, so its cost figure in the operator's comparison report could be too low. docs/testing-the-agent.md states this openly, so docs and code agree. It is an operator tool only, and golden cases are estimated at about 15k input tokens each. (score 4)
+  → MERGED 2026-12-31 into (zc).
+- (yu) FitLog/FitLog/Views/GoldenSetView.swift — GoldenSetComposition.makeRunner(context:choice:) passes a non-nil `choice` only to the provider closure; GoldenRunner then builds each case's loop with AgentLoop.live(context:provider:consent:spendGate:) and no choice, so the configuration (model sent and stamped) and the default consent store come from the app's store (AIProviderChoiceSource.live). With a choice passed in that differs from the app's store, the runner pairs one provider's adapter with the other provider's model id and consent. Production always passes nil, so both read the same store; only test callers can split it. (score 3)
+  → MERGED 2026-12-31 into (yf).
+- (yv) tools/agent-report/Sources/agent-report/main.swift — The new claude-haiku-5-5 row's own note says its rate holds only for prompts up to 100,000 tokens, but the long-context flag uses one global threshold, 272,000 (terra's), for every model. A Haiku case with 100k–272k input tokens is costed at the short rate with no flag, which contradicts the tool's header rule ('NOT silently costed at short rates'). testing-the-agent.md documents the gap, but the report would still show a wrong cost. Off-device operator tool, no user data; golden cases run around 12k input tokens each, so it is unlikely to trigger. (score 4)
+  → MERGED 2026-12-31 into (zc).
+- (yw) docs/features/agent-layer.md — The new invariant says 'without the chosen provider's consent the run stops with "consent not granted" and nothing is sent → AIProviderGoldenSetTests'. The test (testAnthropicChosen_noAnthropicConsent_runStopsConsentNotGranted_noRequest) injects its own UserDefaultsAgentConsentStore built with an Anthropic choice into GoldenRunner. It never goes through the screen's runner, which passes consent nil to AgentLoop.live's default consent store. A regression in that default would stay green under this guard, so the guard is weaker than the doc states. (score 2)
+  → MERGED 2026-12-31 into (ym).
+- (yx) docs/roadmap.md — Stale text left beside the change: roadmap (xv) still says the golden-set composition's provider closure is untested because a Mirror cast is 'too fragile for the gate', but this slice adds exactly that test (AIProviderGoldenSetTests.testAnthropicSonnetChosen_screensRunner_… / testOpenAIChosen_screensRunner_…). GoldenRunner.swift's header still says the only real provider wired is an `OpenAIResponsesProvider`. testing-the-agent.md's STATUS box (lines 10-11) and line 205 still call 11c-report 'NOT yet built' / 'the next build' while §6 documents it as built and now priced for four models, and §7 lists the same bullet twice (these lines predate the slice). The roadmap is updated at commit time, so this is a note for the commit prompt. (score 2)
+  → MERGED 2026-12-31 into (yt).
+- (yy) Make the Claude model the operator chooses the default, and decide whether the OpenAI adapter stays: a small feature after his golden run (slice 10, 1486553: the operator's next step). Owner: the operator.
+  → CLOSED 2026-12-31 — fixed in the code: Decided 2026-12-26 and built: Sonnet 5.6 is the default; OpenAI stays in debug builds.
+- (yz) `FitLog/FitLog/Agent/GoldenRun.swift`'s `GoldenTokenEstimate` doc comment still says "the configured prices"; the screen now passes the chosen model's list price (slice 10, 1486553: the record round's own reading). Owner: a later change that may touch `GoldenRun.swift`.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment in a debug tool.
+- (za) `tools/agent-report/README.md` still says only terra exists; since slice 10 (1486553) the report also prices `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-opus-5-5` (the record round's own reading). Owner: `docs/testing-the-agent.md`.
+  → CLOSED 2026-12-31 — too small to matter: One old line in a tool's help page; it harms nobody.
+- (zb) `docs/testing-the-agent.md`'s STATUS block says 11c-report is not yet built; it is built (slice 10, 1486553: the record round's own reading; see also (yx)). Owner: `docs/testing-the-agent.md`.
+  → MERGED 2026-12-31 into (yt).
+
+**Found 2026-12-13, coach-claude-provider, slice 9 (the next question uses the choice) — the reviews, the feature file and the build** ((xt) and (xu) are closed — see "Closed follow-up labels")
+- (yj) `GoldenRunner.swift`'s header comment still says the only real provider wired is `OpenAIResponsesProvider`; it is false from slice 9 (fe515b8), which wires the Claude adapter too through `AIProviderSending`. Owner: a later change that may touch `GoldenRunner.swift`.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment in a debug tool; nothing goes wrong.
+
+**Found 2026-12-12, coach-claude-provider, slice 8 (the Claude adapter's answer side) — the reviews, the feature file and the build** ((yd) is closed — see "Closed follow-up labels")
+- (ye) the `LLMError.failure` doc comment in LLMProvider.swift names only `AgentFailureClassifier`; with Claude a failure can also come from `ClaudeFailureClassifier`. Owner: a later slice that may touch LLMProvider.swift.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment.
+
+**Found 2026-12-12, coach-claude-provider, slice 7 (the Claude adapter's request side) — the reviews and the proof's known gap**
+- (xy) FitLog/FitLog/Agent/ClaudeRequestBody.swift — `tool(for:)` silently leaves out `input_schema` when a tool's `parametersJSON` does not parse. Anthropic's Messages API requires `input_schema` on every tool, so one bad schema would make every Claude request fail. The doc (agent-layer.md "Provider") says each tool carries `input_schema` and does not mention it can be left out. Tool schemas are fixed in the app, so this needs a coding error to happen. Nothing is lost or leaked. (score 3)
+  → CLOSED 2026-12-31 — too small to matter: Needs a coding mistake; the tools are fixed inside the app.
+- (xz) docs/features/agent-layer.md — The new "On Claude" paragraph under "Messages sent each turn" says that "the copy status note and a continuation's signal stay system messages" in `messages`. There is one edge where that is not true. On a continuation whose history window comes back empty, nothing separates the signal from the leading run. Examples: the history fetch failed (ConversationHistory.swift:70 returns []), or the window dropped every exchange. `ClaudeRequestBody.splitLeadingSystemRun` then takes the signal into the top-level `system` as a fourth block, and `messages` is the marker alone. The Provider section's "alone when nothing follows the leading system messages" covers this case, but the "Messages sent each turn" sentence does not. The instruction is still a system instruction and nothing is written or sent wrongly, so this is only a small doc imprecision. (score 2)
+  → MERGED 2026-12-31 into (xx).
+
+**Found 2026-12-12, coach-claude-provider, slice 6 (the loop hands a provider's own content back) — the feature file**
+- (xw) `StreamingTapProvider` forwards every event as it is, including the new `assistantPayload`; its own capabilities did not change (slice 6, 1368232: the feature file's record list for slice 6; the review gave no findings). Owner: none (a note).
+  → CLOSED 2026-12-31 — too small to matter: Only a note; there is nothing to do.
+
+**Found 2026-12-12, coach-claude-provider, slice 5 (consent per provider) — the reviews and the proof's known gap** ((xt) and (xu) are closed — see "Closed follow-up labels")
+- (xs) FitLog/FitLogTests/AIProviderConsentStoreTests.swift — `testNoChoiceGiven_inTheUnitTestHost_usesOpenAIsKey` assumes `AIProviderChoiceSource.live` is the in-memory default in the unit-test host. That host check exists only under `#if DEBUG && targetEnvironment(simulator)`, so in a manual DEBUG test run on a real device whose stored choice is Anthropic, the store writes `.anthropic` and the test fails. It only reads the real choice and writes to its own suite. This is the twin of roadmap follow-up (xb), and the gate runs on a copy of the pinned simulator. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Tests run on the simulator only; the app itself is not affected.
+- (xv) No test proves that Coach's composition (`CoachComposition.makeModel`), the golden-set composition (`GoldenSetComposition.makeRunner`) and the `AgentLoop.live` default (with no provider given) use `AIProviderSending`, so a call site that bypassed the factory would stay green; slice 9's wiring tests should reach them. In the same gap, `makeProviderForCurrentChoice` is proved for OpenAI only, because the unit-test host's choice is always OpenAI, and P25 is proved for `makeProvider(chosen:)` (slice 5, 007ff67: the known gap in the proof, recorded for the record, not a defect found). Owner: the feature's slice 9 / the manual loop. Since 2026-12-13 (fe515b8, coach-claude-provider slice 9) the `AgentLoop.live` default with no provider given is reached by a test (`AIProviderSendingTests.testLive_noProviderGiven_buildsTheChosenProvidersAdapter`, Anthropic and OpenAI chosen), and `makeProviderForCurrentChoice(choice:)` is proved for both providers through a store passed in (`testCurrentChoice_withAStorePassedIn_followsItAtEachCall`); P25 and `makeProvider(chosen:)` are gone, replaced by P23 and `makeProvider(for:)`. Still untested: the two compositions' provider closures (`CoachComposition.makeModel`, `GoldenSetComposition.makeRunner`), because a `Mirror` cast of a MainActor closure is too fragile for the gate — see also (yg). For those two it stays open. Owner: the manual loop.
+  → MERGED 2026-12-31 into (yg).
+
+**Found 2026-12-12, coach-claude-provider, slice 4 (the AI Provider group on Developer Tools) — the reviews and the engine**
+- (xl) FitLog/FitLog/Agent/AIProviderChoiceModel.swift — The footnote under the AI Provider menus says Coach will use the picked provider and model from the next question, but nothing reads the choice yet. Every Coach request still goes to OpenAI with gpt-5.6-terra, and is billed that way. After picking Anthropic and opus in a debug build, the operator is told Coach now answers through Claude when it doesn't. The text is approved and will be true once a later slice wires the choice in, so until then it is a misleading line on a debug-only screen. Not a data risk. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: Later work made the text true: Coach now follows the choice.
+- (xm) FitLog/FitLogUITests/SettingsScreenshotTests.swift — testDeveloperToolsScreenDark no longer checks that the OpenAI and Anthropic key fields are fully in frame; it now only checks that they exist. Moving the key blocks off screen in the settings-10 picture would no longer fail this test, and no other UI test checks that either key field is fully visible. The docs were updated to match ("both key fields there"), so this is a deliberate, documented weakening of the test, not a drift between docs and code. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Debug-only screen; the saved picture shows both fields.
+- (xn) FitLog/FitLog/Views/SettingsDeveloperToolsView.swift — The code comments point to 'decision 7' for the AI Provider group and 'decision 6' for 'requests do not follow the choice yet'. In docs/decisions.md's list for this feature, the AI Provider group is (5), (6) is list prices and (7) is the key slot. Someone following the comments to decisions.md lands on the wrong decision. The feature file isn't in this repo and may number its decisions differently (the slice 3 commit cites 'decision 32'), so this may only be a mismatch between two numbering schemes. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only comments on a debug-only screen.
+- (xo) FitLog/FitLog/Agent/AIProviderChoiceModel.swift — The AI Provider footnote says "Coach uses this provider and model from your next question.", but in this slice nothing sends on the choice. `AIProviderChoiceSource.currentConfiguration()` is called only by a unit test, and every request still goes to OpenAI with gpt-5.6-terra (decision 6, which the model's own doc comment and settings-export.md both state). In a debug build, the operator can pick Anthropic and claude-opus-5-5, read that Coach now uses it, and get OpenAI answers. Turns are logged as gpt-5.6-terra, and the golden set still runs on OpenAI. The text is approved and is meant to become true when a later slice wires up sending, so this is a follow-up: ship that slice, or hold the footnote until then. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: Later work made the text true: Coach now follows the choice.
+- (xq) FitLog/FitLog/Agent/AIProviderChoiceModel.swift — For now the AI Provider group's footnote is not true. It says "Coach uses this provider and model from your next question." But in this slice nothing sends on the choice: `AIProviderChoiceSource.currentConfiguration()` is called only by a unit test, and every Coach request still goes to OpenAI with gpt-5.6-terra. The code comment (line 14), settings-export.md and agent-layer.md all say so. Someone on a debug build who picks Anthropic and asks Coach would think they got a Claude answer when it came from OpenAI. That could skew a first look at Claude's answers. No data is lost or leaked: requests still go only to OpenAI, under the OpenAI consent already given. The text is approved for the feature's finished state; the finding is that it is shown before the slice that makes it true. (score 6)
+  → CLOSED 2026-12-31 — fixed in the code: Later work made the text true: Coach now follows the choice.
+- (xr) The Workshop's check of a renamed test (the Runner's engine, not FitLog code): for `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`, renamed in slice 4 (f14de51), the engine reported the new name "is not a test in the tree (of a changed or new test file)" and "not in the gone test's target FitLogUITests", while the renamed test was in that file (`FitLog/FitLogUITests/SettingsMainScreenUITests.swift`, line 219). Question q4 had to be accepted to go on. Owner: the Workshop (workflow), not a FitLog doc.
+  → CLOSED 2026-12-31 — out of date: Not about this app's code, and that build is finished.
+
+**Found 2026-12-12, coach-claude-provider, slice 3 (the Anthropic key slot beside the OpenAI one) — the reviews and the build**
+- (xi) FitLog/FitLog/Views/SettingsDeveloperToolsView.swift — Save is enabled by a check that trims only spaces (`.whitespaces`), but `AgentKeyDebugModel.save` trims spaces and newlines. So a field holding only a pasted newline enables Save, and Save then does nothing without saying so. settings-export.md says Save is "enabled once something is typed". The mismatch was carried over from the old single block into both new blocks. Debug builds only; no data is lost or leaked. Follow-up. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Debug-only screen; no user will see it.
+- (xj) FitLog/FitLogUITests/AIProviderKeyUITests.swift — The file header says "Each test leaves both Keychain items empty". But `testAPIKeyGroup_twoBlocksInOrder_anthropicSaveAndClear_dark` has no teardown: it clears the Anthropic key only at its last step, and `continueAfterFailure = false`. If it fails between the save and the clear, the fake Anthropic key stays in the simulator Keychain until a later launch passes `-uitestClearAgentKey`. Only the simulator is affected, and only a fake key; it is test hygiene, not app code. Follow-up. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Fake key, simulator only.
+- (xk) After Save, the SecureField keeps focus, so the keyboard may cover the lower part of the API Key group in `screenshots/settings/settings-05-agent-key-present-dark.png` and `settings-31-agent-key-anthropic-present-dark.png`. The frame checks do not count the keyboard. A small picture-quality follow-up (this slice's build). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — fixed in the code: Both pictures were opened: no keyboard, nothing is covered.
+
+**Found 2026-12-12, coach-claude-provider, slice 2 (Coach spend is priced by each turn's own model) — the review, the feature file and the build**
+- (xc) FitLog/FitLog/Views/GoldenSetView.swift — The golden-set run estimate is still priced at the placeholder set (`AgentConfiguration().prices`, 1.25 / 10 / 10), while every spend meter now uses the list-price table. A golden run sends gpt-5.6-terra (2 / 12 / 12), so the Developer Tools golden-set cost estimate reads about a third lower than the meter will charge the same run. The docs say this on purpose ("read only by the golden-set run estimate"), but in a debug tool the two figures now disagree. (score 6)
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The estimate uses the chosen model's list price; debug builds only.
+- (xd) docs/features/coach.md — Stale pictures and examples. The committed screenshots `screenshots/settings/settings-07-coach-usage-dark.png` (seeded spend, which now reads $0.26 / $9.74 left) and `settings-10-developer-tools-dark.png` (if it shows Coach Spend, it still has the old "Prices are placeholders…" sentence) were taken at placeholder prices. The build does not retake them. coach.md:247 still gives "$0.19 of $10" as the example for the row. The new UI test only adds settings-30. (score 4)
+  → CLOSED 2026-12-31 — fixed in the code: The pictures were taken again and show the new figures.
+- (xe) FitLog/FitLogTests/AIProviderPricesTests.swift — The two `testLive_withNoSpendGate_*` tests read the simulator's real `agentMonthlyCapUSD` from UserDefaults.standard (read-only) and scale their token counts to it. The arithmetic holds for any cap above 0. But if a UI run or the operator left the cap at $0 on the test simulator (the Coach stepper goes down to 0), both tests fail their precondition: the result depends on leftover simulator state, not on the code. They write nothing to real state, and the tripwire is armed. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Test tidiness; the app is not affected.
+- (xg) `screenshots/coach-data/coach-data-01-card-dark.png` still shows "About $0.19 of $10 used this month" and "$9.81 left"; since slice 2 (1902782) the seeded figure is $0.26. Its test, `CoachDataScreenshotTests.testDeleteAllCard_andConfirm`, passes, since it checks only "3 questions · ". That folder is outside this feature's fence, so the picture is to be retaken outside the run (this slice's build). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The picture was taken again and shows $0.26.
+- (xh) The doc comment at `FitLog/FitLog/Utilities/SettingsRowValues.swift:24` and `docs/features/coach.md` :247 still use "$0.19 of $10" as a format example. They are still true as a format; a small tidy-up (this slice's build). Owner: `docs/features/coach.md`.
+  → CLOSED 2026-12-31 — too small to matter: It is only an example of the format and is still right.
+
+**Found 2026-12-12, coach-claude-provider, slice 1 (the provider, its models and the stored choice, with nothing using it yet) — the reviews**
+- (xa) FitLog/FitLog/Agent/AgentConfiguration.swift — The OpenAI default model and endpoint are now written twice in the same file: once as `AgentConfiguration.init`'s defaults (lines 63 and 69) and once in `extension AIProvider` (`defaultModelId`, line 112, and `endpoint`, line 121). The doc comment says `standard(for:modelId:)` is the one place that pairs a provider with its model and endpoint. But `AgentConfiguration()`, which every existing caller still uses, builds its pairing from the init's own copies. If someone later edits one copy and not the other, a plain `AgentConfiguration()` would no longer match `AIProvider.openAI`. The literal tests in `AIProviderResolverTests` would turn RED on such drift, so the risk is small. Follow-up: point the init defaults at `AIProvider.openAI.defaultModelId` and `.endpoint`. (score 3)
+  → CLOSED 2026-12-31 — too small to matter: Tests catch a mismatch, and OpenAI is debug only.
+- (xb) FitLog/FitLog/Agent/AIProviderChoice.swift — The unit-test-host check only exists under `#if DEBUG && targetEnvironment(simulator)`. In a DEBUG build on a real device, `isUnitTestHost` is hard-coded to false. So if the unit tests run on a device, `AIProviderChoiceSource.live` becomes the real `UserDefaults.standard` store and `testInTheUnitTestHost_theLiveSourceIsNotTheRealDefaults` fails (and reads, but never writes, the operator's stored choice). The gate runs on a copy of the pinned simulator, so this only happens if someone runs the tests on a device by hand. Nothing is written or sent. The doc's NO GUARD line partly covers it. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Tests run on the simulator only; the app itself is not affected.
+
+**Found 2026-12-01, coach-edit-finished-workout, slice 4 (Coach adds a set to a finished workout) — the reviews and the feature file**
+- (wq) FitLog/FitLog/Agent/CoachModel.swift — The copy note `overrideGuard` and start_session's description (WriteToolExecutor.swift:147) still tell the model 'a finished workout can't be edited'. This slice adds a second contradiction: log_set's new description says a set can be added to a finished workout. This widens the existing follow-ups (we) and (wi), and the approved C19 amendment is still not applied. Coach may tell the user something false during a copy. Nothing is written. (score 6)
+  - Status (2026-12-01): closed by slice 5 (1a7173c) — neither the copy `overrideGuard` nor `start_session`'s description says a finished workout can't be edited any more, and C19 is amended as approved; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed in slice 5; the wrong sentence is gone from the code.
+- (wt) FitLog/FitLog/Agent/CoachModel.swift — The copy continuation signal (CoachModel.swift:1050) and start_session's description (WriteToolExecutor.swift:147) still tell the model that a finished workout can't be edited after the copy. This slice's log_set description now offers adding a set to a named past workout, so the always-on contradiction CLAUDE.md 'AGENT GUIDANCE IS LAYERED' warns about grows: the set tools since slice 3, and now log_set. This is the existing follow-ups (we)/(wi), not addressed in this slice and now wider. (score 6)
+  - Status (2026-12-01): closed by slice 5 (1a7173c) — neither the copy continuation signal nor `start_session`'s description says a finished workout can't be edited after the copy any more; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed in slice 5; the wrong sentence is gone from the code.
+- (wu) docs/features/coach.md — The approved C19 amendment is still not in the tree. C19 still reads in the original wording: Coach "never agrees to a change, claims one was made, or offers to make it after the copy finishes". The code now lets Coach add a set to (and, since slice 3, edit, re-rate or delete a set of) the copied workout once it has finished, if the user asks. The doc's locked text and the shipped behaviour disagree. This is follow-ups (wc)/(wj), still open, and this slice adds the 'add' path. (score 6)
+  - Status (2026-12-01): no longer true since slice 5 (1a7173c) — C19 in `docs/features/coach.md` is amended word for word as approved (Coach may say that the set can be changed once the copied workout is finished); left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: The rule was updated as the operator approved.
+- (ww) Coach's golden set (`docs/testing-the-agent.md`) has no case for changing a finished workout: find the set by `setRefs`, and never pick a finished workout for a plain "log" request. To add after the move to the Claude API (PRIORITIES.md item 5).
+  - Note (2026-12-13): Coach can now run on Claude (coach-claude-provider, 2026-12-13); the case is still to add. (ww) stays open.
+  → MERGED 2026-12-31 into (ao).
+
+**Found 2026-12-01, coach-edit-finished-workout, slice 3 (Coach edits, re-rates and deletes a set of a finished workout) — the reviews and the feature file**
+- (we) FitLog/FitLog/Agent/CoachModel.swift — Text the model reads still says 'a finished workout can't be edited': the copy continuation signal (CoachModel.swift:1050) and the start_session description (WriteToolExecutor.swift:154). That is now false (Coach's own set tools edit finished workouts), it contradicts the new change_set_rir/edit_set/delete_set descriptions (a conflict between guidance layers), and Coach may repeat the falsehood to the user during a copy. The approved C19 amendment ('Coach may say that the set can be changed once the copied workout is finished') is still not applied (earlier follow-up wc). (score 6)
+  - Status (2026-12-01): closed by slice 5 (1a7173c) — neither the copy continuation signal nor `start_session`'s description says a finished workout can't be edited any more, and C19 is amended as approved; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed in slice 5; the wrong sentence is gone from the code.
+- (wf) FitLog/FitLog/Agent/WriteCommandExecutor.swift — updateSetRIR sets set.rir and then saves, but doesn't undo its change when the save throws (unlike logSet/updateSet/deleteSet). The card stays pending behind 'Couldn't save — please try again', while the changed RIR stays in memory and a later save can store it. This was already true before this slice; it now also reaches finished workouts through the dated change_set_rir card. coach.md's new text says a failed save 'leaves it pending', which suggests nothing was stored. (score 4)
+  → MERGED 2026-12-31 into (wn).
+- (wh) FitLog/FitLog/Agent/AgentPastWorkoutSets.swift — The doc comment cites docs/features/history.md HI9 for 'Coach never deletes an exercise or a whole finished workout'. HI9 is about an edit never moving a workout in time; the rule belongs to HI8 (amended) and HI3/HI4. (score 1)
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the comment now names the right rules.
+- (wi) FitLog/FitLog/Agent/WriteToolExecutor.swift — Two texts the model reads still say a finished workout cannot be edited, which is no longer true after this slice: the start_session description ("do NOT offer to do it after the copy finishes (a finished workout can't be edited)") and the copy note `overrideGuard` in CoachModel.swift:1050. The new change_set_rir / edit_set / delete_set descriptions now tell the model the opposite. CLAUDE.md "AGENT GUIDANCE IS LAYERED" calls this kind of clash a latent conflict. The likely result is that Coach refuses or hedges a fix it can now offer, for example after a copy has finished. That costs the user a wasted round, but nothing is written. (score 6)
+  - Status (2026-12-01): closed by slice 5 (1a7173c) — neither `start_session`'s description nor the copy `overrideGuard` says a finished workout can't be edited any more; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: both old texts are gone.
+- (wj) docs/features/coach.md — The operator-approved amendment to C19 is not in the tree. C19 still has its original wording ("never … offers to make it after the copy finishes"), but this slice is the one that makes a change after the copy finishes possible through Coach. The approved replacement ("Coach may say that the set can be changed once the copied workout is finished") belongs with this write slice, or the operator should say which slice applies it. Earlier follow-up (wc) left that question open. (score 4)
+  - Status (2026-12-01): no longer true since slice 5 (1a7173c) — C19 in `docs/features/coach.md` is amended word for word as approved; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the rule was amended on 2026-12-01, and again on 2026-12-27.
+- (wk) docs/features/history.md — The amended HI8 (the approved wording) says that through Coach 'a set can be added to a variation already in the workout'. The code still refuses log_set on a finished workout at propose and at confirm. The same doc's new 'Through Coach' paragraph says 'Adding a set through Coach is not built yet.' So the lock and the current-behaviour section contradict each other, and the code matches only the second. (score 4)
+  - Status (2026-12-01): no longer true since slice 4 (a6b4210) — `log_set` offers a dated card that adds a set to a variation already in a finished workout, so the amended HI8's clause holds, and history.md no longer says adding a set through Coach is not built; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: Coach now offers a dated card for it.
+- (wl) FitLog/FitLog/Agent/ConfirmedAgentWrite.swift — Stale code comments: `WriteResolveError.sessionNotActive` (ConfirmedAgentWrite.swift:133) and log_set's propose comment (WriteToolExecutor.swift:943) still say 'A set write targets only the active workout.' After this slice that holds only for cards with no date. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A comment only; one of the two places is already corrected.
+- (wm) FitLog/FitLog/Agent/WriteToolExecutor.swift — In the three set-tool descriptions, the new id-source wording sits inside an em-dash aside and now contains full sentences. The aside ends with 'A FINISHED workout's card names the workout's date.', and then '— and the new rir.' / '— and ONLY the fields you are changing' dangles after the period. The model can still read it, but the main instruction (what else to pass) is split from its verb. (score 2)
+  → CLOSED 2026-12-31 — duplicate of another note: Exact duplicate of (wg).
+
+**Found 2026-12-01, coach-edit-finished-workout, slice 2 (the words of a finished workout's card, with nothing offering one yet) — the reviews**
+- (wc) docs/features/coach.md — The approved C19 amendment listed for this slice is not in the tree: the diff never touches C19, so it still reads word for word as the original. This is a mismatch between the slice's approved blocks and the build, not a harm. Keeping the old wording is the safer reading for now: the new sentence ("Coach may say that the set can be changed once the copied workout is finished") would be untrue while Coach's set writes still refuse a finished workout. decisions.md 2026-12-01 (5) also says the amendment comes in a later slice. The operator should confirm which slice applies it. (score 2)
+  - Status (2026-12-01): no longer true since slice 5 (1a7173c) — C19 in `docs/features/coach.md` is amended word for word as approved, in slice 5; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the rule is amended in the docs.
+
+**Found 2026-12-01, coach-edit-finished-workout, slice 1 (get_session_detail hands out each set's id) — the reviews**
+- (vz) FitLog/FitLog/Agent/AgentToolRegistry.swift — The new get_session_detail description tells the model: "To change a set of this FINISHED workout, pass that `id` as the setId of change_set_rir / edit_set / delete_set." In this tree those three tools still refuse any set of a finished workout. `ConfirmedAgentWrite.resolveSet` (ConfirmedAgentWrite.swift:290-301) throws `sessionNotActive`, and `resolveSetForPropose` (WriteToolExecutor.swift:1046) turns that into `unavailable` with the finished-workout line. Their own `setId` schemas (WriteToolExecutor.swift:127, 133, 141) still say the id is "the `id:` shown for the set in the ACTIVE WORKOUT SESSION context". So the model now gets two instructions that contradict each other. This is the clash that docs/decisions.md 2026-09-29 ("NEXT LANDMINES") and the roadmap ("Per-workflow id-source scoping — REQUIRED before Coach edits finished sessions") said must be scoped first. Effect today: when the user asks Coach to fix a past set, Coach makes a write call that is refused without showing a card. Nothing is written, so no data is at risk, but the user gets a wasted round and a refusal right after an instruction that promised the action. This lasts only until the feature's write slice lands. (score 6)
+  - Status (2026-12-01): no longer true since slice 3 (03e5f79) — change_set_rir / edit_set / delete_set no longer refuse a finished workout's set (they offer a dated card), and their `setId` schemas now name get_session_detail's `setRefs` for a FINISHED workout; left open for the operator to close.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the app now offers a dated card for these changes.
+- (wa) docs/features/agent-layer.md — The new get_session_detail paragraph says the description tells the model to pass the id as the setId of change_set_rir / edit_set / delete_set. It does not say that those tools still refuse a finished workout's set. The same doc says so at line 471 ("Set writes target only the ACTIVE workout"), and its Refusals list (lines 463-464) agrees. A reader of the read-tool section can't tell whether Coach can edit a finished workout today. The docs and the code disagree about what the id is good for in this tree. (score 4)
+  → CLOSED 2026-12-31 — out of date: Out of date: Coach can do it now, and the doc says so.
+
+**Found 2026-11-30, uitest-lost-tap-sent-again, slice 2 (the Settings row tap is sent again and every later tap says so) — the review**
+- (vu) FitLog/FitLogUITests/ScreenshotVisibility.swift — The `TAP SENT AGAIN:` lines no longer mean one line per call, but the doc comment of `tapUntilTaken` (:826-827) still says they do. `pickSettingsMenuOption` can now write up to four such lines in a single call: one from `noteMenuShownBySecondTap` on each of its three tries (whenever the row needed its second, right-edge tap) plus the final 'took on try N' line. `tapUntilTaken` writes at most one line per call. When the Workshop builds the count (DECISION 6), the same lost tap will count up to four times from a Settings menu and once from a choice or row tap. That inflates the 'how often is a tap lost' figure, and the two doc comments describe the counted words differently. Test-only; no user data involved. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: Only the count of lost test taps is affected.
+- (vv) FitLog/FitLogUITests/ScreenshotVisibility.swift — `openSettingsScreen` now taps the row again after 2 s of no change. If the first tap was only slow and the push starts in the short gap between XCUITest finding the row and sending the second tap, that tap can land on whatever sits at the row's position on the incoming screen. For example, a row on 'Backup and Restore' such as 'Restore from a File' could open the file picker, and the next step of the test would then fail. In the more likely case the row is gone or can't be tapped, and the test fails with an XCUITest tap error instead of the helper's own message. It only happens to a slow first tap, inside a gap of milliseconds, in the simulator, so it is test flakiness, not data. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Test-only, inside a gap of milliseconds.
+- (vw) FitLog/FitLogUITests/ScreenshotVisibility.swift — The `reading` for `openSettingsScreen` includes `row.isHittable`, which is taken before the first tap. If hittability flickers on its own (for example the list still settling after the drags in `bringOnSettingsScreen`, or a transient bar), the helper treats the flicker as 'the screen changed'. It then sends no further tap, and if the app really did drop the tap, the test fails with the misleading 'TAP TAKEN, OTHER ANSWER' instead of being retried or saying 'TAP NOT TAKEN'. Pass and fail are never worse than the old single tap; only the label and the lost retry suffer. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: Only the label of a rare test failure is affected.
+
+**Found 2026-11-30, uitest-lost-tap-sent-again (the feature's own follow-ups, recorded with slice 2)**
+- (vy) The taps left as one tap: the gear tap of `openSettingsFromToday`, the back tap of `goBackToSettings` (both in `FitLog/FitLogUITests/ScreenshotVisibility.swift`), and every tap that acts each time it lands (`docs/decisions.md` 2026-11-30, uitest-lost-tap-sent-again, DECISION (5)). Whether a navigation tap among them gets `tapUntilTaken` is the operator's later decision, when a loss is measured there. Unscored — for the operator.
+  → CLOSED 2026-12-31 — too small to matter: Nothing to do until a lost tap is measured there.
+
+**Found 2026-11-30, uitest-lost-tap-sent-again, slice 1 (a choice tap the app did not take is sent again) — the review**
+- (vs) FitLog/FitLogUITests/ScreenshotVisibility.swift — `tapUntilTaken` / `tapChoice` now let the seven changed call sites pass when the app drops the first tap (or the first two) on the Working/Warmup or BW/Added/Assisted picker. If the app itself really ignored a first tap (something a user would notice as a control that doesn't respond), these tests would no longer fail. They would only write a `TAP SENT AGAIN:` activity line. The comment says those words "are counted", but nothing in the repository counts them: no script, gate step or doc mentions them. Unless the Workshop's own tooling outside the repo reads that line, the signal is lost. No user data is involved; this only affects test strength. (score 4: how often 2 × how bad 2) — The Workshop builds the count after the merge, by the operator's decision of 2026-11-30 (`docs/decisions.md` 2026-11-30, uitest-lost-tap-sent-again, DECISION (6)).
+  → MERGED 2026-12-31 into (vx).
+- (vt) FitLog/FitLogUITests/ScreenshotVisibility.swift — The new rule for test writers lives only in a code comment, and no file in docs/ records it yet. The rule: use the resend helper only where a second tap can't do harm, and never on Log Set, Delete, Update, Save, a switch, a weekday chip or a thumb. Every other shared UI-test helper is listed in docs/features/settings-export.md (lines ~1503-1510), but this one is not, and neither is the rule that limits it. A later builder who skips the comment could wrap a tap that acts each time it lands, and a slow first tap would then act twice in a test. This is a test-only effect, and no current caller does it. It may be meant for the decisions.md entry written at commit. (score 2: how often 1 × how bad 2) — `docs/decisions.md` 2026-11-30 (uitest-lost-tap-sent-again, DECISION (1) and (5)) now records the decision behind the rule; no docs/ file lists the helper or the rule yet, and `docs/features/**` is outside this feature's fence.
+  → CLOSED 2026-12-31 — too small to matter: The rule is in the code comment and in decisions.md.
+
+**Found 2026-11-30, uitest-settings-look-first-waits, slice 3 (SettingsScreenshotTests waits through the look-first pair; the stays can be counted) — the gate**
+- (vr) A flaky test: gate 4 of this run failed on `FitLogUITests/FinishWorkoutChipsUITests/testChips_countWarmups_fromEachExercisesOwnSets` ("step 5 (Squat working set 1): 'Working' is selected after the tap"), a logger test this feature did not touch; it passed alone; the operator accepted question q2, and the same tree's next completed gate passed (a flaky pass). The class `FinishWorkoutChipsUITests` failed again, as in (um) and (ve). Unscored — for the operator. Since 2026-11-30 (40e6b4e, uitest-lost-tap-sent-again, slice 1) the lost tap of `FinishWorkoutChipsUITests` is sent again by the feature "uitest-lost-tap-sent-again"; the cause is not found.
+  → MERGED 2026-12-31 into (vx).
+
+**Found 2026-11-30, uitest-settings-look-first-waits, slice 3 (SettingsScreenshotTests waits through the look-first pair; the stays can be counted) — the review**
+- (vp) FitLog/FitLogUITests/SettingsScreenshotTests.swift — In `openBackupScreen`, the three waits that used to sit between pushing Backup and Restore and the picture (button, footnote, Automatic Backup switch at lines 674/678/681) now return at once. Each old wait took about one second, about three seconds in all. In `testBackupWaitingToUploadDark` (settings-15), `testBackupFailedDark` (settings-16) and `testBackupLastBackedUpDark` (settings-14), the only wait left between the push and `shot(...)` is a `settingsPoll`. It returns at once when the status already reads right, and the checks after it test only up-and-down containment (`isOnSettingsScreen`). This matches DECISION (2) as written: the last wait before those pictures is a poll, not a raw XCTest wait, so there is no raw call to keep. But these pictures now have the least settle time in the class. XCTest's idle wait before each query makes a mid-push picture unlikely. This is the slice-1 settle-time concern (vj), applied here to the picture tests. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: Test-only, and built as decided.
+- (vq) FitLog/FitLogUITests/SettingsScreenshotTests.swift — `closeSettingsIn` now taps Done at once (`done.appears(within: 2)`), with no one-second pause first, and nothing checks that the sheet actually closed. In `testDarkModePersistence`, `closeSettingsIn(app2)` comes straight after `pickSettingsMenuOption("System")` and `settingsRowValue`. A Done tap that lands while the menu is still closing can be lost without anyone noticing. The test ends there, so no assertion or picture is affected, and the line-61 `closeSettings()` comes after a settled screen (`sleep(1)`, assertions, a shot). At most a Settings sheet left open at the end of a test. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The test ends there, so nothing is affected.
+
+**Found 2026-11-30, uitest-settings-look-first-waits, slice 2 (the six Settings classes without pictures wait through the look-first pair) — the review**
+- (vl) FitLog/FitLogUITests/ScreenshotVisibility.swift — The disappear half of follow-up (vj). `disappears(within:)` returns at once when `exists` is already false. After a Done tap or a swipe down (BarWeightUnitFlipUITests closeSettings/swipeSettingsDown, SettingsBackupScreenUITests:166-168 and :209-213, SettingsMainScreenUITests:159-160), the next step, such as `openSettingsFromToday` tapping the gear, can now run while the sheet is still animating away. Before, `waitForNonExistence`'s roughly one-second first check also gave the screen time to settle. XCTest's own wait-for-idle before each tap makes this unlikely. At worst it is an occasional flaky UI test, never wrong app behaviour. Follow-up only. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: At worst a rare test failure.
+- (vm) FitLog/FitLogUITests/ScreenshotVisibility.swift — The new 'wait until the row can be tapped' check in `pickSettingsMenuOption` runs again on retries 2 and 3. That can turn the retry path into a hard failure. The three tries exist for a measured, unexplained case where a pick did not take (2026-11-19). If try 1 opened the menu but never found a tappable item, the menu can still be open on try 2, covering the row. Before this change, `row.tap()` still fired: XCTest taps at the row's position, which closes the open menu, and then the right-edge tap opened it again. Now the guard waits the full 8 s for the row to become tappable and fails the test with 'the row never became tappable', so tries 2 and 3 never run. The same guard in `openSettingsMenu` (line 759) has one try only, so the effect there is smaller. This is test-only: at most an occasional flaky or misleadingly worded UI-test failure. The app is not affected. (score 4) — The operator decided to keep the check as built (2026-11-30).
+  → CLOSED 2026-12-31 — out of date: The operator decided on 2026-11-30 to keep it as built.
+- (vn) FitLog/FitLogUITests/ScreenshotVisibility.swift — This slice adds a second fix for the removed one-second pause that the feature's decisions do not name. The operator's DECISION (3) for 'uitest-settings-look-first-waits' (docs/decisions.md 2026-11-30) says the ONE real reliance on the pause is the Bar Weight field following a unit pick, and that it gets its own check in `BarWeightUnitFlipUITests.pickUnit`. The build does that. It also adds a wait for the row to become tappable, with a new failure message, to two shared helpers: `pickSettingsMenuOption` and `openSettingsMenu`. Both helpers are also used by `SettingsScreenshotTests` (lines 52, 96, 424), which DECISION (1)/slices assign to slice 3. The doc comments say why ('the look-first waits no longer give the sheet a one-second pause before the tap'), but the decision text and the slice-2 scope ('the disappear wait, six Settings classes, pickUnit') do not cover it. The commit's decisions.md entry should record it, or the operator should confirm it. Behaviour is unchanged whenever the row can already be tapped. (score 4) — The operator decided to keep the check as built (2026-11-30).
+  → CLOSED 2026-12-31 — out of date: The operator decided on 2026-11-30 to keep it as built.
+
+**Found 2026-11-30, uitest-settings-look-first-waits, slice 1 (the Settings UI tests' shared appear wait looks at the screen first) — the review**
+- (vj) FitLog/FitLogUITests/ScreenshotVisibility.swift — Each Settings helper (openSettingsFromToday, openSettingsScreen, goBackToSettings, settingsRowValue, pickSettingsMenuOption, setSettingsSwitch, openSettingsMenu) now returns as soon as the navigation bar or row exists. The old wait made its first check about 1 s later, and that delay also worked as a settle time, which is now gone. A next step that does not wait for the screen to settle could act while the push or sheet is still animating. I checked every place where one of these helpers comes just before a `shot(...)`: each has another wait or a full-visibility check in between (e.g. SettingsScreenshotTests.swift:27-32 goes through assertTopOfMainScreen, and AgentMemoryScreenshotTests.swift:29-33 waits for the nav bar and a row). Taps also go through XCTest's own idle wait. So the risk is at most an occasional flaky UI test, never wrong app behaviour. Follow-up only. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: At worst a rare test failure.
+- (vk) FitLog/FitLogUITests/ScreenshotVisibility.swift — The new doc comment sets a rule for how tests are written: 'A new wait in a UI test uses this pair', with three named exceptions. The rule lives only in this test-file comment. No docs file or CLAUDE.md mentions it (a grep for appears(within / look first / UITestWait in *.md finds only the older 2026-09-18 timeout entry in docs/decisions.md). The comment also says 'this pair', but only the appear half exists. The comment admits this ('the disappear half comes with its first uses'), but a reader is pointed to a helper that isn't there yet. Documentation only; follow-up. (score 2)
+  → CLOSED 2026-12-31 — too small to matter: The missing second helper exists now; the rest is doc tidiness.
+
+**Found 2026-11-29, history-edit-finished-workout, slice 7 (the History row follows an edit of its workout with no relaunch) — the review and the plants**
+- (vi) A plant came back NOT RED: S7-P17a — putting back the row's old reading of its sets (one-off repository fetches, no query) — the P17 test still passed with the old code, so the History row may already have followed an edit through Observation of the repository's fetched sets, and the new per-session query may not have been strictly needed (the feature said to add it "if the test shows it is needed"). P17 has counted RED plants (a row frozen at the old volume, a row frozen at the old count). The query is kept: it changes no text and makes inserts and deletes certain. A note, unscored — for the operator.
+  → CLOSED 2026-12-31 — too small to matter: A note with nothing to do; the code is kept on purpose.
+
+**Found 2026-11-29, history-edit-finished-workout, slice 6 (adding a forgotten set to a finished workout) — the feature file, the review, the gate, the plants and the writer's note**
+- (vc) FitLog/FitLog/Utilities/FinishedWorkoutEditDraft.swift — A doc comment is now out of date. It still calls `init(addingAfter:…)` "Add (a later slice)", but this slice uses it from the Add Set sheet. The file is not changed by this slice. Comment only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+- (vd) docs/features/history.md — The doc names two pictures that are not in the tree yet: `history-11-detail-edit-mode-dark.png` (line 123) and `history-15-add-set-sheet-dark.png` (line 194). Both are taken by `SessionDetailAddSetUITests`, so /capture should create them before the gate. Until then the doc points at missing files. (score 1) At the commit (ac7aeda) both `history-11-detail-edit-mode-dark.png` and `history-15-add-set-sheet-dark.png` are in the tree.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: both pictures are there.
+- (ve) A flaky test, the second in this run: gate 7 FAILED on `FitLogUITests/FinishWorkoutChipsUITests/testChips_standInFirstLoggedOrder_warmupsCounted` (gate 4 failed on `testChips_countWarmups_fromEachExercisesOwnSets`, the same class — (um)); the operator accepted question q3, and the same tree's next gate passed. The class `FinishWorkoutChipsUITests` is flaky and worth its own look (see (um), slice 4). Unscored — for the operator. Since 2026-11-30 (40e6b4e, uitest-lost-tap-sent-again, slice 1) the lost tap of `FinishWorkoutChipsUITests` is sent again by the feature "uitest-lost-tap-sent-again"; the cause is not found.
+  → MERGED 2026-12-31 into (vx).
+- (vf) A plant came back NOT RED: S6-P16b (re-inserting the failed new set in the sheet's catch) — every test passed with it in place, most likely because SwiftData does not bring back a model deleted before its first save. P16 has its counted RED plant (the sheet closing on a failed Add). A note, unscored — for the operator.
+  → CLOSED 2026-12-31 — too small to matter: A note with nothing to do; another check covers the same rule.
+- (vg) A stale comment: `Utilities/FinishedWorkoutEditDraft.swift` still says `init(addingAfter:)` is for "Add (a later slice)"; the Add Set sheet now uses it. The same matter as (vc), from the writer. How often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: A comment only; the same line as (vc).
+
+**Found 2026-11-29, history-edit-finished-workout, slice 5 (deleting one set of a finished workout) — the review, the operator's answer and the notes**
+- (us) docs/features/history.md — The doc names the picture screenshots/history/history-14-delete-set-dialog-dark.png, but that file is not in the tree, tracked or untracked. The UI test only saves an XCTAttachment named history-14-delete-set-dialog-dark. The PNG has to be pulled out by /capture before the gate, as history-12 and history-13 were in slice 4. Until then, the doc points to a missing file. (score 2) At the commit (405025f) `history-14-delete-set-dialog-dark.png` is in the tree.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the picture is there.
+- (uu) FitLog/FitLog/Views/SessionDetailSetRow.swift — The new set trash is a bare `.subheadline` SF Symbol with `.buttonStyle(.plain)` and no frame or contentShape. Its tap target is about 17 pt, well under the 44 pt guideline, and it sits 10 pt from the row button's pencil. A tap meant for one control can land on the other. This loses no data: a stray trash tap only opens a confirmation, and a stray row tap only opens the Edit Set sheet, which Cancel closes. It is still an annoyance on every edit-mode visit. (score 6) The same matter as (ur), from a second review.
+  → CLOSED 2026-12-31 — duplicate of another note: Exact duplicate of (ur).
+- (uv) docs/features/history.md — The doc names the picture `screenshots/history/history-14-delete-set-dialog-dark.png` (from `SessionDetailDeleteSetUITests`), but that file is not in the tree yet: it is neither tracked nor untracked. Presumably /capture will produce it before the gate, as in slice 4. If that step is skipped, the doc points at a missing picture. (score 2) The same matter as (us), from a second review; at the commit (405025f) the picture is in the tree.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: the picture is there.
+- (uw) The review's blocking design finding R5-2:F3, ACCEPTED by the operator (question q2, 2026-11-29): when a set is the only one of its variation, its trash leads to today's "Delete Exercise?", whose message ("Delete {variation}? This removes its 1 set.") does not mention that the variation's note and voice recording go too (HI4) — as approved in the design (decision 8, P14). A possible later wording change to that dialog's message is for the operator; any new wording needs his approval. Unscored — for the operator.
+  → MERGED 2026-12-31 into (ut).
+- (ux) On the pinned simulator iOS draws the "Delete Set?" confirmation dialog as a popover anchored near the top of the screen — the picture `history-14-delete-set-dialog-dark` shows it pointing at the header, not at the set's trash — and does not draw its "Cancel" button; the same as today's "Delete Exercise?" and the logger's finish dialog. The UI test dismisses it by tapping outside. Where the popover points is cosmetic; for the operator, to judge on the phone. How often 10 × how bad 1 = 10. Judged good on the operator's iPhone, 2026-11-29 — the run's extra phone item at the feature's phone test (where the "Delete Set?" question appears, and how to cancel it).
+  → CLOSED 2026-12-31 — out of date: The operator judged it good on the iPhone on 2026-11-29.
+- (uy) `docs/features/logger.md` "Failures" names `SessionDetailEditSetUITests` as a second user of the fail-once seam, but not `SessionDetailDeleteSetUITests` (`-uitestFailFirstSetDelete`). A stale doc line. How often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: A doc detail nobody will miss.
+- (uz) `Views/ActiveWorkoutSetWrites.swift`'s header likewise does not name `SessionDetailDeleteSetUITests` (`-uitestFailFirstSetDelete`) as a user of the fail-once seam; it extends (up). A stale comment. How often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: A comment only.
+
+**Found 2026-11-29, history-edit-finished-workout, slice 4 (editing one set of a finished workout) — the review, the gate, the writer's note and the plants**
+- (ul) docs/features/history.md — The doc names the pictures `screenshots/history/history-12-edit-set-sheet-barbell-dark.png` and `history-13-edit-set-sheet-bodyweight-dark.png`, but neither file is in the tree yet. The UI tests only attach them, so the doc points at files that don't exist until /capture runs. (score 1) At the commit (927fd57) both `history-12-edit-set-sheet-barbell-dark.png` and `history-13-edit-set-sheet-bodyweight-dark.png` are in the tree.
+  → CLOSED 2026-12-31 — fixed in the code: Fixed: both pictures are there.
+- (um) A flaky test: gate 4 of this run failed on `FitLogUITests/FinishWorkoutChipsUITests/testChips_countWarmups_fromEachExercisesOwnSets`, a logger test this slice did not touch; the operator accepted the engine's question q1, and the same tree's next gate passed (a flaky pass). Worth a look at that test's timing. Unscored — for the operator. Since 2026-11-30 (40e6b4e, uitest-lost-tap-sent-again, slice 1) the lost tap of `FinishWorkoutChipsUITests` is sent again by the feature "uitest-lost-tap-sent-again"; the cause is not found.
+  → CLOSED 2026-12-31 — duplicate of another note: Same lost-tap problem as (vx); that test now sends the tap again.
+- (un) `UnitConversion.formatValue` does not round-trip quarter-kg values (61.25 shows as "61.2", see (bn)). The new draft ignores a field text equal to its own current text, so an untouched load is never re-read; the logger's edit path still has this drift — existing, not changed by this feature. The writer's note, how often 3 × how bad 3 = 9, no data loss; already guarded in the new sheet.
+  → MERGED 2026-12-31 into (bn).
+- (uo) `Utilities/LoadEntryText.swift` still says History's set sheet "will share" its texts; it now does. A stale comment (the code half of (tz)). The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment; nobody using the app is affected.
+- (up) `Views/ActiveWorkoutSetWrites.swift`'s header names only `LoggerFailedSaveUITests` as the user of the fail-once seam, while `SessionDetailEditSetUITests` now uses `-uitestFailFirstSetUpdate` too (`docs/features/logger.md` "Failures" already says so). A stale comment. The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment about a test helper.
+- (uq) The planned plant for P10's "a second sheet opened for the load" was called NOT VALID by the plant review and not counted; P10 has two counted RED plants (the sign from typed text, the mode control not applying). A note, no score.
+  → CLOSED 2026-12-31 — out of date: A record of a finished build; there is nothing to do.
+
+**Found 2026-11-29, history-edit-finished-workout, slice 3 (the session detail's edit mode) — the review and the writer's note**
+- (ub) docs/features/voice-notes.md — Two other feature docs still give the old file for the session detail. voice-notes.md "Listen-only playback in session detail" has `Files: Views/HistoryView.swift`, and load-model.md:236 lists `Views/HistoryView.swift` for "History's session-detail strip". `SessionDetailView` and `VariationCard` now live in `Views/SessionDetailView.swift`, and HistoryView.swift is down to the calendar, the list and a pointer comment. history.md was updated, but these two Files lines were not. (score 4)
+  → CLOSED 2026-12-31 — too small to matter: A file name in two documents; no effect on the app.
+- (uc) docs/features/history.md — HI8 is one of the approved lock blocks of this feature ("A finished workout changes only in the session detail's edit mode, entered with \"Edit\" and left with \"Done\" ..."), but this slice does not add it. The Locked decisions list still goes HI7 → HI9. Current behaviour and Rules for changing it now describe the Edit/Done mode and its guard, but no LOCKED entry backs them. HI8 also covers set edit, set delete and Add Set, which come in later slices, so leaving it out may be on purpose. If so, it must be added by the slice that completes edit mode. (score 2)
+  → CLOSED 2026-12-31 — fixed in the code: The rule HI8 is now in the document.
+- (ud) docs/features/history.md — Screenshots don't match the doc yet. The doc names `screenshots/history/history-10-detail-plain-dark.png`, which is not in the tree (only history-01 to history-09 exist). It also says history-04 to history-08 "are also taken in the plain view", but the committed images were taken before this change and still show each card's trash button. They need a /capture before the gate. (score 2) At the commit (c85d02b) `history-10-detail-plain-dark.png` is in the tree and `history-04` … `history-08` were retaken by `HistoryScreenshotTests.testHistoryStates`; the picture of another folder that still shows the card trash is (uf).
+  → CLOSED 2026-12-31 — fixed in the code: The picture exists and the others were taken again.
+- (ue) docs/features/history.md — The doc says the session detail opens "from a History row or from Today's 'Last Workout' card". The code also opens it from Today's "Earlier" rows (TodayView.swift:473), as the new doc comment in SessionDetailView.swift:7 says, and Edit/Done applies there too. This gap is older than this slice; the slice only repeats the two-entry wording ("from History and from Today alike"). (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Later text in the same document names all three ways.
+- (ug) `docs/features/voice-notes.md` (VN21's "Listen-only playback in session detail" Files line) still names `Views/HistoryView.swift` for `SessionDetailView`, now in `Views/SessionDetailView.swift` — outside this feature's fence. The same gap as (ub), for this file. The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: A file name in one document; the same as (ub).
+- (uh) `docs/features/load-model.md` (its Files line for History's session-detail strip) names `Views/HistoryView.swift`, now `Views/SessionDetailView.swift`. The same gap as (ub), for this file. The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: A file name in one document; the same as (ub).
+- (ui) P7's row parts ("Edit set {n}", "Delete set {n}") and "Add Set" are proved by slices 4, 5 and 6, since they do not exist before; the edit-mode picture `history-11` is taken in slice 6. A note, no score.
+  → CLOSED 2026-12-31 — out of date: Those builds are done and the picture exists.
+
+**Found 2026-11-29, history-edit-finished-workout, slice 2 (one home for the load card's titles and captions) — the review and the writer's note**
+- (tz) docs/features/logger.md — The feature doc describes a future state as if it were current truth: "which the logger calls and History's set sheet is to share". The doc comment in `Utilities/LoadEntryText.swift` ("History's set sheet will share them") does the same. History has no set sheet that calls `LoadEntryText` yet, and CLAUDE.md says feature docs hold current truth only. This is wording only: no code and no figure the user sees is affected. It becomes true once the next slice lands. (score 4)
+  → CLOSED 2026-12-31 — fixed in the code: The screen exists now and the document says so.
+- (ua) `docs/decisions.md` keeps an older mention of `plateHintText` by name — history, left as it stands. The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: The decisions log is history and should keep old names.
+
+**Found 2026-11-28 and 2026-11-29, history-edit-finished-workout, slice 1 (an edit of a finished workout never moves it in time) — the design, the review and the writer's note**
+- (tx) docs/features/agent-layer.md — The docs and the code comments describe History's edit mode as if it already exists, but this slice doesn't build it. agent-layer.md ("WHY: History's edit mode changes a finished workout") and both rewritten doc comments in ConfirmedAgentWrite.swift (resolve, resolveSet) say so. In fact the slice adds only the write path (logSet/updateSet stop stamping a finished session) and the pure builder FinishedWorkoutEdit.addedSet. No view calls either on a finished workout, and history.md's own intro still calls the session detail "read-only". Feature docs hold current truth only (CLAUDE.md), so until the edit-mode slice lands this WHY describes something that isn't there. No effect on the app's behaviour. (score 4) Review round 1, R1-F1, how often 2 × how bad 2 = 4, no data loss. Expected to be closed by the edit-mode slices of this same feature (slice 3 onward), which make it true.
+  → CLOSED 2026-12-31 — fixed in the code: Editing in History is built, so the text is now true.
+- (ty) `FitLog/FitLogTests/WorkoutNotificationSideEffectsTests.swift` — the doc comment of `testLogSet_inAFinishedWorkout_reschedulesNothing` says "(no screen or tool does this today)", which goes out of date when History's Add Set ships. Existing test files are off-limits in this feature (its decision 13), so it stays; history.md line 3 ("the read-only session detail") is updated by this feature's edit-mode slice. The writer's note, how often 1 × how bad 1 = 1.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment in a test.
+
+**Found 2026-11-29, logger-strip-uitest-any-weekday, slice 1 (the totals strip's warm-up UI test passes on every day of the week) — the review and the feature file**
+- (tv) docs/features/logger.md — The logger doc's test map for LG10 still lists only the three UI scenarios on `-uitestSeedLastTime`, and still says "nothing reading '0 working sets'" as if the whole screen were checked. It does not name the new fourth UI test (`testStrip_warmupOnly_homesEmptyWeekLineUnderTheLogger_isNotCounted`, on `-uitestClean`), and it does not say the check now covers only the logger's main scroll view. Docs only: the app's behaviour is unaffected. (score 2) The feature file's follow-up says the same: `docs/features/logger.md`, "Rules for changing it", the totals strip's bullet, should name the new test `testStrip_warmupOnly_homesEmptyWeekLineUnderTheLogger_isNotCounted` and say that "nothing reading \"0 working sets\"" is counted inside the logger's main scroll view; a doc edit, outside this test-only feature's fence.
+  → CLOSED 2026-12-31 — too small to matter: Only a missing test name in a document.
+
+**Found 2026-11-28, settings-backup-row-always-value, slice 2 (the main Settings screen's Backup and Restore row always shows a value) — the reviews**
+- (tq) FitLog/FitLog/Utilities/SettingsRowValues.swift — The row now reads "Unavailable" whenever the live reading gives no usable answer. Follow-up (qm) already records one case where that happens for a long time on a working setup: on a new iPhone or after a reinstall, an old-style `.icloud` placeholder makes the resource read throw. Before this change the row showed nothing there. Now it reads "Unavailable" until the next backup replaces the copy, which can make the user think iCloud backup does not work when Back Up to iCloud would. This is the approved wording for an approved state, so it is a follow-up, not a code fix. (score 6)
+  → MERGED 2026-12-31 into (qm).
+- (ts) FitLog/FitLogTests/SettingsRowValuesTests.swift — The test helpers still return `SettingsRowValues.BackupRow?` now that `backup` cannot return nil (`backup(_:now:)` in SettingsRowValuesTests:94, `row(_:now:)` in ICloudBackupRowModelTests:123). So `XCTAssertNotNil(tick, "the tick has a value")` at SettingsRowValuesTests:156 can never fail, and the doc comment at :138 ('never no value') describes a case that no longer exists. Test tidiness only. (score 1)
+  → MERGED 2026-12-31 into (tu).
+- (tt) FitLog/FitLog/Utilities/ICloudBackupFakeStatus.swift — The comment for the `-uitestICloudBackupChecking` scenario (and the matching sentence in docs/features/settings-export.md, ~line 851) says 'a tap's write returns at once'. It does, but the reading the model makes right after the write never returns while the sheet is open, so after a tap the row stays on "Preparing…". The comment leaves this out. Simulator-only test fake: wording only. (score 1)
+  → MERGED 2026-12-31 into (to).
+
+**Found 2026-11-28, settings-backup-row-always-value, slice 1 (the Back Up to iCloud model tells signed out, before the first reading and no usable answer apart) — the reviews**
+- (tp) FitLog/FitLog/Utilities/ICloudBackupRowModel.swift — `shared` is a lazy static, and its state is fixed at the build from `isSignedIn()`. If FitLog launches signed out and the user signs in afterwards, the model stays `.iCloudOff`, not `.checking`, until its next refresh. Both are blank (no value, no status line), so nothing visible differs; only the state's name is momentarily off from what the docs describe. (score 1)
+  → MERGED 2026-12-31 into (tr).
+
+**Found 2026-11-27, settings-backup-row-busy-value, slice 1 (the main Settings screen's Backup and Restore row keeps a value through a backup) — the operator's decision and the reviews**
+- (tm) docs/features/settings-export.md — The doc adds a new rule for the main screen's Backup and Restore row: "Words only: no spinner, tick, bar or percentage on this row." (also in the `SettingsBackupRowLabel` doc comment). The invariants list gives it no guard for the spinner, tick or bar, and does not mark it NO GUARD either. `testMainBackupRowPreparingDark` says "(words only, no spinner)" in its comment but never checks for an activity indicator or a tick. Only the 'never a percentage' part is guarded, by the Uploading tests. If a spinner or tick were added to this row later, no test would fail. (score 2)
+  → MERGED 2026-12-31 into (tu).
+- (tn) FitLog/FitLogUITests/SettingsMainScreenUITests.swift — In the new UI test `testBackupRow_duringTheTick_readsToday_andTheBackupScreenStillReadsBackedUp`, the last check `XCTAssertEqual(app.alerts.count, 0)` runs once, under `-uitestICloudBackupTick`. In that scenario the write always returns and nothing can raise an alert, so the check can never fail. It adds nothing to what the test proves. This is the same pattern as follow-up (ri). (score 1)
+  → MERGED 2026-12-31 into (tu).
+
+**Found 2026-11-26, warmup-set-counts, slice 3 (Today's in-progress card counts and names warm-ups) — the reviews** ((tc) and (td) are closed — see "Closed follow-up labels")
+- (te) FitLog/FitLog/Utilities/SetFormatting.swift — The rewrapped doc comment's third line runs to about 150 characters, longer than the file's other wrapped comment lines (about 120). Cosmetic, in a code comment only. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Cosmetic, in a comment only.
+- (tf) FitLog/FitLogTests/TodayLastWorkoutCountTests.swift — The test's header says its inputs are 'the ones the screens pass: WorkoutRepository.workingSetCount', but Today's Last Workout card (TodayView.lastWorkoutStatLine, TodayView.swift:588) passes `allWorkingSets.filter { $0.sessionID == session.id }.count` from its own @Query, not repo.workingSetCount. So this unit test would stay green if Today's working-sets query were widened to count warm-ups; only the UI test testLastWorkoutCard_finishedWorkoutWithWarmups_reads3Sets guards the card's real count. docs/features/history.md's guard list also cites TodayLastWorkoutCountTests as protecting the Last Workout card's line, which overstates what it checks. (score 2)
+  → MERGED 2026-12-31 into (tb).
+- (th) FitLog/FitLog/Utilities/SetFormatting.swift — Cosmetic: the reflowed doc comment for setCountText leaves one line much longer than the lines around it (the sentence 'The word is always "warmup"…' got joined onto the example line). (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Cosmetic; the same line as (te).
+
+**Found 2026-11-26, warmup-set-counts, slice 2 (the finish sheet's exercise chips stand in first-logged order) — the reviews and the record round** ((ss), (st) and (sx) are closed — see "Closed follow-up labels")
+- (su) FitLog/FitLogUITests/FinishWorkoutChipsUITests.swift — The new picture `logger-16-finish-sheet-first-logged-order-dark` is not in `scripts/regen-screenshots.sh` (its hand-kept logger map and suite list), so a full regeneration would skip it. logger-15 has the same gap, already logged as (sr). The script is outside this slice's files. (score 1)
+  → CLOSED 2026-12-31 — duplicate of another note: Same as (sr), which already names this picture.
+- (sv) scripts/regen-screenshots.sh — The new picture logger-16-finish-sheet-first-logged-order-dark is not in scripts/regen-screenshots.sh (its hand-kept logger map and suite list), so a full regeneration would skip it. This is the same gap open follow-up (sr) records for logger-15; (sr) should be widened to cover logger-16 too. It affects tooling only, not the app. (score 4)
+  → CLOSED 2026-12-31 — duplicate of another note: Same as (sr), which already names this picture.
+- (sw) FitLog/FitLogTests/FinishWorkoutChipsTests.swift — An old test's name now says the wrong rule. It is still called `testChips_oneChipPerExercise_sortedByName_namedAsTheSessionTitle`, but the chips are no longer sorted by name. Its assertion (`["bench_press", "squat"]`) passes under both rules, because fixture A logs Bench Press first and Bench Press also comes first alphabetically. The new doc comment admits this ("The name is kept for now"). Anyone reading the test list gets the old rule. It has no effect on the app. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: Only the name of a test; the same as (ta).
+- (sy) scripts/regen-screenshots.sh — The screenshot-regeneration script does not know the new picture `logger-16-finish-sheet-first-logged-order-dark`. Its logger list stops at logger-14, so neither logger-15 (already follow-up (sr)) nor the new logger-16 can be re-made through it. This only affects tooling. (score 1)
+  → CLOSED 2026-12-31 — duplicate of another note: Same as (sr), which already names this picture.
+- (sz) FitLog/FitLog/Views/FinishWorkoutChips.swift — The code comment says equal orderIndex values are something "one session's sets never make", but nothing guarantees that. Both the logger (`ActiveWorkoutView.nextOrderIndex`, :913) and Coach's `log_set` (`ConfirmedAgentWrite`, :260) compute max+1 on their own, and a seed writes orderIndex 0 (UITestSeed:915). When two exercises do share their lowest orderIndex, the chips fall back to exercise-id order. That order is stable and only changes the chips' left-to-right order. It is not documented in logger.md. The comment overstates the guarantee; the behaviour is acceptable. (score 1)
+  → CLOSED 2026-12-31 — too small to matter: The behaviour is fine; only a comment is too strong.
+- (ta) Rename the test `FitLogTests/FinishWorkoutChipsTests/testChips_oneChipPerExercise_sortedByName_namedAsTheSessionTitle` to `testChips_oneChipPerExercise_inFirstLoggedOrder_namedAsTheSessionTitle` once the engine can check a rename: its name says "sorted by name", the chips are in first-logged order; its fixture logs Bench Press first, so it still passes. The build's rename was taken back by the operator's instruction after the engine refused the gate on it twice (a fault in the engine, found by the Workshop). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only the name of a test.
+
+**Found 2026-11-22, logger: a deleted set's numbers, and failed saves, slice 2 (a failed save of a set is undone) — the reviews**
+- (sg) No UI test covers decision 6 when the delete starts from a row's trash button — neither on the set being edited (the edit stays open, no refill) nor on a set with no edit open. Both go through the same `deleteSet(_:)` as the edit card's Delete, which `LoggerFailedSaveUITests.testFailedDeleteFromEditCard_keepsSetAndEditOpen_noRefill` covers, and `docs/features/logger.md` marks them NO GUARD (`FitLog/FitLogUITests/LoggerFailedSaveUITests.swift`; review round 1, R1-F3, scored 3). Owner: `docs/features/logger.md`.
+  → MERGED 2026-12-31 into (sf).
+- (sh) The two tests whose failing save first calls `processPendingChanges()` (`failingAfterProcessing`) copy only the first step of a real failed `context.save()`, which also checks the data and gives new objects their permanent IDs before the store write fails. `docs/features/agent-layer.md`'s invariant line, "A failed log and a failed delete are proven also when the context processed its pending changes before the save threw", is accurate, but it no longer says that the path of a real failed save is still unproven, so a reader can take that gap as closed; the test file's header comment does state it (`docs/features/agent-layer.md` "Rules for changing it"; review round 2, R2-F1, scored 3). Owner: `docs/features/agent-layer.md`.
+  → MERGED 2026-12-31 into (si).
+- (sj) Some delete tests rely on SwiftData's run-time behaviour that nothing in the repo documents: (a) that `context.rollback()` also undoes a delete after `processPendingChanges()` (`testDeleteSet_saveFailsAfterPendingChangesProcessed_keepsTheSet`); (b) that the logger's `@Query` refreshes after a rollback, so the row comes back on screen; and (c) that `editingSet` is still a usable object after the rollback, so the edit card stays open and the second Delete works (both in `testFailedDeleteFromEditCard_keepsSetAndEditOpen_noRefill`). A rollback of an unprocessed pending delete is already shown by `WorkoutDeleteAllOrNothingTests`. Gate run 2 (tested tree a8687d0) ran all of these green in the simulator; if a SwiftData or iOS change alters the behaviour, those tests turn RED rather than hide it (`FitLog/FitLog/Agent/WriteCommandExecutor.swift` `deleteSet`; review round 3, R3-F2, left unscored by the Reader for the operator; scored 5, cannot lose data). Owner: `docs/features/agent-layer.md`.
+  → MERGED 2026-12-31 into (sf).
+- (sk) No test makes `deleteSet`'s first save — the context's own `save()` — throw: the injectable save stands only for the delete's own save. By reading that path is safe: it rethrows before `context.delete(set)`, so nothing is deleted or rolled back and the waiting changes stay waiting. Sending the first save through the injectable save too would leave every delete test green, but in production that save is the context's own, so nothing changes for the user (`FitLog/FitLog/Agent/WriteCommandExecutor.swift` `deleteSet`; review round 3, R3-F3, scored 2). Owner: `docs/features/agent-layer.md`.
+  → MERGED 2026-12-31 into (sf).
+- (sl) `FitLog/FitLog/Agent/WriteCommandExecutor.swift` is 496 lines by the round-3 review's count — under the soft limit of 500 and the hard limit of 1,000, but 4 lines below the soft limit, so its next addition will pass 500 and the gate will report it, for information only; past 500, prefer a new focused file (review round 3, R3-F4, scored 1). Owner: `docs/features/agent-layer.md`.
+  → CLOSED 2026-12-31 — out of date: It is 590 lines now, and every gate reports this by itself.
+
+**Found 2026-11-22, logger: a deleted set's numbers, and failed saves, slice 1 (deleting the set being edited refills the input card) — the reviews**
+- (sb) Two doc wording slips in `docs/features/logger.md`: in "Rules for changing it" the failed delete is stated twice with two guard labels — first inside "→ NO UNIT GUARD …", then again as "That a failed delete does not refill → NO GUARD." — where one statement would be clearer; and the changed sentence in "Load entry" is one unwrapped line much longer than its neighbours (review round 1, R1-F3, scored 1). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The double statement is gone; only line length could remain.
+- (sc) The UI test's `weightFieldIsEmpty` counts a field whose real text is "0" as empty, because it compares the text with the placeholder "0", so its comment "The weight field holds no text" is slightly too strong. After a partial delete that leaves a real "0", the typing retry stops early and the next typing lands beside it. It cannot make the test pass with a wrong value — the exact check on the field's value catches it — so the only effect is a rare false RED; in this fixture the field starts at 175 or 135, never "0" (`FitLog/FitLogUITests/LoggerDeleteRefillUITests.swift` `weightFieldIsEmpty`, `typeWeight`; review round 3, R3-F1, scored 1). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Can only cause a rare false alarm in a test.
+- (sd) The UI test's weight-typing helper taps the keyboard's Done only if it exists (`if app.buttons["Done"].exists`) and does not confirm that the keyboard went away or that the weight was committed. The field's value is still checked exactly, and every caller logs the set (whose `logSet` commits the weight text) before anything reads the stored load, so the assertions hold; it is a small gap against the rule that a helper confirms what it did (`FitLog/FitLogUITests/LoggerDeleteRefillUITests.swift` `typeWeight`; review round 3, R3-F2, scored 1). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: The test already checks the final value exactly.
+
+**Found 2026-11-21, automatic iCloud backup — the operator's phone test**
+- (rx) The operator answered "later" to the phone check "With Automatic Backup on and a backup due, open FitLog from the home screen: the app opens normally, with no lag, and a few seconds later the main Settings screen's Backup and Restore row shows "Today" — how the opening feels is only real on your phone" (2026-11-21), in his words: "This feature will take 3 days to test. I'll update in case any issue. We will sort that later. But let's merge and continue with adding the other features." Not yet tested on the phone; he will report any issue. The device sign-off check stays open until he answers it. An operator answer, not a review finding: unscored. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rw).
+- (ry) The operator answered "later" to the phone check "With "Include voice recordings" on and a backup due, open FitLog and scroll the Today screen straight away for about 10 seconds: no stutter or freeze; if you feel one, say fix later (moving the backup's preparation off the main thread is manual-loop work) — the bet of decision 10, only measurable with your real data" (2026-11-21), in his words: "This feature will take 3 days to test. I'll update in case any issue. We will sort that later. But let's merge and continue with adding the other features." Not yet tested on the phone — no stutter has been reported; the bet of the feature file's decision 10 (the backup is built on the main thread, `ICloudBackup.backUp` → `BackupService.exportContainer`) stays unproven until he answers. If he reports a stutter, the fix — building the backup off the main thread — changes `FitLog/FitLog/Repository/BackupService.swift` (schema-coupled) and is manual-loop work. The device sign-off check stays open until he answers it. An operator answer, not a review finding: unscored. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rw).
+- (rz) The operator answered "later" to the phone check "Start a workout with a backup due, then leave and reopen FitLog during it: no backup runs ("Last backed up" keeps its old date) until the workout is finished and you open FitLog again — the real flow, on your phone" (2026-11-21), in his words: "This feature will take 3 days to test. I'll update in case any issue. We will sort that later. But let's merge and continue with adding the other features." Not yet tested on the phone; he will report any issue. The device sign-off check stays open until he answers it. An operator answer, not a review finding: unscored. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rw).
+
+**Found 2026-11-21, automatic iCloud backup, slice 3 (the schedule: the due rule, the trigger, the switch's start and the empty-FitLog guard) — the review**
+- (rr) Breaks of the restore hold that leave every test green (found against round 2's flag; the round-3 count keeps the same gaps): (a) deleting the hold that `restoreFromICloud()` takes (`AutoBackupTrigger.shared.restoreBegan()`) — nothing tests the screen's restore, and the doc says NO GUARD; (b) deleting the release in its `defer` (`restoreEnded()`) — the hold then stays for as long as FitLog runs (`shared` lives with the app), so after one Restore from iCloud no automatic backup starts again until FitLog is closed and reopened, silently; (c) the trigger reading `restoreInProgress` at step 1, before the `readCopy()` pause, instead of at step 3 (see (ru)). Removing the condition from `shouldBackUp`, or the trigger passing a constant `false`, does turn tests RED (`FitLog/FitLog/Views/SettingsBackupView.swift`, `FitLog/FitLog/Utilities/AutoBackupTrigger.swift`; review round 2, R2-N3, scored 6). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (ro).
+- (rs) `SettingsBackupScreenUITests.testAutomaticBackup_turnedOnWithABackupDue_showsPreparingAtOnce` now waits out the opening's check before it turns the switch on, so a missing `.onChange` turns it RED whatever the simulator's speed. It stays green with the switch's start delayed by up to about 8 seconds (for example a sleep in the view's Task, or the switch routed through the opening's 5-second path), because `assertICloudStatus` polls for `UITestWait.element` = 8 s. The view's "no delay" is pinned only one layer down, by the trigger test's `delay.asked.isEmpty` (`FitLog/FitLogUITests/SettingsBackupScreenUITests.swift`; review round 2, R2-N4, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+- (ru) The guard line in "Rules for changing it" overclaims: it says a Restore from iCloud begun during the delay is caught because "the hold is read just before the start, never earlier", but the test it names, `AutoBackupTriggerTests.testRestoreFromICloudBegunDuringTheDelay_startsNoBackup_theHoldIsReadJustBeforeTheStart`, calls `restoreBegan()` while the delay is held, before `readCopy()`, so it proves only that the hold is read after the wait. Moving the `restoreInProgress` read to step 1 (with the switch and sign-in guard, before the copy reading's pause) leaves it green, and a restore begun during the copy reading would then not stop the backup. The same gap as (rr)(c), now with a doc sentence claiming a guard that doesn't exist (`docs/features/settings-export.md`, `FitLog/FitLogTests/AutoBackupTriggerTests.swift`; review round 3, R3-N2, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (ro).
+- (rv) For the operator: the code checks a seventh run condition — no Restore from iCloud being confirmed, downloading or running — that the feature file's decision 2 ("only when ALL hold", six conditions) and its P5 list do not name. Round 2 added it to answer a data-loss finding (R1-F1), and round 3 extended it to cover the confirmation alert. It only ever holds a backup back, and the feature doc's current behaviour describes it; it is flagged for the operator before the merge, and whether decision 2 should be amended to name it is the operator's call (`FitLog/FitLog/Utilities/AutoBackupSchedule.swift` `shouldBackUp`, `FitLog/FitLog/Utilities/AutoBackupTrigger.swift`; review round 3, R3-N3, scored 2). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): Not a fault. The rule has the operator's yes of 2026-12-31: no automatic backup starts while a restore from iCloud runs.
+
+**Found 2026-11-21, automatic iCloud backup, slice 2 (the Automatic Backup switch, the Frequency row and the footnote's sentence) — the review**
+- (rk) `attemptSettingsSwitchFlip` taps the switch three times. If the dimmed switch could in fact be tapped and two of the three taps took effect, the flips would cancel out and the "a tap on the dimmed switch changed nothing" check would stay green. Today the `isEnabled == false` check guards P9 on its own (removing `.disabled` turns it RED), so this only weakens the backup check. The fallback taps were a test-only choice flagged for the operator (`FitLog/FitLogUITests/ScreenshotVisibility.swift` `attemptSettingsSwitchFlip`; review round 1, R1-F2, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+- (rl) P2 says the menu "offers exactly" four options. The UI tests confirm that each of the four is offered once, but never that no other option is offered. The unit test pins `AutoBackupSettings.options`, so the gap matters only if the view adds an option of its own outside that list (for example an extra `Text("Every 60 days").tag(60)` in the Picker), which would stay green (`FitLog/FitLogUITests/SettingsBackupScreenUITests.swift` `testFrequencyMenu_offersItsFourOptions_andTheChoiceIsKeptThroughOffAndOnAndARelaunch`; review round 1, R1-F3, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+- (rm) In `testBackupDataCardDark`, the new comment says "and there is no Frequency row", but the code under it asserts only that the switch reads off and is not enabled; nothing there checks that the Frequency row is absent (`FitLog/FitLogUITests/SettingsScreenshotTests.swift`; review round 1, R1-F4, scored 1). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+
+**Found 2026-11-21, automatic iCloud backup, slice 1 (one backup model for the whole app) — the review**
+- (rd) The reworded "five result alerts" bullet of `docs/features/settings-export.md` now repeats itself: "beside the iCloud restore's in-flight flag and the iCloud restore's in-flight flag (the Back Up to iCloud row's model is the app's, below)". The build's edit replaced "the Back Up to iCloud row's model" with a second copy of the flag's phrase. Doc wording only (review round 1, R1-F1, scored 1). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rq).
+- (rg) The `SettingsView` comment says the model "is held in a `@State` so a rebuild of this view (TodayView can rebuild it every second during a workout) keeps it", and the doc repeats it ("SettingsView holds it in a @State"). The model is a static singleton, so the `@State` plays no part in keeping it; the wording suggests the instance is per view (`FitLog/FitLog/Views/SettingsView.swift`, `docs/features/settings-export.md`; review round 1, R1-F5, scored 1). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rq).
+- (rh) `ICloudBackupStartTests.testAutomaticBackup_raisesNoToast_whateverTheWriteThrows_andTheTapStillAsksForItsAlerts` also asserts that `ErrorReporter.shared.message` is unchanged across four iterations with awaits. The test host's toast window (`ErrorToastHost`) calls `reporter.clear()` when a toast auto-dismisses, so a toast left over from an earlier test (several unit tests call `report`) could clear `message` mid-test and fail it with no real cause. The token check alone is robust. `ICloudBackupRowModelTests` ~:121–133 uses the same pattern (`FitLog/FitLogTests/ICloudBackupStartTests.swift`; review round 1, R1-F6, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+- (ri) The new UI test's final `XCTAssertEqual(app.alerts.count, 0)` is one instant check in a scenario (`-uitestICloudBackupPreparing`) whose write never returns, so no alert could ever appear there and it cannot turn RED. P8's "raises no alert" rests on `backUpAutomatically` returning nothing, which is structural, and on nothing calling it yet (`FitLog/FitLogUITests/SettingsBackupScreenUITests.swift` `testBackUp_stillShowsPreparing_andCannotBeTapped_afterSettingsIsClosedAndOpenedAgain`; review round 1, R1-F8, scored 1). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+
+**Found 2026-11-21, iCloud backup you can watch finish, slice 4 (fix round 1: offline errors and an upload failure that clears) — the review**
+- (qz) The raw upload error iOS reports is never logged. When `uploadFailure(from:)` maps an error to the general upload failure, nothing records its domain and code; only the write failure is logged ("[FitLog] ⚠️ iCloud backup failed"). If the phone retest of phone check 3 still shows the orange upload line, nobody can tell which error caused it, so the next fix would be another guess (`FitLog/FitLog/Repository/ICloudBackup.swift` `uploadFailure(from:)`; review round 1, R1-F-2, scored 3). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rc).
+- (ra) `isOfflineOrNetwork` follows `underlyingErrors` recursively with no depth limit and no guard against loops. An error chain that contains itself would recurse until the stack overflows and the app crashes, and the check runs on every 1-second reading while Settings is open. iOS builds these errors, so this needs a malformed error (`FitLog/FitLog/Repository/ICloudBackup.swift` `isOfflineOrNetwork(_:)`; review round 1, R1-F-3, scored 3). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rc).
+- (rb) No test checks that the CloudKit and FileProvider codes count only in their own domains. `NSCocoaErrorDomain` 4 is `NSFileNoSuchFileError` and `NSURLErrorDomain` -1004 is CannotConnectToHost; a change that dropped the domain check for codes 3, 4 and -1004 would make Cocoa's "file not found" count as offline, and every test would stay green. The test checks only the reverse: the URL not-connected code in the Cocoa domain, CloudKit code 1 and FileProvider code -1000 (`FitLog/FitLogTests/ICloudBackupTests.swift` `testUploadFailure_everyOfflineOrNetworkError_alsoWrapped_isNoFailure_andNothingElseIs`; review round 1, R1-F-4, scored 1). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rc).
+
+**Found 2026-11-21, iCloud backup you can watch finish, slice 3 (the main screen's Backup and Restore row value) — the review**
+- (qu) Each time Settings opens it builds a new row model (`@State … = ICloudBackupRowModel.forSettings()`) whose state starts as `.hidden`, so the Backup and Restore row first shows no value and the value pops in when `follow()`'s first reading returns. That reading goes through `ubiquityContainerURL()` off the main thread, and the first call can be slow: a visible pop-in or layout shift on the row when Settings opens for a signed-in user (`FitLog/FitLog/Views/SettingsView.swift`, `FitLog/FitLog/Utilities/ICloudBackupRowModel.swift` `follow()`; review round 1, R1-F2, scored 5). Since 2026-11-21 (automatic iCloud backup, slice 1, a57140d) the model is built once per app launch (`ICloudBackupRowModel.shared`), not each time Settings opens: the value pops in from no value only on the first open after a launch; later opens first show the model's last state instead, which is (re). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The row has a word from the start, and every state has a text or a mark. What is left is (re).
+- (qw) No test checks the "!" itself on screen. The UI tests read the failed row only through its VoiceOver label "Last backup failed", so a missing or wrong mark that keeps the label passes; the unit test checks only the constant `backupFailedMark == "!"`, not that the label view draws it. Like the orange colour, it rests on the picture settings-21 (`FitLog/FitLog/Views/SettingsBackupRowLabel.swift`; review round 1, R1-F4, scored 2). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+- (qx) `SettingsMainScreenUITests` adds a private `tapBackUpToICloud` that copies `SettingsBackupScreenUITests`' private helper of the same name nearly line for line, instead of moving it into the shared Settings helpers in `ScreenshotVisibility.swift`. Two comment slips: `ICloudBackupRowModel.Seams.sleep` still says "the watch's poll interval" (the loop is now `follow()`), and the rewritten `dataGroup` doc comment in `SettingsView` runs far past the file's usual line length (`FitLog/FitLogUITests/SettingsMainScreenUITests.swift`, `FitLog/FitLog/Utilities/ICloudBackupRowModel.swift`, `FitLog/FitLog/Views/SettingsView.swift`; review round 1, R1-F6, scored 1). Seen again 2026-11-21 (automatic iCloud backup, slice 1, review round 1, R1-F7, scored 1): several changed comment and doc lines are no longer wrapped to the files' usual width (`FitLog/FitLog/Utilities/ICloudBackupFakeStatus.swift`, `FitLog/FitLog/Utilities/ICloudBackupRowModel.swift`, `FitLog/FitLog/Views/SettingsBackupView.swift`, `docs/features/settings-export.md`). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (rj).
+
+**Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
+all below 8), /capture, ui-reviewer and the gate**
+- (ls) `inputSeedSet` repeats fetches: past last time's count `lastWorkingSet` refetches what was already fetched, and an
+  exercise change runs `previousWorkoutSets` three times (scored 1). Owner: `docs/features/logger.md`.
+  → MERGED 2026-12-31 into (la).
+- (lt) `testLastTimeBlock`'s weight assertions after a log and after Cancel expect 175, which the old behaviour also
+  gives; only the reps checks tell the rule apart — give last time's set 2 its own load in the fixture (scored 2).
+  Owner: `docs/features/logger.md`.
+  → MERGED 2026-12-31 into (lp).
+- (lu) CLAUDE.md rule #5 says the fallback applies "with no history"; the code and logger.md fall back with no LAST TIME,
+  even when today already has sets — "no last time" is the accurate wording (scored 1). Owner: CLAUDE.md.
+  → CLOSED 2026-12-31 — too small to matter: One phrase in an internal rule; the app behaves as intended.
+- (lv) QUESTION for the operator: `Views/CustomExercisesView.swift` ~:277 lists a dimension's options with commas —
+  "Stance: Narrow, Wide" — alternatives, not one set's elements; CLAUDE.md's separator rule ("Not a hyphen, comma, or
+  period") could be read to cover it (ui-reviewer, unscored). Owner: CLAUDE.md, Conventions.
+  → CLOSED 2026-12-31 — too small to matter: Normal way to list choices, and users type them with commas too.
+
+**Found 2026-11-05, bundle B6 — the Reader's code review (fix first once, scored 20, fixed: the rule version), the replay,
+captures, gate and /plant**
+- (li) `StrainSignalReading.isOff`'s and `ReadinessStrain.offSignals`' doc comments still describe the band alone
+  (scored 1). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Comment wording only.
+- (lj) healthkit.md ~:474 carries change history ("raised from 1 bpm on 2026-11-05") inside Current behaviour (scored 1).
+  Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Doc tidiness only.
+- (lk) `strainMinimumShift` sits on `ReadinessLogic` beside the strain constants rather than on `ReadinessSignal` with
+  `spreadFloor` (scored 1). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Code tidiness only; no user sees it.
+- (ll) Audit CLAUDE.md's own length — Anthropic's guidance targets under 200 lines (`docs/decisions.md` 2026-11-05,
+  file-size limits). Owner: CLAUDE.md.
+  → CLOSED 2026-12-31 — out of date: The file has 138 lines now, under the 200-line target.
+
+**Found 2026-11-04, Progress (PR1), the bar weight and "Last time" — the Reader's code reviews (Progress: eight findings;
+the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate and /plant**
+- (kl) The chooser and each row take their own `Date()` for the range, so their windows can differ at the start
+  boundary (scored 2). Owner: `docs/features/progress.md`.
+  → MERGED 2026-12-31 into (f858).
+- (km) Small, Progress: the chooser rescans every working set once per exercise (scored 2); `chosenAttributes` is
+  computed twice per row (scored 2); the detail's `onAppear` empty-attributes fallback is now dead (scored 1). Owner:
+  `docs/features/progress.md`.
+  → MERGED 2026-12-31 into (kj).
+- (kn) The Pull-up overview row sits behind the tab bar in both `progress-01` and `progress-02`, so no picture shows a
+  row on a non-default grip (scored 1). Owner: `docs/features/progress.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only a missing picture for review.
+- (ko) PR tiles credit a different tied session depending on fetch order, so displayed dates depend on load order
+  (seen in the re-captured `progress-03b` / `progress-06b`; unscored). Owner: `docs/metrics.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): Sets are put in one fixed order with no ties, and only a strictly higher value replaces a record. What is still open, a document sentence and two pictures, stays in (f865).
+- (kv) A wrapped "Last time" line can end with a dangling " ·" (`logger-13`; scored 4). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Cosmetic only; the numbers read correctly.
+- (kw) The "Last time" block is hard-coded blue, as the old banner was, not the app accent (unscored). Owner:
+  `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: The whole logger uses blue, so the box matches its screen.
+- (kx) `logger-01`'s RIR is tapped after the log, and `logger-07` ("edit-sheet-rir") shows "+ RIR" — the tests'
+  intent doesn't match the shots; no logger shot shows a filled RIR pill (unscored). EXTENDED (ui-reviewer, the
+  inputs-follow-the-highlight gate): `LoggerScreenshotTests.testRecaptureLogger` taps RIR "2" AFTER Log Set (~:98), so it
+  selects the next set's pre-log chip and no logged row carries RIR 2, while its comment (~:94) and the shot names claim
+  one — fix the test (set RIR before logging) and its comment. Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only test pictures; the app is not affected.
+- (ky) No screenshot shows "Last time · Today", a band exercise, an edit in progress or a large-text wrap (unscored).
+  Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only missing pictures for review.
+- (lb) The block's heading (the session's start) and the variation sheet's recap (its finish) can show different days
+  for a session crossing midnight (scored 2). EXTENDED (ui-reviewer, the B6 gate): the sheet's recap dates by FINISH with
+  a relative "3 Days Ago · Nov 1" (`RelativeDateTimeFormatter`, capitalized), while the "Last time" block dates by START
+  with the shared date line (`ActiveWorkoutView` ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`.
+  → MERGED 2026-12-31 into (f763).
+- (lc) `LastTimeRecap.doneCount` is used only by tests (scored 1). Owner: `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Unused code of two lines; no effect on users.
+- (ld) An OLDER force-unwrap, `set.bandLabel!` at `SetFormatting.swift` ~:17, which CLAUDE.md forbids — and the gate's
+  force-unwrap check (verify-fitlog 4a) did not catch it (unscored). Owner: `docs/features/load-model.md` and
+  `.claude/agents/verify-fitlog.md`.
+  → CLOSED 2026-12-31 — too small to matter: It cannot crash; it is a style matter and a small checker gap.
+- (le) The logger card's and History card's subtitles and History's delete dialog read `set.attributes` through
+  `SetFormatting.variationSubtitle(for:)`, not the `variationKey` (`ActiveWorkoutView` ~:1574, `HistoryView` ~:617,
+  ~:467) (unscored). Owner: `docs/features/history.md`.
+  → MERGED 2026-12-31 into (c).
+- (lf) A question for the operator: LM8 (`docs/features/load-model.md`, LOCKED) still calls the hand-captured
+  `screenshots/load-model/` frames "the reference", while ui-reviewer now treats their drift as an observation only.
+  → CLOSED 2026-12-31 — too small to matter: The review checklist already treats differences there as notes only.
+
+**Found 2026-11-02, variation titles — the Reader's code review (two rounds), captures, gate and /plant** ((jy) and (ka) are closed — see "Closed follow-up labels")
+- (kd) Small: `seedCappedTitle` has no `return` and repeats the launch wipe; history.md still says the active card
+  draws through `exerciseTitle`; `history-09` lacks the "-dark" suffix; the finish sheet repeats a bare-name helper
+  (scored 1–2). Owner: `docs/features/history.md`.
+  → CLOSED 2026-12-31 — too small to matter: No user can notice any of them.
+- (kg) A question for the operator: a capped title joins a variation part to "+N more" with the same " · ", as in
+  "Pull-up, Bench Press · Dumbbell · +1 more". Owner: `docs/features/history.md`.
+  → CLOSED 2026-12-31 — too small to matter: A wording taste question; the title can still be understood.
+- (kh) `load-model-04d` now shows an outdated title its README doesn't mention; no screenshot shows the finish chips,
+  a capped stale card or a capped detail header. Owner: `docs/features/history.md` and `screenshots/load-model/README.md`.
+  → CLOSED 2026-12-31 — too small to matter: Pictures for the team only; users never see them.
+
+**Found 2026-11-01, routines linked to weekdays — the Reader's code review (eight findings, all below 8), captures and gate**
+- (jq) During a workout Today rebuilds the offers every second, over all finished sessions, only to return none
+  (scored 3). Owner: `docs/features/routines.md`.
+  → CLOSED 2026-12-31 — fixed in the code: It is now worked out only when something changes, and skipped during a workout.
+- (jr) The not-a-Coach-write test would stay green if a Coach tool for the days were added — it matches the word
+  "weekday", not the command (scored 2). Owner: `docs/features/agent-layer.md`.
+  → CLOSED 2026-12-31 — too small to matter: The same test also proves such a write is refused, which is the real protection.
+- (jt) `testRoutineShape` pins the MODEL's fields, not the DTO's — only the round trip catches a field dropped from
+  `RoutineBackup` (unscored). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (js).
+- (ju) No screenshot of the Days section on an empty routine, of two routines offered on Today, or of the row hidden
+  during a workout (unscored). Owner: `docs/features/routines.md`.
+  → CLOSED 2026-12-31 — out of date: Today now offers only one routine, so the "two routines" picture cannot exist.
+- (jv) `ReadinessDayMigrationTests`' method name still says V13, though it now migrates under the current schema
+  (unscored). Owner: `docs/data-model.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only a name inside a test; nothing behaves wrongly.
+
+**Found 2026-11-01, Phase 5.4 — the daily readiness history, its code review, captures and gate**
+- (jf) The migration test skips `WorkoutSet.attributes`, though it claims every field (scored 6). Owner:
+  `docs/data-model.md`.
+  → MERGED 2026-12-31 into (jm).
+- (ji) The empty ring is faint on the card, and the strip pushes content under the tab bar in some screenshots
+  (readiness-01's Steps row, readiness-14's More signals card). Owner: `docs/features/healthkit.md` and
+  `screenshots/readiness/README.md`.
+  → CLOSED 2026-12-31 — too small to matter: Cosmetic only; the page scrolls, so nothing is really hidden.
+- (jl) Internal "raw reading" phrasing in comments and docs could match HK3's "individual samples"; and
+  `docs/features/load-model.md` ~:297 still says schema 12. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Wording for developers only.
+
+**Found 2026-10-29, Phase 5.4 slice 3b (signs of strain over several nights), its code review and its gate**
+- (ix) The fixture rebuilds strain with its own copy of the code, so no test covers the real refresh path (code review,
+  scored 4). Owner: `docs/features/healthkit.md`.
+  → MERGED 2026-12-31 into (ht).
+- (iz) The per-night averaging is untested, and the temperature-unit choice is worked out in two places (code review,
+  scored 2). Owner: `docs/features/healthkit.md`.
+  → MERGED 2026-12-31 into (ht).
+- (ja) `ReadinessStrain.none` could raise a compiler warning and upset the gate's warning count (unscored); the detail
+  screen works out the verdict twice per draw; each strain reading stores a direction its signal already implies
+  (scored 1). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: No user can notice them.
+- (jb) Screenshots: none of strain before a verdict, the strain section on Rest today, or "HRV down"; the card's signal
+  list wraps inside "Wrist temperature up" (ui-reviewer, the slice 3b capture and gate). Owner:
+  `screenshots/readiness/README.md` and `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Pictures and a harmless line break only.
+
+**Found 2026-10-29, the (hy) fix and its gate**
+- (is) Extends (ce): set-count wording not built through `SetFormatting.setCountLabel` also at `ReadinessVerdict`
+  ~:329 (ui-reviewer, the (hy) gate). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: The text is correct; it only repeats a small rule, like (ce).
+- (it) R4 PART 5 EVIDENCE, extending (em): at the (hy) gate, ui-reviewer skipped readiness-02 and -03, saying they
+  don't show the green reason — they do. Owner: `.claude/agents/ui-reviewer.md`.
+  → CLOSED 2026-12-31 — out of date: The reviewer now must list and open pictures; (pc) covers what is still open.
+
+**Found 2026-10-29, Phase 5.4 slice 3a (temperature in the user's own unit, the sleep floor as a note), its code review and its gate**
+- (ij) A question for the operator: "How readiness works" says a short night is "always noted", but there is no note
+  while waiting, learning or with not enough data — the operator's wording call. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The text was rewritten and no longer says this.
+- (ik) Tests — no test checks the detail screen's note, and `docs/features/healthkit.md` doesn't mark it NO GUARD.
+  Owner: `docs/features/healthkit.md` ("Rules for changing it").
+  → CLOSED 2026-12-31 — out of date: The app no longer makes that note; only old saved days can show it.
+- (il) A night from 5 h 59 m 30 s up to 6 h reads "Sleep 6h — under 6 hours", since the display rounds to the minute.
+  Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): New days never get this line. Only days stored before 2026-11-08 can still show it, until early February 2027; nothing is left to build.
+- (im) HK15 says "beyond its usual range" without "in its worse direction" — not wrong, but could be misread. Owner:
+  `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — out of date: The rule was rewritten on 8 November with exact numbers.
+- (in) One `docs/features/healthkit.md` sentence says both that Apple says the unit follows the Temperature setting and
+  that its docs don't — reword. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: A document wording only; (mk) already asks about the same unit rule.
+- (io) Tests — the locale test skips steps and active energy, the only other locale-dependent figures. Owner:
+  `docs/features/healthkit.md` ("Rules for changing it").
+  → MERGED 2026-12-31 into (ht).
+- (ip) Screenshots — no shot shows a wrist temperature in °C or °F; every fixture has no reading. Owner:
+  `screenshots/readiness/README.md`.
+  → CLOSED 2026-12-31 — too small to matter: The number format already has its own tests.
+
+**Found 2026-10-28, Phase 5.4 slice 2b (the Readiness card), its code reviews, its gate and its /plant**
+- (hx) PRIVACY — done in this public copy: the two pictures are replaced in every version.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): Done in this public copy: the two pictures are replaced in every version.
+- (ib) The training-load figure can go stale across midnight (it is recomputed on appearing, on foreground, after the
+  primer and when a workout finishes), and "waiting" is judged at refresh time, not as the clock moves. Owner:
+  `docs/features/healthkit.md`.
+  → MERGED 2026-12-31 into (jo).
+- (ic) Duplication — `ReadinessVerdictLogic.isWorseBeyondBand` repeats `ReadinessArrowTint.of`'s band-and-polarity
+  test; and the two-signal count (`isMeasured`, over the deviations) and the note (`usedSignals`, over the display
+  states) read two different arrays. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The repeated piece no longer exists since the November rewrite.
+- (id) Simplification — `assess` runs twice per render (the card and its accessibility value, the detail screen's
+  computed property); an empty summary can leave a gap; and a redundant check at `ReadinessVerdict.swift` ~:178.
+  Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: It is a very small calculation; nobody can notice.
+- (ie) A `.noSpread` core signal counts as used and, as the third signal, leaves no note — unreachable with real
+  HealthKit values (only a non-finite input reaches `.noSpread`). Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: It cannot happen with real Apple Health values.
+- (if) Tests — no test of the note for a `.noSpread` third signal, nor that "Not enough data" draws grey;
+  `testOrder_learningThenWaitingThenNotEnoughData` doesn't guard learning-before-waiting on its own (/plant V9 —
+  `testOrder_learningBeforeWaiting` does). Owner: `docs/features/healthkit.md` ("Rules for changing it").
+  → CLOSED 2026-12-31 — too small to matter: The order and the main messages are already tested.
+- (ig) Screenshots — no shot of "Not enough data", nor the detail screen's learning or waiting states, nor light mode;
+  `readiness-06`'s taller card pushes the empty state's subtitle under the tab bar; `home-06` shows today's date while
+  `home-01` to `-05` show a frozen one. Owner: `screenshots/readiness/README.md`.
+  → CLOSED 2026-12-31 — too small to matter: Pictures for the team only.
+- (ih) Stale comments — `ReadinessCardView.swift` ~:16, `docs/features/healthkit.md` ~:487, and
+  `scripts/regen-screenshots.sh` ~:38, which still calls the connected card device-only. Owner:
+  `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The script line is gone and the comments were rewritten.
+
+**Found 2026-10-27, Phase 5.4 slice 2a (true night-time values), its code reviews and its gate**
+- (ho) Resting heart rate will often read "no reading last night" in the morning until Apple writes the day's value —
+  slice 2b, with waiting. Owner: `docs/features/healthkit.md` (Known issues).
+  → CLOSED 2026-12-31 — fixed in the code: The app now works it out from the heart rate during sleep.
+- (hs) Stale comments — `HealthKitManager` ~:43, `Readiness` ~:229 and ~:400, `UITestSeed` ~:973 ("36-hour"); and
+  `fetchDailyHistory`'s blood-oxygen ×100 line is now dead code. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: Nothing changes for users.
+- (hv) Simplification — the redundant `<= asOf` filter, the duplicated union-length sum, and `currentReading` only
+  passing through to `latest`. Owner: `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — too small to matter: No user can notice them.
+- (hw) `screenshots/golden-set/golden-set-01-comparison-dark.png` shows a known-good answer no longer in
+  `golden-set.json` (ui-reviewer, the slice 2a gate). Owner: `docs/testing-the-agent.md`.
+  → CLOSED 2026-12-31 — too small to matter: That screen is not in the App Store version.
+
+**Found 2026-10-25, Phase 5.4 slice 1 (the Readiness engine), its code reviews, its gate and its /plant**
+- (hf) No test covers HRV at 0 ms (`hrvLogInputFloorMs`). Owner: `docs/features/healthkit.md`.
+  → MERGED 2026-12-31 into (ht).
+- (hh) `loadSetRows` and `summary` take separate `since` and calendar inputs, so a caller could cut the oldest
+  block. Owner: `docs/metrics.md`.
+  → MERGED 2026-12-31 into (f767).
+- (hm) The new tests force-unwrap figures (`dev.distance!`, `dev.spread!`), so a broken rule crashes a test and hides
+  its later assertions — use `XCTUnwrap`. Plus the second review's five small test and scale findings: the chronic
+  test doesn't pin the summing across blocks; the nil rule's "both sides used the fallback" case is untested; the
+  spread-window test's baseline assertion can't fail and the window's length is unpinned; the chronic excluded count
+  is a 28-day sum, not per week, beside per-week figures; and metrics.md numbers days from 1 while the tests count
+  from 0. Owner: `docs/metrics.md` and `docs/features/healthkit.md`.
+  → MERGED 2026-12-31 into (ht).
+
+**Found 2026-10-24, the (du) trust-by-name slice, its code reviews, its gate and its /plant**
+- (gw) `markForDiscard` replaces an unreadable or malformed discard marker, stranding the copies it named; a briefly
+  unreadable marker reads as malformed. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (gx).
+- (gz) The Known issues entry and step 4b don't name a crash AFTER the save but before the trust rename — the one case
+  where the pending copy is the only pre-restore data. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (gv).
+
+**Found 2026-10-24, the (ga) test-isolation slice, its code reviews, its gate and its /plant**
+- (gk) No test proves the tripwire notices a store-recovery set-aside (`*.corrupt-*`, `*.recordings`,
+  `*.corrupt-*.VoiceNotes/`). Owner: `FitLogTests/TestIsolation.swift`.
+  → MERGED 2026-12-31 into (gi).
+- (gl) `docs/features/settings-export.md` names a guard for `SnapshotLocation`'s pairing check that no test covers — say
+  NO GUARD (or add the test). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (go).
+- (gp) A test helper is duplicated in four files — move it into `FitLogTests/TestIsolation.swift`. Owner: the test
+  suites.
+  → CLOSED 2026-12-31 — too small to matter: Test tidiness only.
+- (gq) The tripwire lists the real recordings folder twice per test. Owner: `FitLogTests/TestIsolation.swift`.
+  → MERGED 2026-12-31 into (gi).
+- (gr) The UI-test seed `-uitestSeedPreRestore` leaves empty, trusted `pre-restore-<ts>` folders in the simulator app,
+  never removed (`Utilities/UITestSeed.swift` ~:869). Owner: `docs/features/settings-export.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only in the simulator, never on a real phone.
+- (gu) A workout with only warm-up sets shows "0 sets" and no exercise on Today's active card (`TodayView` ~:518-529;
+  ui-reviewer, the (ga) gate). Owner: `docs/features/history.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): The active card reads all sets of the workout and names warm-ups; "0 sets" is left only for a workout with no set.
+
+**Found 2026-10-24, the (dn) store-location slice, its three code reviews, its gate and its /plant**
+- (ge) Three renamed tests keep their old variable names (`unreadable`, `unlistable`) for a folder that doesn't exist.
+  Owner: the test suites.
+  → CLOSED 2026-12-31 — too small to matter: Only names inside tests.
+
+**Found 2026-10-19, the (dm) recovery-list slice, its seven code reviews, its security review, its gate and its /plant**
+- (fx) A crash mid-copy leaves a hidden `.partial` file in a copies folder, which the app never touches; a crash can
+  also leave a hidden `.tmp` list file beside the store. Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (fv).
+- (fy) A recovery made BEFORE this change has no list, so its sweep stays off and restores neither replace nor remove
+  audio — only a discard action, (fv), can resolve it. Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (fv).
+- (fz) A restore can silently keep the device's recording instead of the backup's — logged only; "Restore Complete"
+  doesn't say so. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (dv).
+
+**Found 2026-10-19, the (eo) test-run script slice, its reviews, its gate and its /plant**
+- (fo) `verify-fitlog`'s on-demand `testRecaptureLogger` run (~:716–718) has no count check. Owner:
+  `.claude/agents/verify-fitlog.md`.
+  → MERGED 2026-12-31 into (fn).
+- (fp) `.claude/pinned-simulator.sh`'s header list of the files that source it doesn't name `run-named-tests.sh`.
+  Owner: `.claude/pinned-simulator.sh`.
+  → CLOSED 2026-12-31 — too small to matter: Only a comment.
+- (fq) The schema guard's run folders accumulate in `$TMPDIR`, since the script deletes nothing. Owner:
+  `.claude/hooks/schema-guard-clear.sh`.
+  → CLOSED 2026-12-31 — too small to matter: macOS temporary files; no effect on the app.
+- (fr) `--no-skips` can't see a test switched off in a scheme or test plan — none is today. Owner:
+  `scripts/run-named-tests.sh`.
+  → CLOSED 2026-12-31 — too small to matter: No such setting exists, and the script already notes the limit.
+- (ft) A stack or band exercise can show "First time" although it has history (`ActiveWorkoutView` ~:495–497). Owner:
+  `docs/features/load-model.md`.
+  → CLOSED 2026-12-31 — fixed — checked in the code 2026-12-31 (his table): "First time" now asks for earlier working sets of the variation, with no load condition; the old line that needed a weight in kg is gone.
+
+**Found 2026-10-18, the (dt) staging-sweep slice, its reviews and its gates**
+- (fh) Nothing proves `importAudioFiles` CALLS `stagedCopyURL` — a staging name built inline there would still pass
+  (`testStagedCopyURL_isWhatTheSweepMatches` checks only `stagedCopyURL`). Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (et).
+- (fj) With no model container at startup, the once-per-launch gate is now used up and `reprotectAll` runs — not
+  documented; resolving `VoiceNoteStore.directory()` once at launch was not done; and the clean-up's folder listing
+  reads every recording's attributes at launch, though only staging names need them
+  (`VoiceNoteStore.sweepStagedCopies`). Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (dp).
+- (fk) `voice-notes-01`'s seeded session date is relative — two days before today (`UITestSeed` ~:886) — so the
+  screenshot changes on every recapture. Owner: the voice-notes screenshot suite.
+  → MERGED 2026-12-31 into (fd).
+
+**Found 2026-10-18, the (dy) import slice, the PR-count fix, the four display fixes, their reviews and their gate**
+- (ev) A stale comment says `placeRecording` is "the one way" a recording is placed — import now has its own; and the
+  import copies a recording before finding it will skip it (`BackupService.importAudioFiles`). Owner:
+  `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (ei).
+- (ew) If iOS refuses access to a picked file, the import silently does nothing — no message
+  (`SettingsView.handleImport`, the bare return). Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (bv).
+- (ez) `docs/features/coach.md` (~:279) still shows only the no-year date form. Owner: `docs/features/coach.md`.
+  → CLOSED 2026-12-31 — fixed in the code: The document now gives the form with the year.
+- (fc) In the logger only the variation card's "—" rule is left (`ActiveWorkoutView` ~:1588): since
+  logger-strip-warmup-count slice 1 (2026-11-26, e7adaf4) the totals strip has no "—" at all — its line lives in
+  `ActiveWorkoutTotalsLine` and only ends early ((tk)). Progress's summary strip and History's per-exercise cards use
+  the rule's older form. Owner: `docs/metrics.md`.
+  → MERGED 2026-12-31 into (ey).
+- (fe) `logger-07` is mislabelled — its test taps RIR "2" after logging, which selects the NEXT set's choice
+  (`LoggerScreenshotTests.testRecaptureLogger` ~:95), so 07 and 07b show the same nil state. Owner:
+  `docs/features/logger.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only a test picture's name; the same fault as (kx), also closed.
+- (ff) A question for the operator: the "Set N target" banner it asked about is gone — the "Last time" block replaced
+  it (2026-11-04, 10974b6). Should the block stay visible while a set is being edited? Today it does, with its highlight
+  unchanged (`ActiveWorkoutView` `lastTimeBlock`).
+  → CLOSED 2026-12-31 — out of date: It was built that way, and the document now says so.
+
+**Found 2026-10-17, the (dz) delete slice, its reviews and its gate**
+- (eq) Two optional tests: that the finish sheet's held session is intact after a rolled-back failure
+  (`session.isDeleted`, and a read), and that a recording which can't be deleted is logged, not thrown
+  (`VoiceNoteStore.deleteAudio(forId:in:)`). Owner: `docs/features/history.md`, `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (da).
+
+**Found 2026-10-17, the (dc) re-record slice, its reviews and its gate**
+- (eg) In Apple's rare replace failure, when the new take goes in instead, the OLD take stays wherever Apple left it —
+  outside `VoiceNotes/`, without `.complete` protection, and never cleaned up (`VoiceNoteStore.placeRecording`,
+  branch (b)). Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (eh).
+- (ej) `placeRecording`'s contract comment sits on the key constant (`originalItemLocationKey`), not on the function.
+  Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (ei).
+- (el) The recovery logic is nested three branches deep inside one catch (`placeRecording`) — a small helper would
+  make it clearer. Owner: `docs/features/voice-notes.md`.
+  → MERGED 2026-12-31 into (eh).
+- (em) R4 PART 5 EVIDENCE: ui-reviewer is inconsistent between runs — on an unchanged screenshot it called the
+  edit-mode buttons equal, after the previous gate measured Cancel narrower ((dd)); and it reports a different
+  screenshot total each run (74, 98, 133). Owner: `.claude/agents/ui-reviewer.md`.
+  → CLOSED 2026-12-31 — out of date: It was evidence for a job that is now done.
+- (en) A question for the operator: the logger marks a warm-up with a "Warmup" caption (`ActiveWorkoutView` ~:1805),
+  while History uses a "W" chip (`HistoryView` ~:610); neither is locked.
+  → MERGED 2026-12-31 into (fs).
+
+**Found 2026-10-17, the restore-during-a-workout slice, its review and its gate**
+- (ec) When the in-progress check itself fails, "The backup couldn't be applied. Nothing was changed." reads oddly,
+  since no backup has been applied yet (`BackupService.refuseIfWorkoutInProgress`). Needs approved wording. Owner:
+  `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (eb).
+- (ed) `RestoreWorkoutInProgressUITests`' "nothing else opened" checks are instant, so a confirmation appearing a
+  moment later wouldn't be caught. Owner: `docs/features/settings-export.md`.
+  → MERGED 2026-12-31 into (ee).
+- (ef) The "Finish Your Workout First" alert has no screenshot. Owner: the settings screenshot suite.
+  → MERGED 2026-12-31 into (ee).
+
+**Found 2026-10-16, the (dk) restore slice, its reviews and its gate**
+- (dx) `screenshots/home/home-05-empty-finish-dialog-dark.png` is stale — it lacks the volume figure Today's
+  last-workout line now shows (found by the (dk) gate's ui-reviewer). Owner: the home screenshot suite.
+  → CLOSED 2026-12-31 — fixed in the code: The picture in the repo now shows '2689.5 lbs'.
+
+**Found 2026-10-16, the orphan-sweep slice and its code reviews**
+- (do) A gate check forbidding any call to the orphan sweep outside the AppDelegate's once-per-launch gate
+  (`LaunchSweepGate`) — the call site has NO GUARD today. Owner: `.claude/agents/verify-fitlog.md`.
+  → MERGED 2026-12-31 into (fi).
+- (ds) `docs/features/history.md` says each History row shows set notation, but `SessionRow` (~:50–60) shows only the
+  title, date, set count, volume and duration. Owner: `docs/features/history.md`.
+  → CLOSED 2026-12-31 — too small to matter: Only one phrase in a document.
+
+**Found 2026-10-12, docs restructure R4 part 4 (batch 1: history, logger, notifications, app-lock)**
+- (cn) The Face ID reason strings ("Unlock FitLog", "Enable App Lock", "Disable App Lock") are English-only. Owner:
+  `docs/features/app-lock.md`.
+  → CLOSED 2026-12-31 — too small to matter: The whole app is only in English.
+- (cp) Two source files point at sections the R4 batch-1 restructure renamed: `Utilities/SessionFormatting.swift` ~:6
+  (§"Session title" → `docs/features/history.md` HI7) and `FitLogTests/LoggerVariationChoicesTests.swift` ~:12
+  ("single representation" → `docs/features/logger.md` "One representation of the current variation"). Also, from R4
+  batch 2: `Views/ActiveWorkoutView.swift` ~:285 (a resume "falls back to the normal lastExerciseID seed" — now
+  `LoggerResumeSeed`); `Utilities/LoadMode.swift` ~:118–120 ("called from THREE places" — now LM5, one function, every
+  caller) and ~:58 ("Write-path invariant" → `docs/features/load-model.md` "The write path"); old routines labels —
+  "LOCKED #5" in `FitLogTests/AgentLibraryToolsTests.swift` ~:83 (→ RT5), "LOCKED #6" in `Agent/AgentDomain.swift`
+  ~:336 (→ RT6), and "#13" in `FitLogTests/RoutineNameRuleTests.swift` ~:5, ~:33, `Utilities/RoutineNameRule.swift`
+  ~:3, `Views/RoutineNameSheet.swift` ~:5 and `Views/RoutinesView.swift` ~:206 (→ RT13). From R4 batch 3:
+  `Views/CustomExercisesView.swift` ~:8 (says logging against stack/band is still to come); and old
+  section names and labels — `Utilities/CustomExerciseNameRule.swift` ~:3 ("Exercise names are unique" → EC6),
+  `Agent/AgentDomain.swift` ~:31 (exercise-catalog's STANDING rule → `docs/features/load-model.md` LM1),
+  `FitLogTests/VoiceNoteStoreTests.swift` ~:61 and `FitLogTests/BackupFormatTests.swift` ~:9 ("Testing limitations" →
+  voice-notes.md "Rules for changing it"), `FitLogTests/NoteClearRuleTests.swift` ~:9 and
+  `Agent/WriteCommandExecutor.swift` ~:367 ("decision #5" → VN5). From the (dz) slice: `Views/FinishWorkoutSheet.swift`
+  ~:6-8 (the comment on `onEnded` still says it fires "BEFORE any delete" — LG18 as amended 2026-10-17: only after a
+  successful `deleteSession`). Repoint them in the next
+  gated slice (a source change needs a compile). Owners: `docs/features/history.md`, `docs/features/logger.md`,
+  `docs/features/routines.md`, `docs/features/load-model.md`, `docs/features/voice-notes.md`,
+  `docs/features/exercise-catalog.md`.
+  → CLOSED 2026-12-31 — too small to matter: Comments only; fix them when those files are next changed.
+
+**Found 2026-10-10, the temp clean-up gate ((bs))**
+- (cj) `home-05` is stale: it lacks the Last Workout card's volume figure (`TodayView` ~:535).
+  → CLOSED 2026-12-31 — fixed in the code: The picture in the repo now shows the figure.
+- (ck) Test gap: `SettingsView` reverting to a bare share sheet (without `ExportShareSheet`) would not be caught by a
+  unit test.
+  → MERGED 2026-12-31 into (cg).
+
+**Found 2026-10-10, the combined gate (the sleep icon + the display fixes)**
+- (ce) Move the remaining set-count formatting to `SetFormatting.setCountLabel` — `CustomExerciseInput` ~:63,
+  :68–69; Coach's cards in `ConfirmedAgentWrite` ~:537, :588, :1253, :1256, :1259; and `ActiveSessionContext` ~:67.
+  Their text is correct today, but the plural logic is duplicated.
+  → CLOSED 2026-12-31 — too small to matter: The text on screen is correct.
+- (cf) No test seed logs stack or band sets, so no screenshot shows the excluded-volume note on Progress (or the
+  session screens' stack/band notes outside the hand-made load-model shots).
+  → MERGED 2026-12-31 into (v).
+
+**Found 2026-10-10, the gate before the screenshots slice, and phone sittings 3–4** ((bu) is closed — see "Closed follow-up labels")
+- (bx) Cosmetic: a dangling "·" in `logger-09`, and no y-axis ticks on two flat Analytics fixtures
+  (`analytics-03`, `analytics-09`).
+  → CLOSED 2026-12-31 — too small to matter: Only looks; no wrong information.
+
+### The older plans of "NEXT — in order"
+
+Re-planned (operator, 2026-10-31): **Phase 5.4 slice 4, "ready to push", is PARKED in its RIR form** — for a user who trains near failure it would never fire, FitLog has no target rep range or RIR, and it can't tell
+which exercise is planned today. NEXT, in order: (1) the operator's week of phone checks on the current build; (2) the
+daily history; (3) routines linked to weekdays; (4) slice 4, redesigned on double progression; (5) slice 5 — Coach's
+Health tools. See `docs/decisions.md` 2026-10-31 and NEXT item 4 below. The daily history ✅ DONE (2026-11-01,
+75b4c48); routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9); variation titles ✅ DONE (2026-11-02, e63467a);
+Progress's most-trained variation (PR1), the bar weight following a unit flip ((dl)) and the logger's "Last time" block
+✅ DONE (2026-11-04, 10974b6); bundle B6 — the Readiness method tuned on the operator's real history ✅ DONE
+(2026-11-05, d06811b); the inputs follow the "Last time" highlight ✅ DONE (2026-11-05, 798ce79); the move to the new
+development Mac, closing (br) ✅ DONE (2026-11-07, e3036ff — `docs/decisions.md` 2026-11-07). NEXT (operator,
+2026-11-07), before the queued features: ~~(a) switch to Xcode 27.2 and run a second gate on unchanged code~~ ✅ DONE
+(2026-11-07 — second gate PASS on Xcode 27.2, `docs/decisions.md` 2026-11-07); ~~(b) the first phone install from the new
+Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh backup, kept in the operator's private folder, FitLog was
+installed from Xcode 27.2, and the operator checked every feature on the phone); ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
+no secret among them; where Coach's API key lives is (lz)); ~~(d) clear the project's files from the old Mac~~ ✅ DONE (2026-11-08). Then the queued
+NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) the night-time resting
+heart rate~~ ✅ DONE (2026-11-09, 9ed58a3) — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); ~~(3) the alternation
+helper~~ ✅ DONE (2026-11-09, 0455571) — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
++ menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
+2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5. Alongside, the Runner's pilot — test gaps in the alternation helper (test-only; feature file approved by the operator 2026-11-15): ~~slice 1 — (np), the match is scored against every routine~~ ✅ DONE (2026-11-15, 1ea105b); ~~slice 2 — (nq), the scan skips a workout that matches nothing, or a routine not on today~~ ✅ DONE (2026-11-15, 2922783) — the pilot's two slices are done; (nr) stays open. Then the Runner's pilot 2 — two test gaps the first pilot's review found (test-only; feature file approved by the operator 2026-11-15): ~~slice 1 — (oa), a routine with no weekdays takes part in the match~~ ✅ DONE (2026-11-15, 7ca9af6); ~~slice 2 — (of), the scan passes more than one unmatched workout~~ ✅ DONE (2026-11-15, 2905f58) — pilot 2's two slices are done. Then the Runner's version-2 pilot — the Readiness detail screen's Refresh button shows when a refresh is running ((nl); feature file approved by the operator 2026-11-17): ~~slice 1 — a spinner in the arrow's place while a refresh runs~~ ✅ DONE (2026-11-18, dff57f5) — its one slice is done; its two phone checks were signed off on the operator's phone on 2026-11-18 (2 good, 0 later). Then the Runner's second version-2 feature — Settings: safe confirmations and honest weight fields ((bp), (kp), (kq), (kr), (ks), (kt), (cb), (dj), (ku); feature file approved by the operator 2026-11-19): ~~slice 1 — the four data confirmations become alerts with Cancel and a named action~~ ✅ DONE (2026-11-19, 185d28c); ~~slice 2 — the Bar Weight field~~ ✅ DONE (2026-11-19, 32bf535); ~~slice 3 — the Body Weight field~~ ✅ DONE (2026-11-19, c750d60) — its three slices are done; its four phone checks were signed off on the operator's phone on 2026-11-19 (4 good, 0 later). Then the Runner's third version-2 feature — the Settings redesign: grouped rows, sub-screens, Developer Tools (PRIORITIES.md item 1(b); feature file approved by the operator 2026-11-19): ~~slice 1 — the main screen in grouped rows, with the Body Weight screen and Developer Tools~~ ✅ DONE (2026-11-19, 84efffa); ~~slice 2 — the Coach screen~~ ✅ DONE (2026-11-20, 1e3d3a5); ~~slice 3 — the Backup and Restore screen, the undo alert's new words and the bar weight's reload across screens~~ ✅ DONE (2026-11-20, 6cc53d2) — its three slices are done; its five phone checks were tested on the operator's phone on 2026-11-20 (4 good, 1 later): the Backup and Restore wording check stays open, follow-up (qj). Then the Runner's fourth version-2 feature — iCloud backup you can watch finish (PRIORITIES.md item 1(c); feature file approved by the operator 2026-11-20): ~~slice 1 — the main screen's Apple Health row drawn like the other rows~~ ✅ DONE (2026-11-21, 8991475); ~~slice 2 — the Back Up to iCloud row's states on the Backup and Restore screen~~ ✅ DONE (2026-11-21, 9b161de); ~~slice 3 — the main screen's Backup and Restore row value~~ ✅ DONE (2026-11-21, f308d9e) — its three slices are done; its five phone checks are recorded in `docs/device-signoff.md`; the operator's phone test asked for a fix round: ~~slice 4 (fix round 1) — offline or network errors are not failures, and an upload failure clears once the copy is uploaded~~ ✅ DONE (2026-11-21, 47820b3) — its five phone checks were signed off on the operator's phone on 2026-11-21, on the fixed build (5 good, 0 later). Then the Runner's fifth version-2 feature — automatic iCloud backup (PRIORITIES.md item 1(d); feature file approved by the operator 2026-11-21): ~~slice 1 — one backup model for the whole app~~ ✅ DONE (2026-11-21, a57140d); ~~slice 2 — the Automatic Backup switch, the Frequency row and the footnote's sentence on the Backup and Restore screen~~ ✅ DONE (2026-11-21, a8cda96); ~~slice 3 — the schedule: the due rule and the run conditions, the trigger on opening, the start when the switch is turned on, the empty-FitLog guard, the settings-export rule and `docs/security.md`~~ ✅ DONE (2026-11-21, ac682b7) — its three slices are done; its four phone checks were answered "later" on the operator's phone on 2026-11-21 (0 good, 4 later) — he tests the feature over three days and asked to merge and continue with the other features; all four stay open in `docs/device-signoff.md`, follow-ups (rw)–(rz). Then the Runner's sixth version-2 feature — logger: a deleted set's numbers, and failed saves (PRIORITIES.md item 2, follow-ups (ln), (lq) and (lr); feature file approved by the operator 2026-11-22): ~~slice 1 — deleting the set being edited refills the input card from the highlighted set, from the edit card or its row trash button; any other delete leaves the inputs alone~~ ✅ DONE (2026-11-22, 98425fa); ~~slice 2 — a failed save of a set, logged, edited or deleted, from the logger or from Coach, is undone, so nothing saves later and a retry saves once; a failed Update or edit-card Delete keeps the edit card open~~ ✅ DONE (2026-11-22, 5adc348) — its two slices are done; its three phone checks were signed off on the operator's phone on 2026-11-22 (3 good, 0 later). Then the Runner's version-2 feature "logger-strip-warmup-count" — the logger's totals strip counts warm-ups (LG10 amended; the operator approved the feature): ~~slice 1 — the strip's set count names warm-ups with the shared words, and the line ends after the set count when there is no volume to show~~ ✅ DONE (2026-11-26, e7adaf4) — its one slice is done; its phone test passed on 2026-11-27 (item 1 good; 1 good, 0 later) — its one phone check is signed off in `docs/device-signoff.md`; it waits for the operator's merge. Then the Runner's version-2 feature "settings-backup-row-busy-value" — the main Settings screen's Backup and Restore row keeps a value through a backup (follow-up (qt); the operator approved the feature and decided its words, 2026-11-27): ~~slice 1 — "Preparing…" while a backup is being built, and the backup's own date during the tick~~ ✅ DONE (2026-11-27, 4d47ae4) — its one slice is done; its phone test passed on 2026-11-28 (item 1 good; 1 good, 0 later) — its one phone check is signed off in `docs/device-signoff.md`; it waits for the operator's merge. Then the Runner's version-2 feature "settings-backup-row-always-value" — the main Settings screen's Backup and Restore row always shows a value (follow-up (tl); feature file approved by the operator 2026-11-28): ~~slice 1 — the Back Up to iCloud model tells signed out, before the first reading and no usable answer apart~~ ✅ DONE (2026-11-28, 539a340); ~~slice 2 — the main row reads "iCloud Off", "Checking…" or "Unavailable"~~ ✅ DONE (2026-11-28, d9a8ddb); ~~slice 3 — the main row reads "iCloud Full", in orange, when the last backup failed because iCloud is full~~ ✅ DONE (2026-11-28, bc7bb70) — its three slices are done; its phone test passed on 2026-11-28 (items 1, 2 and 3 good; 3 good, 0 later) — its three phone checks are signed off in `docs/device-signoff.md`; (tl) closed — its phone checks 1 and 2 are good (2026-11-28); it waits for the operator's merge. Then the Runner's version-2 feature "history-edit-finished-workout" — edit finished workouts, History first (7 slices; the operator's decisions in the Design session, 2026-11-28, `docs/decisions.md` 2026-11-28): ~~slice 1 — an edit of a finished workout never moves it in time: the write path and the added set's builder~~ ✅ DONE (2026-11-29, a217faf); ~~slice 2 — one home for the load card's titles and captions, `LoadEntryText`, shared by the logger and History's coming set sheet~~ ✅ DONE (2026-11-29, 2eb5288); ~~slice 3 — the session detail's edit mode: "Edit" / "Done" in the navigation bar, the exercise card's trash only in edit mode~~ ✅ DONE (2026-11-29, c85d02b); ~~slice 4 — editing one set of a finished workout: each set row a button in edit mode, opening the Edit Set sheet~~ ✅ DONE (2026-11-29, 927fd57); ~~slice 5 — deleting one set of a finished workout: the row trash in edit mode, the "Delete Set?" dialog, or today's "Delete Exercise?" / "Delete Workout?" for the last set of an exercise / of the workout~~ ✅ DONE (2026-11-29, 405025f); ~~slice 6 — adding a forgotten set to a finished workout: "Add Set" under each card in edit mode, the sheet as "Add Set" filled from the card's last set, HI8~~ ✅ DONE (2026-11-29, ac7aeda); ~~slice 7 — the History row follows an edit of its workout with no relaunch: `SessionRow` reads its sets through a live per-session query~~ ✅ DONE (2026-11-29, 3c94b16) — its seven slices are done; the feature's build is complete; its phone test passed on the operator's iPhone on 2026-11-29 (items 1–8 good; 8 good, 0 later) — its eight phone checks are signed off in `docs/device-signoff.md`; the run's extra phone item on where the "Delete Set?" question appears, (ux), was judged good too; it waits for the operator's merge.
+
+1. ~~**(db), HIGH, SECURITY — Coach's network session must never cache**~~ ✅ DONE (2026-10-14, e556d44;
+   device-verified 2026-10-14) — see "Just done" above.
+2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
+   2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
+   `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
+   5.3c close has no device checks pending — the last five (the sleep fix, the sleep ⓘ, the portrait lock, the
+   re-record and deleting a workout with a voice note) were device-verified 2026-10-26.
+3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
+4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6); ~~**the active-workout-during-restore
+   decision**~~ ✅ DONE (2026-10-17, c11ab54 — a restore is refused while a workout is in progress, SE9) — see "Just
+   done" above; ~~**(dc)**~~ ✅ DONE (2026-10-17, d45a2d1 — a re-record never loses the existing recording); ~~**(dz)**~~ ✅ DONE
+   (2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing); ~~**(dy)**~~ ✅ DONE (2026-10-18,
+   c782439 — import-merge is all-or-nothing); ~~**(dt)**~~ ✅ DONE (2026-10-18, 116fe36 — leftover staging files are swept at
+   launch); ~~**(eo)**~~ ✅ DONE (2026-10-19, 7f882e2 — every plant and capture test run goes through one shared script
+   that fails when it runs nothing); ~~**(dm)**~~ ✅ DONE (2026-10-19, 74caf5f — a store recovery records and copies the
+   recordings it set aside); ~~**(dn)**~~ ✅ DONE (2026-10-24, 3f8e46b — the recovery guard is proven to find the real
+   store file, and a wrong location fails safe); ~~**(ga)**~~ ✅ DONE (2026-10-24, 6f36532 — no unit test touches the
+   app's real data); ~~**(du)**~~ ✅ DONE (2026-10-24, 42fbaa2 — a pre-restore safety copy is trusted only once the
+   restore's save has succeeded). NEXT UP: data-safety hardening is STOPPED (operator, 2026-10-24). The FEATURES, in
+   order: ~~**Phase 5.4 — the Readiness card, slice 1: baselines and deviations**~~ ✅ DONE (2026-10-25, 2dc10dc);
+   ~~**Phase 5.4 slice 2a — true night-time values, foreground refresh, waiting, and arrows that follow the
+   engine**~~ ✅ DONE (2026-10-27, 36b77cf); ~~**Phase 5.4 slice 2b — the card**~~ ✅ DONE (2026-10-28, dd6bc43 —
+   colour, verdict, reasons, suggestion and "How readiness works"; (hd) closed for the working tree);
+   ~~**Phase 5.4 slice 3a — temperature in the user's own unit, and the sleep floor as a note**~~ ✅ DONE (2026-10-29,
+   bcf2347); ~~**(hy)** — the green reason reads truthfully on a slightly-short night~~ ✅ DONE (2026-10-29, 2b795bc);
+   ~~**Phase 5.4 slice 3b — signs of strain over several nights**~~ ✅ DONE (2026-10-29, 313f935);
+   ~~**Phase 5.4 slice 4 — "ready to push" suggestions from lifting history**~~ PARKED in its RIR form (operator,
+   2026-10-31 — it would never fire for a user who trains near failure, FitLog has no target rep range or RIR, and it
+   can't tell today's planned exercise; `docs/decisions.md` 2026-10-31). NEXT UP, in order (operator, 2026-10-31):
+   (1) **the operator's week of phone checks on the current build** (`docs/device-signoff.md`, Phase 5.4);
+   ~~(2) **the daily history**~~ ✅ DONE (2026-11-01, 75b4c48 — one record per sleep day of what the card showed;
+   schema v13). ~~(3) **routines linked to weekdays**~~ ✅ DONE (2026-11-01, 5f77be9 — schema v14; "FEATURE — Routines
+   linked to weekdays" below). ~~**Variation names in session titles**~~ ✅ DONE (2026-11-02, e63467a — "Bench
+   Press · Dumbbell"; HI7 amended). ~~**Progress's overview charts each exercise's CATALOG-DEFAULT variation**~~ ✅ DONE
+   (2026-11-04, 10974b6 — each row charts its most-trained variation, PR1), with ~~**(dl)**~~ the bar weight and
+   ~~**the "Last time" block**~~ in the same commit. ~~**Bundle B6 — the Readiness method tuned on real history**~~ ✅ DONE
+   (2026-11-05, d06811b). ~~**The inputs follow the HIGHLIGHTED set**~~ ✅ DONE (2026-11-05, 798ce79 — CLAUDE.md rule #5
+   amended). ~~**The move to the new development Mac**~~ ✅ DONE (2026-11-07, e3036ff — closes (br)). FIRST (operator,
+   2026-11-07), before the queued features: ~~(a) Xcode 27.2 and a second gate on unchanged code~~ ✅ DONE (2026-11-07,
+   PASS); ~~(b) the first phone install from the new Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh
+   backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every
+   feature on the phone); ~~(c) git-ignored files the new Mac needs
+   from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); ~~(d) the project's files cleared from the old Mac~~ ✅ DONE (2026-11-08).
+   NEXT UP, in order (operator, 2026-11-05): ~~(1) **the file-size limits**~~ ✅ DONE (2026-11-07, ad3b640) — a tooling
+   slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
+   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) **the night-time resting
+   heart rate**~~ ✅ DONE (2026-11-09, 9ed58a3) — the calmest 30 minutes of sleep, ready on waking — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button (a new
+   heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); ~~(3) **the alternation helper**~~ ✅ DONE (2026-11-09, 0455571) — which
+   of two same-day routines is due, worked out from the exercises and variations logged, since sessions don't record
+   their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST and highlighted in the + menu:
+   by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03,
+   reversing "the + menu stays as it is"); (4) **Phase 5.4 slice 4, redesigned** — "ready to push" for today's planned
+   exercise, on green days, from double progression; (5) **Phase 5.4 slice 5 — Coach's Health tools**, behind a
+   separate Health permission.
+   Alongside, **the Runner's pilot — test gaps in the alternation helper** (test-only; feature file approved by the
+   operator 2026-11-15): ~~slice 1 — (np), the match is scored against every routine~~ ✅ DONE (2026-11-15,
+   1ea105b); ~~slice 2 — (nq), the scan skips a workout that matches nothing, or a routine not on today~~ ✅ DONE
+   (2026-11-15, 2922783) — the pilot's two slices are done; (nr) stays open. Then **the Runner's pilot 2 — two test
+   gaps the first pilot's review found** (test-only; feature file approved by the operator 2026-11-15): ~~slice 1 —
+   (oa), a routine with no weekdays takes part in the match~~ ✅ DONE (2026-11-15, 7ca9af6); ~~slice 2 —
+   (of), the scan passes more than one unmatched workout~~ ✅ DONE (2026-11-15, 2905f58) — pilot 2's two slices
+   are done. Then **the Runner's version-2 pilot — the Readiness detail screen's Refresh button shows when a refresh
+   is running** ((nl); feature file approved by the operator 2026-11-17): ~~slice 1 — a spinner in the arrow's place
+   while a refresh runs~~ ✅ DONE (2026-11-18, dff57f5) — its one slice is done; both phone checks signed off 2026-11-18.
+   Then **Settings — safe confirmations and honest weight fields** ((bp), (kp)–(kt), (cb), (dj), (ku); feature file approved
+   by the operator 2026-11-19): ~~slice 1 — the four data confirmations become alerts with Cancel and a named action~~ ✅ DONE
+   (2026-11-19, 185d28c); ~~slice 2 — the Bar Weight field~~ ✅ DONE (2026-11-19, 32bf535); ~~slice 3 — the Body
+   Weight field~~ ✅ DONE (2026-11-19, c750d60) — its three slices are done; its four phone checks signed off 2026-11-19.
+   Then **the Settings redesign — grouped rows, sub-screens, Developer Tools** (PRIORITIES.md item 1(b); feature file approved
+   by the operator 2026-11-19): ~~slice 1 — the main screen in grouped rows, with the Body Weight screen and Developer
+   Tools~~ ✅ DONE (2026-11-19, 84efffa); ~~slice 2 — the Coach screen~~ ✅ DONE (2026-11-20, 1e3d3a5); ~~slice 3 — the
+   Backup and Restore screen, the undo alert's new words and the bar weight's reload across screens~~ ✅ DONE (2026-11-20,
+   6cc53d2) — its three slices are done; four of its five phone checks signed off 2026-11-20; the Backup and Restore
+   wording check stays open, follow-up (qj).
+   Then **iCloud backup you can watch finish** (PRIORITIES.md item 1(c); feature file approved by the operator
+   2026-11-20): ~~slice 1 — the main screen's Apple Health row drawn like the other rows~~ ✅ DONE (2026-11-21,
+   8991475); ~~slice 2 — the Back Up to iCloud row's states on the Backup and Restore screen~~ ✅ DONE (2026-11-21,
+   9b161de); ~~slice 3 — the main screen's Backup and Restore row value~~ ✅ DONE (2026-11-21, f308d9e); ~~slice 4
+   (fix round 1) — offline or network errors are not failures, and an upload failure clears once the copy is
+   uploaded~~ ✅ DONE (2026-11-21, 47820b3) — its four slices are done; its five phone checks signed off 2026-11-21.
+   Then **automatic iCloud backup** (PRIORITIES.md item 1(d); feature file approved by the operator 2026-11-21):
+   ~~slice 1 — one backup model for the whole app~~ ✅ DONE (2026-11-21, a57140d); ~~slice 2 — the Automatic
+   Backup switch, the Frequency row and the footnote's sentence~~ ✅ DONE (2026-11-21, a8cda96); ~~slice 3 — the
+   schedule, the empty-FitLog guard, the settings-export rule and `docs/security.md`~~ ✅ DONE (2026-11-21, ac682b7)
+   — its three slices are done; its four phone checks were answered "later" on 2026-11-21 (0 good, 4 later); they
+   stay open, follow-ups (rw)–(rz).
+   Then **logger: a deleted set's numbers, and failed saves** (PRIORITIES.md item 2; follow-ups (ln), (lq), (lr);
+   feature file approved by the operator 2026-11-22): ~~slice 1 — deleting the set being edited refills the input
+   card~~ ✅ DONE (2026-11-22, 98425fa); ~~slice 2 — a failed save of a set is undone, and a failed Update or
+   edit-card Delete keeps the edit card open~~ ✅ DONE (2026-11-22, 5adc348) — its two slices are done; its
+   three phone checks signed off 2026-11-22.
+   Then **Coach stalling
+   on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
+   App Store release blockers**, the privacy manifest **(fu)** first.
+   **Before autonomy** — needed for the Lead pilot, not for features: **(cw)**; and **R4 part 5**. (R4 part 4 ✅ DONE
+   2026-10-14, 94cbf0d — every feature doc restructured.) Part 5: drift
+   checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
+   ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
+   guard accepting a HEAD that moved only through commits matching the tested tree). Slice A ✅ DONE (2026-11-16, e665f4b):
+   the ui-reviewer's report is checked by script and (k) is closed. Slice B ✅ DONE (2026-11-16, c61d000):
+   a floor for the screenshots ui-reviewer must open. Remaining: slice C — a docs drift check; the full screenshot
+   sweep, as a separate job ((pb)); (cd) is deferred.
+5. ~~**Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
+   incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
+   confirmations happen after Coach's turn ends. Related: (ba).
+   Note (2026-12-28, coach-copy-one-card slice 6's record round): the operator folded this item into the next Coach
+   feature, "one card for a whole request".~~ ✅ DONE (2026-12-28, coach-cards-whole-request, slice 2, a74f572) —
+   the cards note (A50): on every turn the app writes, fresh, a note of the write cards of the last 10 exchanges,
+   each with its title, text and state (waiting, saved, cancelled, refused with its line, out of date), sent after
+   a typed message and with every continuation, never stored or shown; it ends with the app's restart ((ba)).
+6. ~~**Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
+   Codable-defaulted catalog field plus matcher support, no migration (`docs/decisions.md` 2026-09-16).~~ ✅ DONE
+   for the six built-in exercises (2026-12-30, coach-finds-things-and-talks, slice 3, 1809b9e) — each carries its
+   nicknames in `Resources/exercise-catalog.json` (`aliases`, optional on decode; `catalogVersion` stays 1), and
+   Coach's exercise matcher compares them after both exact name steps and before the sound-alike step, reported as
+   exact. Nicknames for custom exercises need a schema change: (f891).
+7. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
+   the shared accent styling (owner: `docs/features/coach.md` Known issues); the HistoryView RIR placeholder
+   is omitted (`docs/decisions.md` 2026-08-31, "Two pre-existing UI drifts logged").
+8. ~~**the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
+   Needs a `.cancelled` state, `cancelWrite` changed to set-not-remove, and the two removal-semantics tests
+   reconciled (including `testConfirmByID_survivesSiblingRemovalCompaction`) — investigate that invariant
+   first. Owner: `docs/features/coach.md`.~~ ✅ DONE (2026-12-28, coach-cards-whole-request, slice 1, 0ed3f1d) —
+   a cancelled card stays, cancelled and dimmed, with its title and text, no buttons and the line "Cancelled —
+   nothing was changed."; the removal-semantics tests renamed and restated (the old
+   `testConfirmByID_survivesSiblingRemovalCompaction` is now
+   `testConfirmByID_afterASiblingWasCancelled_writesOnlyItsOwnCard`).
+9. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
+10. ~~**Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.~~ ✅ DONE (2026-12-28,
+    coach-copy-one-card, slices 1–6, the last 594e8fd) — built as changes on the copy card: a copy shows each
+    change to a copied set's reps, load, RIR and kind, and each set left out, on its one card (C19, C20).
+11. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
+    under the LOCKED exception in `docs/features/load-model.md` (LM8).
+12. ~~**bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
+    read path today; a bad weigh-in is deleted by swipe in the UI).~~ ✅ DONE (2026-12-30, coach-figures-from-the-app,
+    slices 7 and 8, a1a0004 and c71b83c) — `get_body_weight` reads the weigh-ins, each with its `id` (slice 7), and
+    `delete_weigh_in` deletes one weigh-in through one red card, Confirm going through
+    `WriteCommandExecutor.deleteBodyweightEntries`, the Analytics swipe's own delete (slice 8).
+
+Phase 5.4 (the Readiness card, with Coach on top) is now the first feature — data-safety hardening is stopped; see item 4 (operator, 2026-10-24).
+
+### Lines without a label that left
+
+Three items of the older plans above belong here too. Item 7 → CLOSED 2026-12-31 — the red look is built; its second
+half, the RIR placeholder in History, stays under "Known limitations". Item 9 → CLOSED 2026-12-31 — built in History and
+in Coach. Item 11 → MERGED 2026-12-31 into (v).
+
+**Found 2026-12-01, coach-edit-finished-workout, slice 5 (the copy instructions follow C19 as amended) — the reviews and the feature file** ((wz), its last open follow-up, is closed — see "Closed follow-up labels")
+  → CLOSED 2026-12-31 — a heading with no note under it.
+
+**Found 2026-10-10, the gate before the sleep fix** ((cc), its one follow-up, is closed — see "Closed follow-up labels")
+  → CLOSED 2026-12-31 — a heading with no note under it.
+
+**Reopened 2026-10-06, the (bk) gate**
+  → CLOSED 2026-12-31 — a heading with no note under it.
+
+- **KNOWN ISSUE — the primer flash on Deny (Phase 2 item d, cosmetic).** The Health primer briefly re-appears
+  for a split second during the Deny transition before landing on Today. Moved from the device checks on
+  2026-10-06 (operator decision; wording kept in `docs/device-signoff.md` → "Retired and moved checks"). Owner:
+  `docs/features/healthkit.md`.
+  → CLOSED 2026-12-31 — cosmetic, for a split second.
+
+- **FEATURE (operator-approved 2026-10-05; the operator schedules it) — Edit finished workouts.** Make a
+  finished workout editable from BOTH History and Coach through ONE shared write path; Coach's card names the
+  workout and its date. Since 2026-11-28 two features, History first and Coach second, sharing one save path
+  (`docs/decisions.md` 2026-11-28). **History's half is built** (the feature "history-edit-finished-workout",
+  slices 1–7, 2026-11-29; it waits for the operator's iPhone test): an edit mode on the session detail — edit a
+  set's load, reps, RIR and kind; delete a set; add a set to a variation already in the workout; an edit never
+  moves a workout in time (`docs/features/history.md` HI8, HI9); the History row follows an edit at Back. Its design answered the open questions (`docs/decisions.md`
+  2026-11-28): the save methods never treated `finished` as terminal; every metric is computed at read time;
+  FitLog never writes to Apple Health; History edits a set in its own sheet, not the logger. **Coach's half is
+  built** (the feature "coach-edit-finished-workout", slices 1–5, 2026-12-01: 97130fb, 1acb06a, 03e5f79,
+  a6b4210, 1a7173c; its phone test passed on the operator's iPhone on 2026-12-02 (items 1–8 good; 8 good,
+  0 later) — its eight phone checks are signed off in `docs/device-signoff.md`): Coach edits, re-rates,
+  deletes and adds a set of a finished workout through the same save path, within HI8's limits, behind a card
+  the user confirms that names the workout's date; per-workflow id-source scoping was done first (slice 3,
+  below). See `docs/decisions.md` 2026-12-01 — "Coach edits a finished workout: a card that names the workout's
+  date" and its slice entries.
+  - Note for Coach's half — CLOSED (2026-12-01, 1a7173c, slice 5): the copy instructions no longer tell the
+    model "a finished workout can't be edited" (`Agent/CoachModel.swift`, the copy overrideGuard;
+    `Agent/WriteToolExecutor.swift`, `start_session`'s description), and `docs/features/coach.md` C19 is
+    amended as approved: Coach may say the set can be changed once the copied workout is finished.
+  → CLOSED 2026-12-31 — built in History and in Coach.
+
+- **FEATURE (operator-approved 2026-10-31; NEXT item 4, third) — Routines linked to weekdays** ✅ DONE (2026-11-01,
+  5f77be9 — schema v14; RT14, `docs/decisions.md` 2026-11-01). A routine can be
+  assigned to weekdays, so FitLog knows today's planned exercises — many people follow a fixed weekly
+  plan. It unblocks Phase 5.4 slice 4, redesigned. A small Routines feature WITH a schema change, under the usual
+  migration routine (sim + JSON backup); its design, locks and wording come to the operator. Owner:
+  `docs/features/routines.md`. See `docs/decisions.md` 2026-10-31.
+  → DONE.
+
+- ~~**DEFERRED — Copy-time overrides (Fix 2).** Apply a requested change during the copy. Sequence it only
+  after "Edit finished workouts" is scoped; requires the copy overrideGuard to become conditional first
+  (below). Since 2026-12-01 "Edit finished workouts" is built for History and Coach (the features
+  "history-edit-finished-workout" and "coach-edit-finished-workout"); the conditional copy guard is still
+  required before this item.~~ ✅ DONE (2026-12-28, coach-copy-one-card, slices 1–6, the last 594e8fd) — built as
+  changes on the copy card: each change to a copied set's reps, load, RIR and kind, and each set left out, is
+  shown on the copy's one card (C19, C20; `docs/decisions.md` 2026-12-27 and 2026-12-28, slice 6).
+  → DONE.
+
+  - Per-workflow id-source scoping — REQUIRED before Coach edits finished sessions (History's edit mode does
+    not need it). ✅ DONE (2026-12-01, 03e5f79 — coach-edit-finished-workout, slice 3): the set tools'
+    descriptions name `get_session_detail`'s `setRefs` for a finished workout.
+  - ~~Make the copy overrideGuard CONDITIONAL — REQUIRED before copy-time overrides.~~ ✅ DONE (2026-12-28,
+    coach-copy-one-card, slices 1–6, the last 594e8fd) — built as changes on the copy card; the step-by-step
+    copy and its guard are removed.
+  → DONE.
+
+- **Copy residuals (known, non-blocking):** ~~a copy step can still burn its rounds and end "Stopped before
+  finishing"~~ ✅ CLOSED (2026-12-28, coach-copy-one-card slice 6, 594e8fd — a copy has no steps); prose authored during a turn can contradict a correction made at settle (see (bc)); the text
+  separator fixes cross-round concatenation only, not two text items within one round.
+  → MERGED 2026-12-31 into (bc).
+
+  - Small carried drift: the stale `load-model-04d` screenshot → (v).
+  → MERGED 2026-12-31 into (v).
+
+  - `GoldenSetScreenshotTests.swift:34` — a single-shot hittable nudge; convert to `scrollUntilFullyVisible`
+    only if it ever flakes.
+  → CLOSED 2026-12-31 — picture tidiness only.
+
+- **DEFERRED — SwiftData store-file protection class** (Phase 3 security deferral (i)): the store stays at
+  `CompleteUntilFirstUserAuthentication`; raising it needs its own investigation of write-while-locked paths.
+  Owner: `docs/security.md` → "Deferred hardening".
+  → MERGED 2026-12-31 into (jc).
+
+- **Phase 3 item 2** — backup inclusion: the app's own backup carries audio, routines and settings (the 4.0
+  container); still open per `docs/security.md` review #5, #3(b) — whether voice audio stays in iCloud/Finder
+  device backups (`isExcludedFromBackup`).
+  → MERGED 2026-12-31 into (jd).
+
+- **Phase 3/4 carry (d)** — analytics-07/08 shared frame: `analytics-08` re-converges on a full regen;
+  optional, low-stakes.
+  → CLOSED 2026-12-31 — picture tidiness only.
+
+- **Phase 3/4 carry (e)** — the minor untested Tier-1/edge device checks — ✅ settled 2026-10-10: the audio-off
+  restore cleared in the simulator (2026-10-08), the single-latest iCloud overwrite on the phone (sitting 4);
+  the storage-full (2026-10-06) and download-gate (2026-10-10) checks retired as known limitations (operator
+  decisions; `docs/device-signoff.md` → "Retired and moved checks").
+  → DONE.
+
+- **Store fixtures** (Phase 4 carry (g)) — done in this public copy: `store-v8.sqlite` to `store-v13.sqlite` hold invented data.
+  → DONE.
+
+### "Found" headings whose notes all stay open
+
+**Found 2026-10-01**
+  → Its notes stay open: (a), (b), (c), (d).
+
+**Found 2026-10-06, the (bg) fix**
+  → Its notes stay open: (bn), (bo).
+
+**Found 2026-11-20, the Settings redesign — the operator's phone test**
+  → Its notes stay open: (qj).
+
+**Found 2026-11-21, iCloud backup you can watch finish, slice 2 (the Back Up to iCloud row's states) — the review and the plants**
+  → Its notes stay open: (qk), (ql), (qm), (qn), (qo), (qp), (qr).
+
+**Found 2026-12-30, coach-finds-things-and-talks, slice 2 (Coach's thirteenth read tool, `find_workouts`, with which the app finds a finished workout by its day (today, yesterday, a weekday's name — the most recent, today included — or a date; the workout's stored day), its position counted from the newest, an exercise as the user said it (matched as `resolve_exercise` matches it; working sets only) or a body area (built-in exercises only); newest first, at most 20, `matchCount` the true number; each workout with its date, the weekday of its stored day, its start time and its exercise names, never a figure; an empty day says "No workout on {date}." and never takes the nearest one; more than one match asks which; `get_training_summary` unchanged; `Agent/AgentWorkoutFinder.swift`, `Agent/AgentToolRegistry+FindWorkouts.swift`, `Agent/AgentDomainFoundWorkout.swift`; `AgentWorkoutFinderDayTests`, `AgentWorkoutFinderFilterTests`, `AgentWorkoutFinderArgumentsTests`) — the reviews and the feature's record edit**
+  → Its notes stay open: (f886), (f887), (f888).
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 6 (the workout in progress has the logger's totals — one shared function, `WorkoutTotals.of` (`Utilities/WorkoutTotals.swift`), gives the working and warm-up counts, the kg volume over working sets, whether a working set brought no kg and the stack/band count for the logger's totals strip, the variation cards' volume and Coach's ACTIVE WORKOUT SESSION block; the block gains, between "Started:" and "Logged so far:", "Totals so far: {set count} · {volume} · {m} min" (whole minutes from the start to the turn's clock), the stack/band note when sets were left out, and "By exercise:" with each exercise's strip line (`ActiveWorkoutTotalsLine.line`) in first-set order; a workout with no set gains nothing; what the logger shows is unchanged; `Views/ActiveWorkoutView.swift`'s ceiling 1,874 → 1,855; `WorkoutTotalsTests`, `ActiveSessionContextTotalsTests`) — the reviews**
+  → Its notes stay open: (f868).
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 5 (records with their day — each personal record carries the day it was first set (`bestE1RMDate`, `heaviestLoadDate`/`heaviestStackPositionDate`, `bestVolumeDate`, `mostRepsDate`), the sets compared in one total order — `loggedAt`, then `orderIndex`, then id; `get_personal_records` takes an optional period and lists that period's new records (`newRecordCount`, `newRecords` newest first, at most 50, `newRecordsNote` when cut) from the one record walk Progress's "New PRs" count reads, `WorkoutRepository.recordEvents`; the ACTIVE WORKOUT SESSION block marks a working set that sets a new record with " · new PR: {kinds}"; `Repository/WorkoutRepository+Records.swift`, `Agent/AgentRecords.swift`, `Agent/AgentToolRegistry+Records.swift`, `AgentRecordsTests`, `ActiveSessionContextNewPRTests`) — the record round and the reviews**
+  → Its notes stay open: (f865), (f866), (f867).
+
+**Found 2026-12-30, coach-figures-from-the-app, slice 3 (Coach's three range tools — `get_training_summary`, `get_noted_sessions`, `get_variation_trend` — take a named period — calendar this/last week, month and year, rolling last 7/30/90/365 days, all — or any two dates (`from`/`to`), refuse an unreadable period with an exact line instead of guessing, and say which days they used (`period`); the summary gains the working-set count, the minutes trained, the averages per workout, per-exercise working sets and volume, an optional week-by-week split and the change against a second period, every figure computed by the app; last_3_months and last_6_months are gone; `Agent/AgentPeriod.swift`, `Agent/AgentDomainPeriod.swift`, `Agent/AgentToolRegistry+Summary.swift`, `AgentPeriodNamedTests`, `AgentPeriodFiguresTests`, `AgentPeriodDescriptionTests`) — the record round and the reviews**
+  → Its notes stay open: (f860), (f861), (f862).
+
+**Found 2026-12-29, coach-stops-ghost-screen-corrections, slice 5 (Coach's system prompt gains a third paragraph on earlier answers — the current figure, with no announced correction or apology, and one short sentence on an earlier mistake only when the user would otherwise act on a wrong figure; `coach-scope-16`; `CoachPromptEarlierAnswersTests`) — the record round (the reviews gave no follow-up)**
+  → Its notes stay open: (f851).
+
+**Found 2026-12-29, coach-stops-ghost-screen-corrections, slice 2 (a finished answer ends completed whatever the turn's token total; the per-turn budget stops only a round that asks for tools, at the end of its stream; the cause of a degraded stop is kept in memory on `AgentLoop.lastStopCause`, never stored; `AgentLoopStopTests`) — the reviews**
+  → Its notes stay open: (f845), (f846).
+
+**Found 2026-12-28, coach-copy-one-card, slice 5 (the one-card copy on Coach's screen — the card's own title "Copy this workout?", and after Confirm the line "Copied — {date} — {count} · {minutes} min" with the card's list under it and no saved-as line; one UI-test state whose card is built by the real plan and words; pictures coach-24 and coach-25) — the reviews**
+  → Its notes stay open: (f809).
+
+**Found 2026-12-28, coach-copy-one-card, slice 2 (the one-card copy's words, pure and not yet called — the card's head line with the source's stored day, the count of sets to save and the minutes; the saved-as line; one block per variation, in first-appearance order, with old → new and left-out lines; the note line; the "Not copied" lines; the line after Confirm, without the saved-as line) — the reviews**
+  → Its notes stay open: (f805), (f806).
+
+**Found 2026-12-18, the backup's stored-day guards (manual loop) — the Reader's code review** ((f775) is closed — see "Closed follow-up labels")
+  → Its notes stay open: (f774).
+
+**Found 2026-12-18, workout-stored-day, slice 5 (Coach's finish, discard and copy cards, the copy's status note and a finished workout's card name the stored day) — the feature file and the reviews** ((f771) is closed — see "Closed follow-up labels")
+  → Its notes stay open: (f770).
+
+**Found 2026-12-18, workout-stored-day, slice 2 (the logger's "Last time" heading and spoken label read the stored day) — the reviews** ((f764) is closed — see "Closed follow-up labels")
+  → Its notes stay open: (f763).
+
+**Found 2026-12-16, the gate with named UI test classes — the Reader's code review and the build**
+  → Its notes stay open: (f729), (f731).
+
+**Found 2026-12-15, the commit guard clears a gated removal — the Reader's code review**
+  → Its notes stay open: (f728).
+
+**Found 2026-11-30, uitest-settings-look-first-waits, slice 3 (SettingsScreenshotTests waits through the look-first pair; the stays can be counted) — the feature file**
+  → Its notes stay open: (vo).
+
+**Found 2026-11-28, settings-backup-row-always-value, slice 3 (the main Settings screen's Backup and Restore row reads "iCloud Full" when the last backup failed because iCloud is full) — the review**
+  → Its notes stay open: (tu).
+
+**Found 2026-11-26, logger-strip-warmup-count, slice 1 (the logger's totals strip counts warm-ups and ends after the set count when there is no volume to show) — the reviews** ((tk) is closed — see "Closed follow-up labels")
+  → Its notes stay open: (ti), (tj).
+
+**Found 2026-11-26, warmup-set-counts, slice 1 (the finish sheet's exercise chips count warm-ups) — the reviews and the record round** ((sm), (sn), (so), (sp) and (sq) are closed — see "Closed follow-up labels")
+  → Its notes stay open: (sr).
+
+**Found 2026-10-14, docs restructure R4 part 4 (batch 4: settings-export, healthkit)**
+  → Its notes stay open: (dh).
+
+**Found 2026-10-12, the re-pin gate and the portrait lock**
+  → Its notes stay open: (df).
+
+**Found 2026-10-12, the (db) fix**
+  → Its notes stay open: (dg).
+
+**Found 2026-10-12, docs restructure R4 part 4 (batch 3: exercise-catalog, voice-notes)**
+  → Its notes stay open: (cx), (cy), (da).
+
+**Found 2026-10-12, docs restructure R4 part 4 (batch 2: routines, analytics, load-model)**
+  → Its notes stay open: (cr), (cs), (ct), (cu), (cw).
+
+**Found 2026-10-09, the git-hooks slice**
+  → Its notes stay open: (bq).
+
 ## Clean-up of 2026-12-31 — moved from `docs/roadmap.md` as it stood at c99b9b8
 
 ### The notes of finished builds (from "NEXT — in order")
@@ -462,7 +2253,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 - (ay) (closed 2026-12-28, 0ed3f1d, coach-cards-whole-request slice 1 — a "Log this set?" card whose exercise left the library ends refused with the approved line "That exercise no longer exists, so nothing was changed.", and a cancelled card stays with its line; no device check applies at this slice (the feature's phone checks are recorded at its last slice); the entry, word for word: A `log_set` card whose CUSTOM exercise was deleted before confirm stays pending behind the generic "Couldn't save" toast — needs approved wording before it can resolve to a rejected card.)
 - (q) (closed 2026-12-28, a74f572, coach-cards-whole-request slice 2 — Coach is told what happened to every card through the cards note (A50): written fresh by the app each turn from the write cards of the last 10 exchanges, each with its title, text and state (WAITING, SAVED, CANCELLED, REFUSED with its line, OUT OF DATE), sent after a typed message and with every continuation, never stored or shown, ending with the app's restart ((ba)); NEXT item 5 closed with it; no device check applies at this slice (the feature's phone checks are recorded at its last slice); the entry, word for word: Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 5.)
 - (f810) (closed 2026-12-28, a74f572, coach-cards-whole-request slice 2 — `AgentLoop`'s status-note carrier (`perform(userText:statusNote:)`, `AgentTurnInput.user(_, statusNote:)`) has a caller again: Coach passes the cards note (A50) through it after a typed message; no device check applies; the entry, word for word: `AgentLoop`'s status-note carrier has no caller after this feature; it is kept for the next Coach feature and removed if that feature does not use it (the feature's decision 19; `docs/decisions.md` 2026-12-28, slice 6). Owner: `docs/features/agent-layer.md`.)
-- (f831) (closed 2026-12-29, 86073da, coach-stops-ghost-screen-corrections slice 1 — a finished workout's detail closes itself, once and with no word, when the workout it was opened for is no longer stored, and stays open while it is stored; proven by the UI test `SessionDetailGoneUITests`; device-verified 2026-12-29 — the feature's phone check 1, on the operator's phone; the entry, word for word: R5-1:F1 — Coach's workout delete card can delete the workout History's session detail is showing under the Coach cover. (score 8, no data loss; taken by the operator as it is at the gate — the engine's question q1, answered accept by Satish, 2026-12-28.))
+- (f831) (closed 2026-12-29, 86073da, coach-stops-ghost-screen-corrections slice 1 — a finished workout's detail closes itself, once and with no word, when the workout it was opened for is no longer stored, and stays open while it is stored; proven by the UI test `SessionDetailGoneUITests`; device-verified 2026-12-29 — the feature's phone check 1, on the operator's phone; the entry, word for word: R5-1:F1 — Coach's workout delete card can delete the workout History's session detail is showing under the Coach cover. (score 8, no data loss; taken by the operator as it is at the gate — the engine's question q1, answered accept by the operator, 2026-12-28.))
 - (f832) (closed 2026-12-29, 86073da, coach-stops-ghost-screen-corrections slice 1 — the detail closes itself when Coach deletes its workout, so closing Coach shows the list it was opened from; proven by the UI test `SessionDetailGoneUITests`; device-verified 2026-12-29 — the feature's phone check 1, on the operator's phone; the entry, word for word: The operator answered "later" to the phone check "History and Coach: open a finished workout's detail in History, then open Coach and delete that same workout with its red card; close Coach. The app must not crash, and History must not keep showing the deleted workout's detail — the review finding R5-1:F1 you accepted is in no test" (2026-12-28). The behaviour is the review finding R5-1:F1 (`FitLog/FitLog/Views/SessionDetailView.swift` — Coach's workout delete card can delete the very workout that History's session detail is showing underneath), accepted by the operator at the gate and covered by no test — the same finding as (f831). It is to be handled in a later feature. The run added this check: it is not one of the feature's section-12 checks and is not in `docs/device-signoff.md`. An operator answer, not a review finding: unscored. Owner: `docs/features/history.md`.)
 - (f783) (closed 2026-12-29, cbfc8b6, coach-stops-ghost-screen-corrections slice 2 — by decision the budget now stops further rounds only, and a finished answer may pass it (`docs/decisions.md` 2026-12-28, "After the cards' phone test: …", DECISION (2)); the entry, word for word: FitLog/FitLog/Agent/AgentLoop.swift — One round can now go further past the turn's token budget and the monthly spend cap. Both limits are checked only before a turn starts or after a round ends, never during a round. With the old limit one round could add at most about 4k output tokens; now it can add about 16k, on both providers. So one turn can end a little further over the 100,000-token budget, and the last turn before the cap a little further over the cap. That is a few cents per turn at list prices. No data is lost or leaked. (score 4))
 - (f785) (closed 2026-12-29, cbfc8b6, coach-stops-ghost-screen-corrections slice 2 — by decision the budget now stops further rounds only, and a finished answer may pass it (`docs/decisions.md` 2026-12-28, "After the cards' phone test: …", DECISION (2)); the entry, word for word: FitLog/FitLog/Agent/AgentLoop.swift — The reply limit per request goes from 4,096 to 16,000 tokens, but the spend checks did not change. The 100,000-token per-turn budget is checked only when a round's usage arrives, at the end of its stream (lines 535-543). The monthly spend cap is checked only before a turn starts (line 250). So one round can now go past the per-turn budget by up to 16,000 reply tokens instead of 4,096, and one turn can go past the monthly cap by that much more. This is about money only: no data leaves the phone that did not before, and no key or consent is touched. At list prices the extra overshoot is cents per turn (about 12,000 more reply tokens, at most). It needs the model to write a very long reply at the very end of a turn or of the month. Follow-up, not a blocker (score 4). (score 4))

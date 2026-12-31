@@ -126,7 +126,7 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
 - An archived custom exercise's history can't be reached from Progress. → roadmap: (fm)
 - The charts draw smoothed curves that can bulge past the real points (a question for the operator). → roadmap: (df)
 - No stack/band progress view. → roadmap: (cu)
-- No seed logs stack or band sets, so no screenshot shows Progress's excluded-volume note. → roadmap: (cf)
+- No seed logs stack or band sets, so no screenshot shows Progress's excluded-volume note. → roadmap: (v)
 
 ## History
 

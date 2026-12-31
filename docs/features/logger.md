@@ -360,7 +360,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 ## Known issues
 
 - The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
-- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
+- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 - `UnitConversion.formatWeight` shows one decimal after quarter-kg rounding (2.25 kg as "2.2"). → roadmap: (bn)
 
 ## History
