@@ -227,7 +227,7 @@ The repo has about 2,500 unit tests and 200 screen tests. They never call an AI 
 
 ## How I built it
 
-I don't write the code of this app by hand. AI agents write it, and I built the workflow that they work in. I decide what to build, how the app is put together and how the work gets checked.
+I don't write the code of this app by hand. AI agents write it, and I built the workflow that they work in. I call it P1 Agent Factory. I decide what to build, how the app is put together and how the work gets checked.
 
 It did not start like that. It took many tries, and every change came from a real failure.
 
@@ -290,7 +290,7 @@ The idea, the architecture, the tech stack and the workflow itself. And a real u
 
 The whole history of the main branch is here: the commits, the decisions, and the ideas that did not work. You can also read the [rules for the agents](CLAUDE.md), the [checks before a commit](.claude/commands/gate.md) and [how a bug is planted](.claude/commands/plant.md).
 
-The workflow has its own repo, and that one is still private. When it is fully tested, I want to make it open source too.
+P1 Agent Factory has its own repo, and that one is still private. When it is fully tested, I want to make it open source too.
 
 **About this public copy:** I changed some things before the repo became public. Private details were removed. The test databases, sample answers and a few screenshots now hold invented data. An older note or commit message may still call that data real. Commit IDs changed too, and the IDs in the docs were updated to match. A few IDs still point to test work that was never merged.
 
