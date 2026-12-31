@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-31 — The proof tools and rule texts say what is true today: one gate, one gated commit; /split-concerns removed; no personal data in a public repo](#2026-12-31--the-proof-tools-and-rule-texts-say-what-is-true-today-one-gate-one-gated-commit-split-concerns-removed-no-personal-data-in-a-public-repo)
 - [2026-12-30 — coach-finds-things-and-talks, slice 8: the tone and arithmetic paragraphs in the operator's own words, the app's finders for names and days, and coach-scope-17](#2026-12-30--coach-finds-things-and-talks-slice-8-the-tone-and-arithmetic-paragraphs-in-the-operators-own-words-the-apps-finders-for-names-and-days-and-coach-scope-17)
 - [2026-12-30 — coach-finds-things-and-talks, slice 7: a stopped question comes back, and a stop mid-stream ends the turn cancelled](#2026-12-30--coach-finds-things-and-talks-slice-7-a-stopped-question-comes-back-and-a-stop-mid-stream-ends-the-turn-cancelled)
 - [2026-12-30 — coach-finds-things-and-talks, slice 6: the card speaks — the instruction rides every proposal, added at the one place every write tool's result passes, and the follow-up after Confirm says nothing](#2026-12-30--coach-finds-things-and-talks-slice-6-the-card-speaks--the-instruction-rides-every-proposal-added-at-the-one-place-every-write-tools-result-passes-and-the-follow-up-after-confirm-says-nothing)
@@ -482,7 +483,52 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 461 entries -->
+<!-- index: 462 entries -->
+
+---
+
+## 2026-12-31 — The proof tools and rule texts say what is true today: one gate, one gated commit; /split-concerns removed; no personal data in a public repo
+WHY: a prompt audit of 2026-12-29 held the app's own instruction files against the code and the LOCKED rules, and found texts that were no longer true: checklist lines of `ui-reviewer` older than the rules they check, old counts and line numbers, the history of removed things, and a `/stage` step that asked for commits the guard refuses. The operator decided each point on 2026-12-30. On 2026-12-31 the repo became public, which needs a rule of its own. Instruction files only; no app code, schema, test, script or hook changes.
+DECISIONS (operator, 2026-12-30 and 2026-12-31). Every previous wording below is quoted from git (`git show ca9dc74:<path>`):
+- (1) The fifteen edits of the audit, F01 to F15, applied as one diff. F01 to F05 bring `ui-reviewer`'s checklist in line with LOCKED rules that were amended:
+  - the logger's totals strip: its set count names the warm-ups, and with no volume to show it ends after the count, with no "—" (LG10);
+  - the "Last time" heading has the year when it is not the current year (`docs/features/logger.md`, 'The "Last time" block');
+  - the weight hint's example reads "45 lbs bar" (LG17);
+  - the session's date line has the year when it is not the current year (HI7);
+  - the Analytics note row shows "—" only when nothing counted in kg: the volume is 0 and some set was stack or band or used the reps-only fallback (AN27).
+
+  F06 (when `ui-reviewer` is used) and F07 to F15 (old counts, old line numbers and the history of removed things, in `verify-fitlog.md`, the agents' `README.md` and `gate.md`) change prose and comment lines only.
+- (2) `/stage` step 5, item 6, is now "One gate, one gated commit": two or more concerns in one gated tree go into ONE commit whose message names each concern, and a concern that must have a commit of its own gets a gate of its own. The guard clears a commit only while HEAD is the commit the gate ran on, so the old item asked for a commit it refuses (roadmap (f775)). The old item 6:
+  > 6. **Two or more concerns in one gated tree** → separate commits by explicit paths, in the order the prompt
+  >    gives, re-verifying each commit's files against the tested tree before staging it — each through the
+  >    guard, without the override; the post-gate docs still come last, under item 2. (Concerns that share a
+  >    file are `/split-concerns`' job, not this step's.)
+- (3) `ui-reviewer`'s checklist, section G, has a bullet on the app's two names (CLAUDE.md "The app's two names", LOCKED 2026-12-17).
+- (4) "Real findings" becomes "a finding with a score of 8 or more, or one that can lose data", in CLAUDE.md and in the agents' `README.md`, which adds that any other finding becomes a follow-up. The old line of CLAUDE.md, "Session Working Pattern":
+  > - **Every CODE slice is reviewed before its gate (2026-10-16):** after the build and before `/gate`, the Reader runs `/code-review` on the uncommitted changes — and `/security-review` for security work; real findings are fixed and reviewed again before the gate (detail: `.claude/agents/README.md` "Shared procedure facts").
+
+  and the old sentence of `.claude/agents/README.md`:
+  > Real findings are fixed in the build and reviewed again before the gate.
+- (5) CLAUDE.md, "Session Working Pattern", has one new line that says where the three roles are defined:
+  > - **The Writer, the Reader and the Workshop session** are roles of the operator's workflow. They are defined in the workflow's own folder (`~/Code/FitLog-workflow`, `rules/workshop.md`), not in this repo. A session is one of them only when its prompt says so.
+- (6) "It takes seconds" is out of `verify-fitlog`'s step 1: "It takes seconds and runs no tests." is now "It runs no tests."
+- (7) `/split-concerns` is removed. It was never used, and with (2) nothing points to it; git keeps the file (`git show ca9dc74:.claude/commands/split-concerns.md`). Its mentions in CLAUDE.md, the agents' `README.md` and `stage.md` went with it. The old command list, in CLAUDE.md's line "Procedures live in `.claude/commands/`" (the rest of that line is unchanged but for its amendment note):
+  > /gate, /plant, /capture, /stage, /context-check, /split-concerns and /brief. /context-check, /split-concerns and /brief are operator-only
+- (8) The history of the schema versions is out of CLAUDE.md; `docs/data-model.md`, "Schema versioning", is its one place. The part that was cut:
+  > History: v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — Phase 1; v6: ExerciseNote.audioPath + durationSec — Phase 2b; v7: WorkoutSession.audioPath + durationSec — Phase 2b; v8: Routine + RoutineExercise — Phase 2b; v9: WorkoutSet.loadMode/stackPosition/bandLabel — Phase 4; v10: CustomExercise — Phase 4; v11: AgentTurn — Phase 5.1; v12: AgentMemory — Phase 5.2; v13: ReadinessDay — Phase 5.4; v14: Routine.weekdayMask — Phase 5.4 (full per-version detail lives in docs/data-model.md).
+- (9) A new rule, CLAUDE.md "Data safety (STANDING RULE)", approved in two steps on 2026-12-31: first the rule, then its sentence that the owner's own name as the author of the app is not meant (the licence, the README, the bundle ID and file headers hold that name by the owner's choice). Whole:
+  > - **This repo is public: no personal data of the owner in it (2026-12-31).** Nothing that is committed here holds a real workout, health or body figure of the owner, or the name of a real person or place — in code, tests, fixtures, screenshots, docs, the roadmap, the decisions file or a commit message. The owner's own name as the author of the app (the licence, the README, the bundle ID, a file header) is not meant. Test data and examples are invented. A note of a device check says what was checked and whether it passed, never the owner's own figures.
+LEFT AS IT IS, on the operator's decision: the agents' `README.md` line "Commands load when a session starts"; CLAUDE.md's line on the token budget (amended 2026-12-28).
+WHAT STAYS: every command of every shell block, the checkers' verdict words, the marker, the guard and every hook, `.claude/settings.json`, `scripts/`.
+PROOF:
+- (1) The fifteen edits: after the diff, the hash of each of the four files was the expected one.
+- (2) The two shell blocks of `verify-fitlog.md` that hold changed comment lines (step 2's block, and the UI count block of step 5) were run once under the automatic builder's gate rules ("don't ask" mode, a scratch copy, stand-ins for `xcodebuild` and `xcrun`): both accepted, no denial.
+- (3) The automatic builder reads step 1's shell block and the `-skip-testing` lines of `verify-fitlog.md`: both read the same as before.
+- (4) The full gate of this commit, in a session started after the edits: PASS (with warnings), 2,528 unit (0 failed, 1 skipped) and 206 UI (0 failed), the whole suite; tested tree d1a3c694f147. The one warning: invariant check 4b has one hit, `FitLog/FitLog/Agent/CoachSystemPrompt.swift:124`, a line of Coach's system prompt that tells the model to say "exercise". The checker judges it a false positive; this commit does not touch that file.
+KNOWN:
+- (1) No test reads these files, so no plant can go red. A whole automatic gate with the changed checkers is first seen in the next build.
+- (2) The gate noted that a full screenshot sweep is due, because `ui-reviewer.md` and CLAUDE.md changed; the sweep is not part of this gate.
+ALSO RECORDED: the change is commit 39ddd09, through the guard on that gate's marker, with no override.
 
 ---
 
