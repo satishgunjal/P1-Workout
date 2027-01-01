@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 6: a voice recording is stored at Stop, stays with its exercise, and its text follows](#2027-01-01--trust-fixes-slice-6-a-voice-recording-is-stored-at-stop-stays-with-its-exercise-and-its-text-follows)
 - [2027-01-01 — trust-fixes, slice 5: a gray band button says that a band label is needed](#2027-01-01--trust-fixes-slice-5-a-gray-band-button-says-that-a-band-label-is-needed)
 - [2027-01-01 — trust-fixes, slice 4: a failed Log Set starts no rest and keeps the RIR, and a failed delete leaves the rest running](#2027-01-01--trust-fixes-slice-4-a-failed-log-set-starts-no-rest-and-keeps-the-rir-and-a-failed-delete-leaves-the-rest-running)
 - [2027-01-01 — trust-fixes, slice 3: a failed Start, Finish or RIR change is undone and the screen stays](#2027-01-01--trust-fixes-slice-3-a-failed-start-finish-or-rir-change-is-undone-and-the-screen-stays)
@@ -490,7 +491,33 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 469 entries -->
+<!-- index: 470 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 6: a voice recording is stored at Stop, stays with its exercise, and its text follows
+WHY: slice 6 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and those of slices 2 to 5 are not changed: this log is append-only, so slice 6's facts stand here. This slice builds the first two parts of that entry's DECISION (3): a voice recording is stored at Stop, and it stays with its exercise. Built in 4985731.
+BUILT — SLICE 6 (4985731): a voice recording is stored and attached at Stop, before any transcription, stays with the exercise and variation its Record was tapped on, and its text follows when it is ready.
+- (1) Stored at Stop. The recording is put in place and its note saved in the same synchronous call as Stop; only the stored file is transcribed. Before, the recording lived only as a temp file until the transcription answered, and closing the finish screen, or leaving the app with it open, deleted it. On the finish screen the file is put in place at Stop too, and its name and duration are held for Save Workout, so a Save Workout tapped while the card says "Transcribing…" saves the workout with its recording.
+- (2) The right note. The note is fixed by the card whose Record was tapped. Before, it was looked up after the transcription, with the exercise selected then.
+- (3) The text, in the logger. While a logger on screen shows that workout and exercise, the transcript goes into the empty field and is saved, or "Replace note text?" asks when the field has text. Otherwise it is saved only into a stored note that is still empty.
+- (4) The text, on the finish screen. While the screen is open the transcript goes into the field, with the same question when the field has text. After a saved Save Workout it is saved only into a workout note that is still empty. After Cancel or Discard it is dropped.
+CHOSEN IN THE BUILD, and why:
+- (1) "Still there" means ANY logger on screen that shows that workout and exercise, not only the one that recorded (`VoiceNoteLoggerOnScreen`, a weak reference). A logger closed and opened again has loaded an empty field for the note, and would later save that empty field over a transcript written to the store alone.
+- (2) A failed save of the recording, of a transcript or of "Replace" is undone by hand, never with a rollback, so the context's other pending changes survive. A note made for the recording is taken back out; an existing one gets its old audio fields, or its old text, back.
+- (3) The capture logic left the two views for types of its own, which unit tests can drive without a view: `Views/VoiceNoteCapture.swift` (the logger's), `Views/VoiceNoteCaptureSession.swift` (the finish screen's) and `Views/VoiceNoteCaptureShared.swift` (what both do alike). The ceiling of `Views/ActiveWorkoutView.swift` went down from 1,836 to 1,775 lines.
+- (4) VN17 of `docs/features/voice-notes.md` is amended in this slice (operator-approved 2027-01-01): the recording is stored at Stop, and one write may follow the finish, a transcript into a workout note that is still empty. Its original is kept beneath it there.
+- (5) `FailureMessageSuccessTests.testAppSource_hasEverySuccessCall` now counts the calls made through a capture's reporter as well, and expects 42 in all, where it expected 43: the views' four voice-note calls became three in the capture files.
+THE TESTS: the new unit test classes `VoiceNoteCaptureLoggerTests` and `VoiceNoteCaptureSessionTests`, 44 tests with a stand-in recorder; `FailureMessageSuccessTests` changed with them. Per the commit: the gate PASS (with warnings), eight plants RED. No schema change. No picture.
+REVIEW: nine findings, all below 8, so the code was left alone; they are (f938) to (f946) in `docs/roadmap.md`, word for word. (f938) and (f944) are the same matter, given twice by the reviews and scored 6 and 2.
+KNOWN:
+- (1) The reason VN3 (LOCKED) gives for the `.complete` file protection is no longer true: the transcription now reads the stored file, and nothing stops it when the phone locks. The recording is not at risk; the words can be lost. No amendment of VN3 was approved, so its text is unchanged and its wording is the operator's decision: roadmap (f938).
+- (2) A recording still RUNNING when the logger closes or the app is left is not covered by this slice. It is the first half of roadmap (cx), slice 7's work.
+- (3) Held by review, not by a test (`docs/features/voice-notes.md`, "Rules for changing it"): the two views' own wiring of the captures, and that the real recorder hands its file over at Stop, which needs a microphone.
+ALSO RECORDED:
+- (1) Roadmap follow-up (f910) is closed. (cx) stays open, both halves. (f852) and item 1 of "NEXT — in order" stay open until the last slice.
+- (2) New roadmap follow-ups: (f938) to (f946), from this slice's reviews. (f947) to (f951) stay free.
+- (3) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 
