@@ -167,7 +167,7 @@ final class CoachRatingTests: XCTestCase {
 
         XCTAssertGreaterThan(ErrorReporter.shared.token, tokenBefore,
                              "a failed write surfaces the passive toast (USER DATA, LOCKED CRUD rule)")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save your rating — please try again")
         XCTAssertNil(m.thread[0].rating,
                      "and the UI does NOT show a rating that was never saved")
     }

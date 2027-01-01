@@ -127,8 +127,8 @@ set only, starts the rest timer: `restEndsAt` = now + the exercise's `defaultRes
 on the session. After a working set SAVES, the load and reps re-seed to the next highlighted set (see "Load entry");
 a failed save or a warm-up leaves them as they are. A failed Log stores nothing: the executor takes the new set back
 out (see "Failures"), so no row appears and no later save — the rest timer's, another write's or SwiftData's autosave
-— stores it; the toast "Couldn't save — please try again" shows, the typed load and reps stay, and one more tap on Log
-Set stores the set ONCE. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
+— stores it; the toast "Couldn't save the set — please try again" shows, the typed load and reps stay, and one more tap
+on Log Set stores the set ONCE. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
 as after a saved one; the view reads the set kind for the rest and the re-seed before the write, never from the
 taken-out set. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
 (LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
@@ -146,10 +146,10 @@ empty, as Cancel does; the re-seed reads the sets after the delete, never the de
 time" block's highlight recompute from the live set query. When an edit ends by Cancel, or by an Update that saves,
 the load and reps re-seed to the highlighted set too. Deleting a set that is not being edited leaves the input card as
 it is, and the Working / Warmup toggle never re-seeds. An edit ends only after its write saved (`endEditingAndReseed`):
-- **A failed Update** shows "Couldn't save — please try again" and keeps the edit card open on that set, with the
+- **A failed Update** shows "Couldn't save the set — please try again" and keeps the edit card open on that set, with the
   numbers the user typed, so one more tap on Update retries; the executor put the set's stored values back, so its
   row shows them meanwhile.
-- **A failed delete** shows "Couldn't delete — please try again" and the set stays in the list (the executor kept
+- **A failed delete** shows "Couldn't delete the set — please try again" and the set stays in the list (the executor kept
   it). If it was the set being edited — from the edit card's Delete or its row trash button — the edit card stays open
   on it with the typed numbers and the input card is not refilled; with no edit open, nothing else changes.
 Files: `Views/ActiveWorkoutView.swift` (`logSet`, `deleteSet`, `endEditingAndReseed`),
@@ -258,12 +258,20 @@ Files: `Views/FinishWorkoutSheet.swift`, `Views/FinishWorkoutChips.swift`, `View
 (`finishTapped`, the `activeSessions.isEmpty` reset).
 
 ### Failures
-A failed set log, edit or delete, note save or delete, voice-note attach and RIR change shows the toast "Couldn't
-save — please try again" (or "Couldn't delete …"); a failed `restEndsAt` save is logged only. A failed set log, edit
-or delete is also UNDONE by `WriteCommandExecutor` (owned by `docs/features/agent-layer.md`, "Write tools and the
-command layer"): the new set is taken back out, the edited set's values are put back, the deleted set is kept — only
-that write's own change, never the context's other pending changes — so "Couldn't save" means nothing was saved, a
-retry saves once, and no later save stores the failed change. What the screen then shows is in "Logging, RIR and
+Each failure shows the toast that names its action, a constant of `FailureText` (`docs/features/settings-export.md`
+SE2), each ending "— please try again":
+- a set log or Update — "Couldn't save the set …"; a set delete — "Couldn't delete the set …";
+- the RIR choice on a logged set's row — "Couldn't save the RIR …";
+- a note saved, changed or emptied, a transcript's save, and "Replace" in "Replace note text?" — "Couldn't save the
+  note …";
+- a recording that can't be put in place, or whose attach save fails — "Couldn't save the recording …";
+- the workout's start (Today) — "Couldn't start the workout …"; its finish (the finish sheet, Today) — "Couldn't save
+  the workout …"; its discard (either) — "Couldn't discard the workout …".
+
+A failed `restEndsAt` save is logged only. A failed set log, edit or delete is also UNDONE by `WriteCommandExecutor`
+(owned by `docs/features/agent-layer.md`, "Write tools and the command layer"): the new set is taken back out, the edited set's
+values are put back, the deleted set is kept — only that write's own change, never the context's other pending changes —
+so "Couldn't save the set" means nothing was saved, a retry saves once, and no later save stores the failed change. What the screen then shows is in "Logging, RIR and
 rest" and "Editing and deleting a set".
 The executor's save for the three set writes is injectable. A simulator-only seam,
 `Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteFailOnce`, inside `#if DEBUG && targetEnvironment(simulator)`),
@@ -350,9 +358,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The per-set trash deletes immediately** (LG14) → NO GUARD.
 - **The note lifecycle** (LG15) → NO GUARD.
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
-- **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save — please
-  try again" and the failed set delete's "Couldn't delete — please try again" → UI `LoggerFailedSaveUITests`; every
-  other site → NO GUARD (device-verified with the CRUD-UX gate).
+- **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save the set
+  — please try again" and the failed set delete's "Couldn't delete the set — please try again" → UI
+  `LoggerFailedSaveUITests`; the texts themselves, and that no site passes a text of its own → `FailureTextTests`;
+  every other site's toast → NO GUARD (device-verified with the CRUD-UX gate).
 - **The fail-once seam exists only in a DEBUG simulator build; a release or device build builds the plain executor**
   (`Views/ActiveWorkoutSetWrites.swift`) → NO GUARD (the `#if DEBUG && targetEnvironment(simulator)` condition is
   read in review).

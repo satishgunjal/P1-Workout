@@ -225,7 +225,7 @@ computed `weekdays: Set<Int>`. nil = no weekdays — every routine from before v
 `RoutineWeekdays.storedMask`, which turns "none" into nil, never 0 (and drops a number outside 1…7); it is called by
 `WriteCommandExecutor.setRoutineWeekdays` (a UI command only — no Coach write tool names it) and by the backup's
 import. A failed save there puts the previous value back and rethrows, so the Days section never shows unsaved days;
-the screen shows "Couldn't save — please try again".
+the screen shows "Couldn't save the routine — please try again".
 Files: `Models/Routine.swift`, `Models/RoutineExercise.swift`, `Repository/WorkoutRepository.swift`,
 `Utilities/RoutineWeekdays.swift`, `Agent/WriteCommandExecutor.swift`.
 
@@ -297,9 +297,10 @@ with no weekdays, and an import that skips a routine already on the device keeps
 Files: `Repository/BackupService.swift`.
 
 ### Failures
-A failed save on the routines screen shows "Couldn't save — please try again" (create, rename, reorder routines, add
-an entry two ways, reorder entries, set its days); a failed delete shows "Couldn't delete — please try again" (delete a routine,
-remove entries). The `[FitLog] ⚠️` log keeps the raw error.
+A failed change on the routines screen shows "Couldn't save the routine — please try again" (create, rename, reorder
+routines, add an entry two ways, remove entries, reorder entries, set its days); a failed "Delete Routine?" shows
+"Couldn't delete the routine — please try again". Coach's routine cards show the same two texts
+(`docs/features/agent-layer.md`). The `[FitLog] ⚠️` log keeps the raw error.
 
 ## Rules for changing it
 
@@ -352,7 +353,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testRoutineWeekdays_importSkippingAnExistingRoutine_keepsTheDevicesDays`).
 - **Coach reads the weekdays as full day names, absent when none** → `AgentLibraryToolsTests`
   (`testRoutine_weekdays_asFullDayNames_absentWhenNone`; owned by `docs/features/agent-layer.md`).
-- **Failure toasts on the routines screen.** → NO GUARD.
+- **Failure toasts on the routines screen.** → NO GUARD that each shows; the texts themselves → `FailureTextTests`;
+  Coach's routine cards → `CoachCardFailureTextTests`, `AgentRoutineCardConfirmTests`.
 
 ## Known issues
 

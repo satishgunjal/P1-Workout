@@ -252,7 +252,7 @@ struct FinishWorkoutSheet: View {
                 audioPath: sessionAudioFilename, durationSec: sessionAudioDuration, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.workoutSave)
         }
         // Both alerts are cancelled by the executor's finishSession after a successful save (follow-up aw).
         onEnded()
@@ -268,7 +268,7 @@ struct FinishWorkoutSheet: View {
             // A failed discard changes nothing (the delete rolls back), so the workout goes on: no end
             // signal, and the sheet stays open with the failure message.
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't discard — please try again")
+            ErrorReporter.shared.report(FailureText.workoutDiscard)
             return
         }
         // Signal end only once the discard is committed — still BEFORE dismiss(), so the host's
@@ -310,7 +310,7 @@ struct FinishWorkoutSheet: View {
             // The temp file is placeRecording's to keep or remove (it keeps it if it may be the only copy) —
             // never deleted here. Nothing else changes: the prior take, filename and duration stay as they were.
             print("[FitLog] ⚠️ Session voice-note audio write failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
+            ErrorReporter.shared.report(FailureText.recordingSave)   // the recording is user data
             return
         }
 

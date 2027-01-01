@@ -59,7 +59,7 @@ struct SettingsBodyWeightView: View {
             try WriteCommandExecutor(context: modelContext).logBodyweight(BodyweightEntry(weightKg: kg, loggedAt: Date()), origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Bodyweight log save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.weighInSave)
         }
         dismissKeyboard()
     }

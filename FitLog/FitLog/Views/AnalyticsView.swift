@@ -348,7 +348,7 @@ struct AnalyticsView: View {
             try WriteCommandExecutor(context: modelContext).deleteBodyweightEntries(targets, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Weigh-in delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.weighInDelete)
         }
     }
 

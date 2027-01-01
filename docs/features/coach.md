@@ -401,8 +401,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `.isSelected` accessibility trait.
 - The in-flight answer has no control: the control lives only on a settled `Exchange`.
 - The write goes to the row first and the screen follows only on success. A failed save restores the in-memory
-  value (never `rollback()`), logs, and toasts "Couldn't save — please try again". An injected UI-test exchange has
-  no row, so a tap there toasts.
+  value (never `rollback()`), logs, and toasts "Couldn't save your rating — please try again". An injected
+  UI-test exchange has no row, so a tap there toasts the same.
 - File: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
 
 ### The memory card
@@ -410,7 +410,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - When the model offers a durable fact (the marker, parsed by agent-layer), a "Remember this?" card shows the fact
   under the settled answer, with **Remember** and **No thanks**.
 - Remember writes the fact as `confirmedProposal` memory and only then shows "Saved to Coach Memory"; No thanks
-  writes nothing. A failed write toasts and leaves the card up. The text is not editable here.
+  writes nothing. A failed write toasts "Couldn't save the memory — please try again" and leaves the card up. The text
+  is not editable here.
 - The card is detected only on settle, from the COMPLETE answer: one proposal per answer, and a malformed or
   truncated marker produces no card. While streaming, the marker is stripped from the displayed text.
 - The offer is transient: it exists only on the live settle, so reopening Coach never brings it back.
@@ -638,12 +639,11 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     card with a set whose exercise is no longer in the library or whose variation is no longer valid, and a pending
     copy card put out of date by a newer copy card or a confirmed copy — it stays in the thread with no buttons) ·
     "A workout is already active (started <start time>)." (a workout is in progress at the tap). A failed save
-    toasts "Couldn't save — please try again" and leaves the card pending; nothing is stored.
+    toasts "Couldn't save the workout — please try again" and leaves the card pending; nothing is stored.
   - weigh-in: "That isn't a weight I can log."
   - the weigh-in delete card, at the tap: "That weigh-in no longer exists, so nothing was changed." (the weigh-in was
-    deleted meanwhile); nothing is deleted. A failed save toasts "Couldn't delete — please try again" (this card only;
-    every other card's failed save keeps "Couldn't save — please try again") and leaves the card pending; the weigh-in
-    stays stored. Cancel is the usual one; there is no second confirmation.
+    deleted meanwhile); nothing is deleted. A failed save toasts "Couldn't delete the weigh-in — please try
+    again" and leaves the card pending; the weigh-in stays stored. Cancel is the usual one; there is no second confirmation.
   - routines: "That routine is no longer available." · "That routine entry is no longer available." · "A routine
     needs a name." · "I can only reorder the routines you already have — the new order must list each routine
     exactly once." · "I can only reorder this routine's own entries — the new order must list each of its entries
@@ -654,20 +654,21 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     exists. Coach can add exercises to it instead of creating another." (a routine of that name made since the card)
     · "This card is out of date — nothing was changed." (an exercise of the card no longer in the library, or one whose
     variation is no longer valid); the add-exercises card — "That routine is no longer available." · "This card is out
-    of date — nothing was changed." (as above). Nothing is stored. A failed save toasts "Couldn't save — please try
-    again" and leaves the card pending; nothing of it is stored, and a second Confirm saves it once.
+    of date — nothing was changed." (as above). Nothing is stored. A failed save toasts "Couldn't save the routine —
+    please try again" and leaves the card pending; nothing of it is stored, and a second Confirm saves it once.
   - the sets card, at the tap, in this order: "That workout no longer exists, so nothing was changed." (the workout
     was deleted or discarded) · "That workout has finished, so nothing was changed." · "That exercise no longer
     exists, so nothing was changed." (the exercise of one of its sets left the library — a custom exercise deleted) · a
     variation line (below; a set's variation no longer valid). On any of them NONE of the card's sets is stored, the
-    still valid ones included, and no toast shows. A failed save toasts "Couldn't save — please try again" and leaves
-    the card pending; no set of it is stored, and a second Confirm stores each set once.
+    still valid ones included, and no toast shows. A failed save toasts "Couldn't save the set — please try again" and
+    leaves the card pending; no set of it is stored, and a second Confirm stores each set once.
   - the delete cards, at the tap, in this order (`AgentWorkoutDeleteCheck`): "That workout no longer exists, so
     nothing was changed." (the workout was deleted meanwhile) · "This card is out of date — nothing was changed." —
     THE SNAPSHOT RULE: each delete card holds the ids of every set the workout had when the card was made, and the
     tap deletes only when the workout's sets are still exactly those (a set added or deleted since, of any exercise of
     the workout — also when the card's exercise has meanwhile become the workout's only one — refuses it). Nothing is
-    deleted. A delete that throws toasts "Couldn't save — please try again" and leaves the card pending. Cancel is the
+    deleted. A delete that throws toasts "Couldn't delete the workout — please try again" (the workout card) or
+    "Couldn't delete the exercise — please try again" (the exercise card) and leaves the card pending. Cancel is the
     usual one; there is no second confirmation.
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
@@ -689,8 +690,10 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     "<Label> can't be “<value>” for <name>." · "No <Label>[ or <Label>] was chosen." — followed by the requirement:
     "<name> needs one choice for each of its variations: <Label> (<a>, <b>, or <c>) and <Label> (…)." or "<name>
     takes no variation choices." (an unknown exercise gets the problem line alone).
-- A save that throws for any other reason toasts "Couldn't save — please try again" (the weigh-in delete card:
-  "Couldn't delete — please try again") and leaves the card pending.
+- A save that throws for any other reason toasts the text that names the card's own action — the same one the screens
+  show for it, e.g. "Couldn't save the RIR — please try again", "Couldn't discard the workout — please try again" —
+  and leaves the card pending. Which card gives which text: `CoachModel.failureText(for:)`, listed in
+  `docs/features/agent-layer.md` ("Write tools and the command layer").
 
 **A routine card refused before any card:** a name already taken, an exercise left without an option for one of its
 variations, or an exercise the app does not know gives no card — Coach relays the line (the taken-name line above, or
@@ -740,8 +743,9 @@ the summary, with the leading imperative stripped as above — "Updated — <dat
 "Logged — <date> — <label>: <load> × <reps>" (`CoachView`'s confirmed note passes the proposal's date to
 `AgentPastWorkoutWords.confirmedLine`); with no date the line is exactly the confirmed line above. A dated card
 whose set is gone at the tap reads "That set no longer exists — nothing was changed."; a dated add card whose
-workout is gone reads "That workout no longer exists, so nothing was changed."; a failed save toasts "Couldn't save
-— please try again" and leaves it pending.
+workout is gone reads "That workout no longer exists, so nothing was changed."; a failed save toasts its card's
+own text — "Couldn't save the set", "Couldn't save the RIR" or "Couldn't delete the set", each with " — please try
+again" — and leaves it pending.
 **The only set of a variation** in a finished workout is never deleted by `delete_set`: no card is offered, and Coach
 relays "That is the only <label> set in that workout, so nothing was changed. Ask Coach to delete the exercise
 instead." (the same line rejects a waiting delete card whose other set went meanwhile — above); the exercise goes
@@ -766,8 +770,8 @@ Cards and confirmed lines are transient: they are never stored, so a relaunched 
 
 Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/CoachWriteCardIcon.swift`,
 `Agent/CoachModel.swift`, `Agent/CoachCardTitle.swift`, `Agent/CoachCardLook.swift`,
-`Agent/CoachModelConfirmedVerb.swift`, `Agent/CoachModelCardCancel.swift`, `Agent/CoachModelOlderIdenticalCards.swift`,
-`Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteResolveError.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
+`Agent/CoachModelConfirmedVerb.swift`, `Agent/CoachModelFailureText.swift`, `Agent/CoachModelCardCancel.swift`,
+`Agent/CoachModelOlderIdenticalCards.swift`, `Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteResolveError.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
 `Agent/AgentWorkoutDeleteWords.swift`, `Agent/AgentWorkoutDeleteFacts.swift`, `Agent/AgentWorkoutDeleteCheck.swift`,
 `Agent/AgentWorkoutDeleteArgs.swift`, `Agent/WriteToolExecutorWorkoutDelete.swift`,
 `Agent/AgentWeighInDeleteTool.swift`, `Agent/AgentWeighInDeleteWords.swift`, `Agent/ConfirmedAgentWriteBodyweight.swift`,
@@ -979,7 +983,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **A rating on every settled answer, toggle-to-clear, none in flight, write before UI.** → `CoachRatingTests`; UI
   `testInFlightAnswerHasNoRatingControl`, `testEveryExchangeCarriesTheControl_notOnlyTheLast`.
 - **The memory card: Remember, No thanks, a failed write; the offer never returns on reopen** (C16). →
-  `CoachProposalTests`, `testProposal_doesNotSurviveReopen_whenUnactioned`. The "Saved to Coach Memory" line → NO UI GUARD.
+  `CoachProposalTests`, `testProposal_doesNotSurviveReopen_whenUnactioned`; the failed write's text →
+  `CoachCardFailureTextTests`. The "Saved to Coach Memory" line → NO UI GUARD.
   No card from a turn that read Health, the marker still hidden (A49) → `CoachHealthMemoryTests`.
 - **No earlier Health answer goes to a provider without the Health consent: the cutoff is set before the turn's first
   request, and only then — a thumbs-up Health answer whose stored tool calls the retention pass trimmed still
@@ -1050,6 +1055,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   on a retired card writes nothing.** → `CoachCardOlderIdenticalTests` (through real typed turns).
 - **The stuck card: a "Log this set?" card whose exercise left the library ends rejected with "That exercise no
   longer exists, so nothing was changed.", no set, no toast.** → `CoachCardStuckCardTests`.
+- **A card whose confirm throws names its own action, whichever kind it is.** → `CoachCardFailureTextTests`.
 - **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`. The routine cards' two titles →
   `AgentRoutineCardProposeTests` (P12a, P16b). The sets card's title and verb →
   `AgentSetsCardProposeTests.testLogSetsCard_titleIsLogTheseSets_verbIsLogged`.
@@ -1081,7 +1087,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   deleted since the card was made, or the workout gone, is refused with its line and nothing is deleted; the
   executor's `deleteVariation` refuses `.agent` without a token.** → `AgentWorkoutDeleteConfirmTests` (P28, P30). The
   tools' words → `AgentWorkoutDeleteToolTextTests` (P32, string-level; model behaviour is proven on device). A failed
-  delete's toast → NO GUARD of its own (the generic catch every card shares).
+  delete's text → `CoachCardFailureTextTests`; that it shows at the tap → NO GUARD of its own (the catch every card
+  shares).
 - **Which cards are red: exactly the titles beginning "Delete" or "Discard" — seven titles, "Delete this weigh-in?"
   among them.** → `CoachCardDestructiveTests` (P33).
   On screen: the red trash icon (`coachWriteDestructiveIcon`) on both delete cards and never the ordinary one, the
@@ -1094,8 +1101,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "This weigh-in will be permanently deleted. This cannot be undone."), nothing deleted at propose, and its line after
   Confirm exactly ("Deleted — weigh-in: …"); a weigh-in not stored gives no card and "That weigh-in no longer exists, so
   nothing was changed."; Confirm deletes that weigh-in and no other, under "Deleted"; a weigh-in deleted since the card
-  is refused with that line; a failed save leaves the card pending with the toast "Couldn't delete — please try
-  again".** → `AgentWeighInDeleteTests` (P29, P30, P31; agent-layer "Rules for changing it"). On screen: the title, the
+  is refused with that line; a failed save leaves the card pending with the toast "Couldn't delete the weigh-in
+  — please try again".** → `AgentWeighInDeleteTests` (P29, P30, P31; agent-layer "Rules for changing it"). On screen: the title, the
   two lines, the red trash icon and no ordinary icon, Confirm and Cancel → UI
   `CoachWeighInDeleteCardUITests.testDeleteWeighInCard_isRed_trashIcon_twoLines_confirmAndCancel` (`coach-32`). The
   line after Confirm on screen → NO GUARD.

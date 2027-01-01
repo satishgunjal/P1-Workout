@@ -78,7 +78,7 @@ final class CoachDataModel {
             return true
         } catch {
             print("[FitLog] ⚠️ Delete all Coach data failed: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.coachDataDelete)
             return false
         }
     }

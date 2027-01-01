@@ -27,7 +27,7 @@ final class SessionDetailDeleteSetUITests: XCTestCase {
     private let deadlift = "deadlift|bar_type=standard"
     private let dip = "dip"
     private let noteText = "Paused reps — felt strong, add weight next time."
-    private let deleteToast = "Couldn't delete — please try again"
+    private let deleteToast = "Couldn't delete the set — please try again"
 
     override func setUpWithError() throws {
         continueAfterFailure = false

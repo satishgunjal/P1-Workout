@@ -231,7 +231,7 @@ struct ActiveWorkoutView: View {
                         try modelContext.save()
                     } catch {
                         print("[FitLog] ⚠️ Note replace save failed: \(error)")
-                        ErrorReporter.shared.report("Couldn't save — please try again")
+                        ErrorReporter.shared.report(FailureText.noteSave)
                     }
                     pendingTranscript = nil
                 }
@@ -1192,7 +1192,7 @@ struct ActiveWorkoutView: View {
             } catch {
                 // The edit card stays open with the typed numbers; the row shows the stored values the executor put back.
                 print("[FitLog] ⚠️ Set save failed: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.setSave)
             }
         } else {
             // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
@@ -1222,7 +1222,7 @@ struct ActiveWorkoutView: View {
                 saved = true
             } catch {   // nothing was stored (the set was taken back out); the typed numbers stay, so Log retries
                 print("[FitLog] ⚠️ Set save failed: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.setSave)
             }
             // The stale-workout alert is rescheduled by the executor's logSet after a successful save (aw).
             inputRIR = nil
@@ -1271,7 +1271,7 @@ struct ActiveWorkoutView: View {
         } catch {
             // A failed delete changes nothing else: the executor kept the set, and an open edit stays open on it.
             print("[FitLog] ⚠️ Set delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.setDelete)
         }
     }
 
@@ -1371,7 +1371,7 @@ struct ActiveWorkoutView: View {
                     }
                 } catch {
                     print("[FitLog] ⚠️ Note save failed: \(error)")
-                    ErrorReporter.shared.report("Couldn't save — please try again")
+                    ErrorReporter.shared.report(FailureText.noteSave)
                 }
             }
         } else if let existing = noteEntities[vk] {
@@ -1379,7 +1379,7 @@ struct ActiveWorkoutView: View {
                 try WriteCommandExecutor(context: modelContext).updateNoteText(existing, to: trimmed, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.noteSave)
             }
         } else {
             let note = ExerciseNote(
@@ -1393,7 +1393,7 @@ struct ActiveWorkoutView: View {
                 try WriteCommandExecutor(context: modelContext).insertNote(note, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.noteSave)
             }
         }
     }
@@ -1449,7 +1449,7 @@ struct ActiveWorkoutView: View {
             // note text?" — the note keeps playing its OLD take under its OLD text. The temp file is the
             // helper's to keep or remove (it keeps it if it may be the only copy), never deleted here.
             print("[FitLog] ⚠️ Voice-note audio write failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
+            ErrorReporter.shared.report(FailureText.recordingSave)   // the recording is user data
             return
         }
         if existing == nil {
@@ -1462,7 +1462,7 @@ struct ActiveWorkoutView: View {
             try modelContext.save()
         } catch {
             print("[FitLog] ⚠️ Voice-note attach save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.recordingSave)
         }
 
         // Transcript → text. Confirm before overwriting a non-empty note; keep audio either way.
@@ -1476,7 +1476,7 @@ struct ActiveWorkoutView: View {
                 try modelContext.save()
             } catch {
                 print("[FitLog] ⚠️ Transcript save failed: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.noteSave)
             }
         } else {
             pendingTranscript = (vk, transcript)
@@ -1808,7 +1808,7 @@ private struct LoggedSetRow: View {
                                 try WriteCommandExecutor(context: modelContext).updateSetRIR(set, to: (set.rir == value) ? nil : value, origin: .userUI)
                             } catch {
                                 print("[FitLog] ⚠️ RIR save failed: \(error)")
-                                ErrorReporter.shared.report("Couldn't save — please try again")
+                                ErrorReporter.shared.report(FailureText.rirSave)
                             }
                             onToggleRIR()
                         } label: {

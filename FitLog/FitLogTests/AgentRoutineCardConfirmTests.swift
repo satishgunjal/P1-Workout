@@ -191,7 +191,7 @@ final class AgentRoutineCardConfirmTests: XCTestCase {
         try await confirm(m, card)
 
         XCTAssertEqual(ErrorReporter.shared.token, token + 1, "one toast")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save the routine — please try again")
         XCTAssertEqual(state(m, card.id), .pending, "the card stays pending")
         try ctx.save()   // a later save stores nothing of the failed card
         let after = try counts(ctx)
@@ -311,7 +311,7 @@ final class AgentRoutineCardConfirmTests: XCTestCase {
         try await confirm(m, card)
 
         XCTAssertEqual(ErrorReporter.shared.token, token + 1, "one toast")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save the routine — please try again")
         XCTAssertEqual(state(m, card.id), .pending, "the card stays pending")
         try ctx.save()   // a later save stores nothing of the failed card
         XCTAssertEqual(try storedEntries(ctx, of: routine.id).map(\.exerciseID), ["squat", "deadlift"],

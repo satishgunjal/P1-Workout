@@ -242,7 +242,7 @@ final class AgentSetsCardConfirmTests: XCTestCase {
 
     // MARK: - P23 — a sets card fails and is refused cleanly
 
-    /// P23a — the save throws: one toast "Couldn't save — please try again", the card still pending, the workout's
+    /// P23a — the save throws: one toast "Couldn't save the set — please try again", the card still pending, the workout's
     /// `lastInteractionAt` what it was, and after a later save the store holds only the 2 old sets. PLANT: some of the
     /// card's sets left behind → RED.
     func testConfirm_setsCard_saveThrows_toast_pending_noSetStored_interactionRestored() async throws {
@@ -256,7 +256,7 @@ final class AgentSetsCardConfirmTests: XCTestCase {
         try await confirm(m, card)
 
         XCTAssertEqual(ErrorReporter.shared.token, token + 1, "one toast")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save the set — please try again")
         XCTAssertEqual(state(m, card.id), .pending, "the card stays pending")
         XCTAssertEqual(fx.session.lastInteractionAt, interaction, "the interaction time is put back")
         try fx.ctx.save()   // a later save stores nothing of the failed card

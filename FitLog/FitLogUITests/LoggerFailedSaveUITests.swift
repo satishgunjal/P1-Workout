@@ -1,8 +1,8 @@
 import XCTest
 
 /// A failed save of a set is undone (docs/features/logger.md, "Editing and deleting a set", "Logging, RIR and rest" and
-/// "Failures"): "Couldn't save" means nothing was saved, a retry saves once, and what the screen shows is what is
-/// stored. A failed Update or edit-card Delete keeps the edit card open on the set with the typed numbers, its row
+/// "Failures"): "Couldn't save the set" means nothing was saved, a retry saves once, and what the screen shows is what
+/// is stored. A failed Update or edit-card Delete keeps the edit card open on the set with the typed numbers, its row
 /// showing the stored values; a failed Log keeps the typed numbers. The view is not unit-testable, so these three UI
 /// tests are the proof. Each launch passes one simulator-only argument that makes the FIRST save of one kind of logger
 /// set write fail (`Views/ActiveWorkoutSetWrites.swift`); every later save is the real one. They read the screen only —
@@ -12,8 +12,8 @@ final class LoggerFailedSaveUITests: XCTestCase {
 
     private let app = XCUIApplication()
     private let benchKey = "bench_press|angle=flat|equipment=barbell"
-    private let saveToast = "Couldn't save — please try again"
-    private let deleteToast = "Couldn't delete — please try again"
+    private let saveToast = "Couldn't save the set — please try again"
+    private let deleteToast = "Couldn't delete the set — please try again"
 
     override func setUpWithError() throws {
         continueAfterFailure = false

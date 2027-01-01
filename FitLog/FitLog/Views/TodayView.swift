@@ -731,7 +731,7 @@ struct TodayView: View {
             try WriteCommandExecutor(context: modelContext).startSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Start-session save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.workoutStart)
         }
         // Notification permission (at WORKOUT START) and the stale-workout alert are now side effects of the
         // executor's startSession, run only after a successful save — the same for Today and Coach (follow-up aw).
@@ -757,7 +757,7 @@ struct TodayView: View {
             try WriteCommandExecutor(context: modelContext).finishSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Finish-session save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.workoutSave)
         }
         // Both alerts are cancelled by the executor's finishSession after a successful save (follow-up aw).
     }
@@ -768,7 +768,7 @@ struct TodayView: View {
             try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't discard — please try again")
+            ErrorReporter.shared.report(FailureText.workoutDiscard)
         }
         // Both alerts are cancelled by the executor's deleteSession after a successful save (follow-up aw).
     }

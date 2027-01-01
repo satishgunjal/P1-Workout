@@ -77,7 +77,7 @@ struct RoutinesView: View {
                         try WriteCommandExecutor(context: modelContext).deleteRoutine(r, origin: .userUI)
                     } catch {
                         print("[FitLog] ⚠️ Failed to delete routine. Error: \(error)")
-                        ErrorReporter.shared.report("Couldn't delete — please try again")
+                        ErrorReporter.shared.report(FailureText.routineDelete)
                     }
                 }
                 routineToDelete = nil
@@ -120,7 +120,7 @@ struct RoutinesView: View {
             try WriteCommandExecutor(context: modelContext).createRoutine(name: name, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to create routine. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.routineSave)
         }
     }
 
@@ -131,7 +131,7 @@ struct RoutinesView: View {
             try WriteCommandExecutor(context: modelContext).reorderRoutines(ordered, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to reorder routines. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.routineSave)
         }
     }
 }
@@ -219,7 +219,7 @@ struct RoutineDetailView: View {
                     try WriteCommandExecutor(context: modelContext).addEntry(to: routine, exerciseID: ex.id, variationKey: vk, origin: .userUI)
                 } catch {
                     print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
-                    ErrorReporter.shared.report("Couldn't save — please try again")
+                    ErrorReporter.shared.report(FailureText.routineSave)
                 }
             }
         }
@@ -256,21 +256,21 @@ struct RoutineDetailView: View {
                 try WriteCommandExecutor(context: modelContext).addEntry(to: routine, exerciseID: ex.id, variationKey: vk, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.routineSave)
             }
         } else {
             pendingExercise = ex
         }
     }
 
-    /// Saves the routine's weekdays through the executor; a failure shows the save toast and leaves the routine's
+    /// Saves the routine's weekdays through the executor; a failure shows the routine's save text and leaves the routine's
     /// saved days in place (the executor puts them back), so the picker shows what is really stored.
     private func setWeekdays(_ weekdays: Set<Int>) {
         do {
             try WriteCommandExecutor(context: modelContext).setRoutineWeekdays(routine, to: weekdays, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to save routine days. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.routineSave)
         }
     }
 
@@ -280,7 +280,7 @@ struct RoutineDetailView: View {
             try WriteCommandExecutor(context: modelContext).renameRoutine(routine, to: name, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to rename routine. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.routineSave)
         }
     }
 
@@ -296,7 +296,7 @@ struct RoutineDetailView: View {
                 failed = true
             }
         }
-        if failed { ErrorReporter.shared.report("Couldn't delete — please try again") }
+        if failed { ErrorReporter.shared.report(FailureText.routineSave) }   // a change of the routine, not its delete
     }
 
     private func moveEntries(from source: IndexSet, to destination: Int) {
@@ -306,7 +306,7 @@ struct RoutineDetailView: View {
             try WriteCommandExecutor(context: modelContext).reorderEntries(ordered, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to reorder routine entries. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.routineSave)
         }
     }
 }

@@ -20,7 +20,7 @@ final class SessionDetailEditSetUITests: XCTestCase {
     let app = XCUIApplication()
     private let flat = "bench_press|angle=flat|equipment=barbell"
     private let pullUp = "pull_up|grip_direction=neutral|grip_width=standard"
-    private let saveToast = "Couldn't save — please try again"
+    private let saveToast = "Couldn't save the set — please try again"
 
     override func setUpWithError() throws {
         continueAfterFailure = false

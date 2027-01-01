@@ -10,7 +10,7 @@ temporary-file clean-up.
 General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
 builds only), the Coach screen's groups (Permissions, Usage, Memory, Conversation, Data), and the Backup and Restore screen's
 groups (Back Up, Restore, Add Workouts); the
-error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
+error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`, its texts `FailureText`,
 `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
 leaves out, export, import, restore-replace, the pre-restore snapshot and undo (`BackupService`), the backup coupling
 guard and the store-schema stamp; iCloud backup and restore (`ICloudBackup`); and the temporary-file clean-up
@@ -72,15 +72,26 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
 
 *formerly "Error surfacing" — Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED) · decisions.md: 2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers) · status: TRUE*
 
-**SE2**
+**SE2** *(Amended 2027-01-01, operator-approved; original kept below.)*
 
 **Standard call-site pattern (LOCKED convention):** a CRUD mutation is
-  `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
-  The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the
-  `[FitLog] ⚠️` log ONLY (never in the toast). Errors already propagate to the view layer (repo methods
-  and `context.save()` throw), so this is a call-site catch — NO repository re-plumbing.
+  `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report(FailureText.…) }`.
+  The message NAMES THE ACTION that failed and nothing else — "Couldn't save the set — please try again",
+  "Couldn't delete the workout — please try again": its form is "Couldn't <do> <the thing> — please try again",
+  and every such text is one constant of `Utilities/FailureText.swift`, used alike by the screen and by Coach's
+  card for the same action. The raw `error.localizedDescription` stays in the `[FitLog] ⚠️` log ONLY (never in
+  the message). Errors already propagate to the view layer (repo methods and `context.save()` throw), so this
+  is a call-site catch — NO repository re-plumbing.
 
-*formerly "Error surfacing" — Standard call-site pattern (LOCKED convention) · decisions.md: 2026-08-05 — CRUD-failure UX gate, Build 1: app-wide error reporter + passive toast (proven on Routines) · status: TRUE*
+Original, verbatim:
+
+> **Standard call-site pattern (LOCKED convention):** a CRUD mutation is
+>   `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
+>   The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the
+>   `[FitLog] ⚠️` log ONLY (never in the toast). Errors already propagate to the view layer (repo methods
+>   and `context.save()` throw), so this is a call-site catch — NO repository re-plumbing.
+
+*formerly "Error surfacing" — Standard call-site pattern (LOCKED convention) · decisions.md: 2026-08-05 — CRUD-failure UX gate, Build 1: app-wide error reporter + passive toast (proven on Routines) · status: TRUE · amended 2027-01-01 by operator decision (wording approved): the message names the action — decisions.md: 2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost*
 
 **SE3**
 
@@ -347,7 +358,7 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   it, and re-shows it in the new unit with the display rounding: "180" typed in lbs reads "81.8" in kg and "180" again
   back in lbs, and Log from either unit stores 180 lbs in kilograms (81.6467… kg), never 180 kg. An unusable entry is
   left as typed and Log stays disabled. Typing again replaces the kept number. Its accessibility identifier is
-  "bodyWeightField". A failed save toasts "Couldn't save — please try again" and logs the raw error.
+  "bodyWeightField". A failed save toasts "Couldn't save the weigh-in — please try again" and logs the raw error.
 - **The Bar Weight field's rules:** its logic is `BarWeightField` (`Utilities/BarWeightField.swift`, no view; the app
   hands it `.standard`):
     - From the moment Settings opens, the field shows the SAVED bar weight (or the default) in the current unit, with
@@ -499,17 +510,18 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     when the user comes back from Coach Memory) — pushing **Coach Memory** (`AgentMemoryView`): each fact with "Added
     <date>"; tap to edit ("Edit Memory"), swipe to delete, **+** or "Add Memory" to add. A fact added here is the
     user's own statement (`.userStated`); provenance is not shown. The list is held by `AgentMemoryListModel`, not a
-    `@Query`: it changes only after the store write succeeds, so a failed add or edit toasts "Couldn't save — please
-    try again" (a delete, "Couldn't delete — please try again") and leaves the list unchanged. Footnote: "Coach uses
-    these facts on every question."
+    `@Query`: it changes only after the store write succeeds, so a failed add or edit toasts "Couldn't save the
+    memory — please try again" (a delete, "Couldn't delete the memory — please try again") and leaves the list
+    unchanged; an edit or a delete of a fact the store no longer has counts as failed. Footnote: "Coach uses these
+    facts on every question."
   - **Conversation:** **Clear Conversation** in red (`clearConversationButton`) and its confirmation dialog, "Clear
     conversation?" (it hides, deletes nothing — `docs/features/coach.md` C13). Footnote: "Hides your Coach conversation
     from the screen and from what Coach reads next. Your rated answers are kept, and this can't be undone here."
   - **Data:** **Delete All Coach Data** in red (`deleteAllCoachDataButton`), whose confirmation is a centred alert,
     "Delete all Coach data?", with Cancel and a red Delete; its message says it permanently deletes the conversation
     history and saved diagnostic runs, keeps the memory facts, consent and settings, and resets this month's usage
-    figure. Cancel deletes nothing. Delete runs `CoachDataModel.eraseAll()` (a failure toasts "Couldn't delete — please
-    try again"; no success is shown before it happened). Footnote: "Permanently deletes your Coach conversation history
+    figure. Cancel deletes nothing. Delete runs `CoachDataModel.eraseAll()` (a failure toasts "Couldn't delete the
+    Coach data — please try again"; no success is shown before it happened). Footnote: "Permanently deletes your Coach conversation history
     and any saved diagnostic runs. Your stored memory facts, consent, and other settings are kept — delete individual
     facts in Coach Memory above. This can't be undone."
   - A limit change and a delete-all call the screen's `onUsageChanged`, so the main screen's Coach row is redrawn
@@ -570,21 +582,29 @@ FitLog shows a failure one of two ways — and the iCloud backup a third, in its
 - **A blocking `.alert`, for a failure the user can act on** — in Settings: "Import Failed", "Restore Failed" (with the
   error's message — for a rolled-back import, "The backup couldn't be imported. Nothing was changed."), "Finish Your
   Workout First", "iCloud Backup Failed", "Passcode Required"; successes have their own alerts ("Import Successful",
-  "Restore Complete").
+  "Restore Complete"). At launch, "Database Recovery", after the store could not be opened and was set aside
+  (`ContentView.swift`): "Priority One Workout couldn't open its data and started with an empty history. Your original
+  data files are kept on this device and were not deleted. If you have a backup, you can restore it in Settings, under
+  Backup and Restore. Contact support if you need help recovering the original files.", with the one button "OK".
 - **The iCloud backup's row** — its success ("Backed up", then "Last backed up: …") and its failures (iCloud full, an
   upload error, a backup that couldn't be built or written) show in the Back Up to iCloud row, in orange for a failure,
   never as an alert or a toast; only not signed in and unavailable raise "iCloud Backup Failed" ("iCloud backup and
   restore" → "Back up").
 - **The passive toast, for a save the user can't fix** — a call site does `do { try … } catch { print("[FitLog] ⚠️ …");
-  ErrorReporter.shared.report("Couldn't save — please try again") }` ("Couldn't delete …" / "Couldn't discard …" for
-  removals) (SE2); background state that recomputes itself (the rest timer's `restEndsAt`) logs only (SE3).
+  ErrorReporter.shared.report(FailureText.…) }` (SE2); background state that recomputes itself (the rest timer's
+  `restEndsAt`) logs only (SE3). The one home of the texts is `FailureText` (`Utilities/FailureText.swift`): twenty
+  constants, each naming the action that failed ("Couldn't save the set — please try again", "Couldn't discard the
+  workout — please try again"), passed alike by the screens and by Coach's cards (`CoachModel.failureText(for:)`,
+  `docs/features/agent-layer.md`). `recordingStart` ("Couldn't start the recording — please try again") has no call
+  site yet. Only the debug-only API-key tool (`AgentKeyDebugStore`) reports two texts of its own.
   `ErrorReporter` (`@Observable`) holds the message and a token, so a repeated identical message shows again.
   `ErrorToastHost` draws it as a bottom banner for 3 seconds, never takes a touch (`allowsHitTesting(false)`), and
   draws nothing while the app is locked or behind the privacy cover. `ToastWindowManager` hosts it in its own
   `PassthroughWindow` at `.alert` level — above sheets, full-screen covers and the keyboard — whose `hitTest` passes
   every touch through; it is installed from `ContentView.onAppear` and hidden when the scene disconnects (SE1).
 
-Files: `Utilities/ErrorReporter.swift`, `Views/ErrorToastHost.swift`, `Utilities/ToastWindow.swift`, `ContentView.swift`.
+Files: `Utilities/FailureText.swift`, `Agent/CoachModelFailureText.swift`, `Utilities/ErrorReporter.swift`,
+`Views/ErrorToastHost.swift`, `Utilities/ToastWindow.swift`, `ContentView.swift`.
 
 ### Export / import
 **The 4.0 container** is a folder: `payload.json` and, with audio, a `VoiceNotes/` folder of `.m4a` files — a folder
@@ -1216,6 +1236,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   keep `ICloudBackupFakeStatus.swift` wholly inside `#if DEBUG && targetEnvironment(simulator)`, and each call site.
 - **The toast's reporter** → `ErrorReporterTests`. Its window — above sheets and covers, passing every touch, hidden
   under the lock — → NO GUARD (device-verified at the CRUD-failure gate, `docs/decisions.md` 2026-08-06).
+- **Every failure text names its action and comes from `FailureText`** (SE2) — the twenty texts character for
+  character and no twenty-first; no generic text in the app's source, and no call site but the debug key tool's passing
+  a string literal; the Coach Memory list's texts for a fact the store no longer has → `FailureTextTests`. Each Coach
+  card's text and a failed Remember's → `CoachCardFailureTextTests`; a failed rating's → `CoachRatingTests`; the set
+  texts on screen → UI `LoggerFailedSaveUITests`, `SessionDetailAddSetUITests`, `SessionDetailEditSetUITests`,
+  `SessionDetailDeleteSetUITests`. That every other call site passes the constant of its OWN action → NO GUARD (read
+  in review).
+- **The "Database Recovery" alert's message, exactly, and its one button "OK"** → UI
+  `TrustFixesDatabaseRecoveryUITests` (the picture `trust-fixes-01-database-recovery-alert-dark`).
 - **The temp sweep deletes exactly its patterns and nothing else; the cutoff; the share-completion clean-up** →
   `TempFileSweeperTests`.
 - **Tests never read or write the app's real settings, untrusted list, recordings or safety copies** ((ga)). Unit

@@ -1331,8 +1331,21 @@ in the library at the tap (a custom exercise deleted while the card waited) → 
 nothing was changed." (`WriteResolveError.unknownExercise`'s `confirmRejectionMessage`), with no set stored and no
 toast (all five lines: coach.md "Confirmation cards"). What the model hears at propose for an unknown exercise is
 unchanged (`unknownExercise`'s `description`, an `"unavailable"` result — "Refusals" below). Any other
-thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending; when it is a failed save
-of a set write, nothing is stored (below), so a second Confirm writes once. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
+thrown error logs, toasts the text that names the card's own action and leaves the card pending; when it is a failed save
+of a set write, nothing is stored (below), so a second Confirm writes once. **Each card's text comes from
+`CoachModel.failureText(for:)`** (`CoachModelFailureText.swift`), a pure, exhaustive switch over the card's PAYLOAD —
+never its command, since the workout delete card shares `deleteSession` with a discard — onto the constants of
+`FailureText` (`docs/features/settings-export.md` SE2), the same text the screens use for that action; each reads
+"Couldn't … — please try again":
+- `logSet`, `logSets`, `editSet` → "save the set"; `deleteSet` → "delete the set"; `setRIR` → "save the RIR";
+- `startSession` → "start the workout"; `finishSession`, `copyWorkout` → "save the workout"; `discardSession` →
+  "discard the workout"; `deleteWorkout` → "delete the workout";
+- `deleteWorkoutExercise`, `deleteCustomExercise` → "delete the exercise"; every other custom-exercise card → "save the
+  exercise";
+- `deleteRoutine` → "delete the routine"; every other routine card → "save the routine";
+- `writeExerciseNote` → "save the note"; `logBodyweight` → "save the weigh-in"; `deleteWeighIn` → "delete the weigh-in".
+
+Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
 summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmation cards").
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
@@ -1423,7 +1436,8 @@ History's own deletes, one all-or-nothing save, the recordings removed after it 
 "Deleting"). Because the snapshot still holds the other variations' sets, the exercise card never cascades into the
 whole workout. The card ends `.confirmed(verb: "Deleted")` — `CoachModel.confirmedVerb(for: WriteProposal)` gives
 "Deleted" for the two delete payloads and the command's verb otherwise, so a discard still reads "Discarded"; the
-continuation signal uses the same verb. A delete that throws goes to the generic catch (toast, card pending).
+continuation signal uses the same verb. A delete that throws goes to the last catch (the card's toast, above;
+card pending).
 
 **The weigh-in delete card (`delete_weigh_in`).** `delete_weigh_in(entryId)` (`AgentWeighInDeleteTool`,
 `Agent/AgentWeighInDeleteTool.swift`) re-reads the weigh-in by the `id` `get_body_weight` gave it and answers the
@@ -1444,8 +1458,8 @@ nothing; the Analytics log's `.userUI` swipe passes none, unchanged. **A failed 
 as `deleteSet` does it: first the context's own save stores its other pending changes; then the deletes; then the
 delete's own save through the injectable `saveBatchWrite` (Coach passes `batchConfirmSaveFault`); when that save
 throws, `context.rollback()` takes the deletes back and the error is rethrown, so the weigh-in stays stored and no later
-save removes it. At Confirm the card then stays pending and the toast reads "Couldn't delete — please try again" (every
-other card keeps "Couldn't save — please try again"), with the `[FitLog] ⚠️` log line. No workout is touched: a workout
+save removes it. At Confirm the card then stays pending and the toast reads "Couldn't delete the weigh-in — please try
+again", with the `[FitLog] ⚠️` log line. No workout is touched: a workout
 keeps the body weight it stored when it started.
 
 **A set added to a finished workout.** `log_set` resolves the session and the exercise and validates and
@@ -1499,7 +1513,7 @@ library (`ExerciseCatalog.exercise(id:)`, built-in and custom, archived included
 card's plan at the moment of the tap (`AgentWorkoutCopyBuilder.build(plan:now:in:)`), mints the token and calls
 `WriteCommandExecutor.copyWorkout(session:sets:origin: .agent, confirmed:)`. Confirm never reads the source workout
 again: what the card carries is what is saved. The confirmed verb is "Copied". A save that throws reaches the
-generic catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored (the executor
+last catch: the toast "Couldn't save the workout — please try again", the card stays pending, nothing is stored (the executor
 takes its inserts back out), and a second Confirm writes once. `CoachModel` has two test seams, both
 production-neutral: `copyConfirmClock` (the moment of the tap; production: the clock) and `copyConfirmSaveFault`
 (handed to the executor's `saveCopyWrite`; production: nil).
@@ -1544,8 +1558,8 @@ taken meanwhile → `.rejected` with the taken line; an entry whose exercise is 
 `.rejected` with "This card is out of date — nothing was changed." (`AgentRoutineCardEntry.keyedAtTap`). The
 add-exercises card (`confirmAddRoutineEntries`): the routine gone → `.rejected` with the routine-gone line; an entry no
 longer valid → the out-of-date line. Otherwise the function mints and calls ONE executor method above, origin
-`.agent`; the verbs are "Created" and "Added", then the usual continuation. A save that throws reaches the generic
-catch: the toast "Couldn't save — please try again", the card stays pending, nothing is stored, and a second Confirm
+`.agent`; the verbs are "Created" and "Added", then the usual continuation. A save that throws reaches the last
+catch: the toast "Couldn't save the routine — please try again", the card stays pending, nothing is stored, and a second Confirm
 writes once. `CoachModel` has one production-neutral seam, `batchConfirmSaveFault` (handed to the executor's
 `saveBatchWrite`; production: nil), used by the sets card (below) and the weigh-in delete card (above) too.
 
@@ -1574,7 +1588,7 @@ builds one for the workout in progress (`resolveLoadMode(loadKind:externalLoadKg
 `orderIndex` the workout's highest (0 when none) plus 1, plus 2 … in the card's order; the function mints ONE token
 and calls `WriteCommandExecutor.logSets` once, origin `.agent`. The verb is "Logged"; the line after Confirm is
 `AgentSetsCardWords.confirmedLine` (coach.md), the summary unchanged; a second tap writes nothing. A save that throws
-reaches the generic catch: the toast "Couldn't save — please try again", the card stays pending, no set is stored,
+reaches the last catch: the toast "Couldn't save the set — please try again", the card stays pending, no set is stored,
 and a second Confirm stores each set once.
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
@@ -1745,6 +1759,7 @@ the tap), `Agent/ConfirmedAgentWriteGateErrors.swift` (`WriteGateError`, `Blocke
 `Agent/AgentWorkoutDeleteFacts.swift` (what a delete card reads, and the cards it builds),
 `Agent/AgentWorkoutDeleteWords.swift` (their words), `Agent/AgentWorkoutDeleteCheck.swift` (their checks at the tap),
 `Agent/CoachModelConfirmedVerb.swift` (the confirmed verbs),
+`Agent/CoachModelFailureText.swift` (each card's failure text),
 `Agent/WriteToolExecutorRoutines.swift` (`add_entry`, `remove_entry`, `reorder_entries`, the routine card's propose and
 `add_entries`), `Agent/AgentRoutineCardArgs.swift` (the routine cards' payloads, entries and their tap-time keys),
 `Agent/AgentRoutineCardWords.swift` (their words), `Agent/ConfirmedAgentWriteRoutineWords.swift` (the routine-entry
@@ -2268,15 +2283,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   its line and deletes nothing; `deleteVariation` throws `confirmationRequired` on the `.agent` path without a token.**
   → `AgentWorkoutDeleteConfirmTests`. **Their descriptions, and `delete_set`'s and `discard_session`'s new
   sentences.** → `AgentWorkoutDeleteToolTextTests` (strings only — whether Coach asks which workout is meant is proven
-  on device). A delete that throws at the tap → NO GUARD of its own (the generic catch). A fetch that fails in the
-  tap's check → NO GUARD (it throws to the same catch).
+  on device). A delete that throws at the tap → NO GUARD of its own beyond its text (`CoachCardFailureTextTests`). A
+  fetch that fails in the tap's check → NO GUARD (it throws to the same catch).
+- **A card whose confirm throws names its own action, for every payload kind; a failed Remember says "Couldn't save the
+  memory — please try again" and leaves the offer.** → `CoachCardFailureTextTests`. Through `CoachModel` with a failing
+  save → the routine cards `AgentRoutineCardConfirmTests`, the sets card `AgentSetsCardConfirmTests`, the copy card
+  `AgentWorkoutCopyConfirmTests`, the weigh-in delete card `AgentWeighInDeleteTests`.
 - **The weigh-in delete card: `delete_weigh_in` for a stored weigh-in records ONE pending red card ("Delete this
   weigh-in?", command `deleteBodyweightEntries`), its two lines exact in the display unit with the year for another
   year, nothing deleted at propose, and its line after Confirm exact; it is dispatched by `WriteToolExecutor.execute`;
   an unknown or malformed `entryId` answers `unavailable` with the gone line and NO card, a missing one `error`.** →
   `AgentWeighInDeleteTests` (P29, P31). **Its Confirm: that weigh-in deleted and every other stored, "Deleted"; a
   weigh-in deleted since the card refuses with the gone line, nothing else deleted; a failed save leaves the card
-  pending, toasts "Couldn't delete — please try again" and the weigh-in stored; `deleteBodyweightEntries` throws
+  pending, toasts "Couldn't delete the weigh-in — please try again" and the weigh-in stored; `deleteBodyweightEntries` throws
   `confirmationRequired` on the `.agent` path without a token.** → `AgentWeighInDeleteTests` (P30, decision 34). **A
   failed save of `deleteBodyweightEntries` deletes nothing, also after a later save; a save that succeeds deletes only
   the named weigh-ins.** → `WriteCommandExecutorWeighInDeleteTests` (P32). **Its description and `log_bodyweight`'s

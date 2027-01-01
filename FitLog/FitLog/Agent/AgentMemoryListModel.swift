@@ -60,7 +60,7 @@ final class AgentMemoryListModel {
             items.append(Item(id: memory.id, text: memory.text, createdAt: memory.createdAt))
         } catch {
             print("[FitLog] ⚠️ agent memory add failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.memorySave)
         }
     }
 
@@ -69,13 +69,13 @@ final class AgentMemoryListModel {
     func rename(_ id: UUID, to text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == id }) else { return }
-        guard let row = fetch(id) else { failedWrite("Couldn't save — please try again", id); return }
+        guard let row = fetch(id) else { failedWrite(FailureText.memorySave, id); return }
         do {
             try WriteCommandExecutor(context: context).updateMemory(row, text: trimmed, origin: .userUI)   // restores the row's text on a failed save
             items[index].text = trimmed
         } catch {
             print("[FitLog] ⚠️ agent memory rename failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.memorySave)
         }
     }
 
@@ -83,13 +83,13 @@ final class AgentMemoryListModel {
     /// toast shows.
     func delete(_ id: UUID) {
         guard items.contains(where: { $0.id == id }) else { return }
-        guard let row = fetch(id) else { failedWrite("Couldn't delete — please try again", id); return }
+        guard let row = fetch(id) else { failedWrite(FailureText.memoryDelete, id); return }
         do {
             try WriteCommandExecutor(context: context).deleteMemory(row, origin: .userUI)                  // re-inserts on a failed save
             items.removeAll { $0.id == id }
         } catch {
             print("[FitLog] ⚠️ agent memory delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.memoryDelete)
         }
     }
 

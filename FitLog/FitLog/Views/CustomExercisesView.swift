@@ -161,14 +161,14 @@ struct CustomExercisesView: View {
         defer { pendingDelete = nil }
         do { try WriteCommandExecutor(context: modelContext).deleteCustomExercise(ex, origin: .userUI) } catch {
             print("[FitLog] ⚠️ Failed to delete custom exercise. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.exerciseDelete)
         }
     }
     private func archive(_ ex: CustomExercise) {
         defer { pendingArchive = nil }
         do { try WriteCommandExecutor(context: modelContext).archiveCustomExercise(ex, origin: .userUI) } catch {
             print("[FitLog] ⚠️ Failed to archive custom exercise. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.exerciseSave)
         }
     }
     private func unarchive(_ ex: CustomExercise) {
@@ -180,7 +180,7 @@ struct CustomExercisesView: View {
         }
         do { try WriteCommandExecutor(context: modelContext).unarchiveCustomExercise(ex, origin: .userUI) } catch {
             print("[FitLog] ⚠️ Failed to unarchive custom exercise. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.exerciseSave)
         }
     }
 }
@@ -379,7 +379,7 @@ struct CustomExerciseEditView: View {
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Failed to save custom exercise. Error: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.exerciseSave)
         }
     }
 }

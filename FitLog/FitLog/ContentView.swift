@@ -97,7 +97,7 @@ struct ContentView: View {
         .alert("Database Recovery", isPresented: $storeRecoveryOccurred) {
             Button("OK") { storeRecoveryOccurred = false }
         } message: {
-            Text("A database error occurred on the previous launch. Your original data files were preserved on device and were not deleted. Contact support if you need help recovering them.")
+            Text("\(AppName.full) couldn't open its data and started with an empty history. Your original data files are kept on this device and were not deleted. If you have a backup, you can restore it in Settings, under Backup and Restore. Contact support if you need help recovering the original files.")
         }
     }
 

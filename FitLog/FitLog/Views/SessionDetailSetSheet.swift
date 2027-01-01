@@ -360,7 +360,7 @@ struct SessionDetailSetSheet: View {
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Set save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.setSave)
         }
     }
 
@@ -381,7 +381,7 @@ struct SessionDetailSetSheet: View {
             externalLoadKg: f.externalLoadKg, stackPosition: f.stackPosition, bandLabel: f.bandLabel,
             reps: f.reps, setKind: f.setKind, rir: f.rir) else {
             print("[FitLog] ⚠️ Set save failed: no set of \(target.set.variationKey) in this workout")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.setSave)
             return
         }
         do {
@@ -389,7 +389,7 @@ struct SessionDetailSetSheet: View {
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Set save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.setSave)
         }
     }
 }

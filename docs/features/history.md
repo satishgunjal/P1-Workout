@@ -222,8 +222,8 @@ set keeps no kg and a band set its trimmed label and no kg.
 **Update** writes through `WriteCommandExecutor.updateSet`, origin `.userUI`, built by the logger's
 `LoggerSetWriteExecutor.make(_:for: .update)`; on success the sheet closes and the screen stays in edit mode, the row
 showing the new values. **Cancel** or a swipe down closes the sheet and saves nothing. **A failed save** shows the toast
-"Couldn't save — please try again" (CLAUDE.md CRUD-failure surfacing), keeps the `[FitLog] ⚠️` log and keeps the sheet
-open with the typed values, so one more Update retries; the executor put the set's stored values back, so its row
+"Couldn't save the set — please try again" (CLAUDE.md CRUD-failure surfacing), keeps the `[FitLog] ⚠️` log and keeps the
+sheet open with the typed values, so one more Update retries; the executor put the set's stored values back, so its row
 behind the sheet shows them meanwhile.
 **What an edit never changes** (HI9): the set's `loggedAt`, its exercise and variation, and the session's `startedAt`,
 `finishedAt`, `dayKey` and `lastInteractionAt` — `updateSet` stamps times only for an ACTIVE session.
@@ -250,7 +250,7 @@ shows LAST in its card; the set is never kept between taps. It logs it through `
 `.userUI`, built by the logger's `LoggerSetWriteExecutor.make(_:for: .log)`; on success the sheet closes and the screen
 stays in edit mode. No rest timer starts and no notification is scheduled, and the session changes in no field —
 `logSet` stamps `lastInteractionAt` only for an ACTIVE session. **Cancel** or a swipe down stores nothing. **A failed
-save** stores nothing — `logSet` takes the unsaved set back out — shows the toast "Couldn't save — please try again"
+save** stores nothing — `logSet` takes the unsaved set back out — shows the toast "Couldn't save the set — please try again"
 (CLAUDE.md CRUD-failure surfacing), keeps the `[FitLog] ⚠️` log and keeps the sheet open with its values, so one more
 Add retries and stores exactly one set.
 Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheetMode`, `add()`), `Views/SessionDetailAddSetRow.swift`,
@@ -276,7 +276,7 @@ pure `FinishedWorkoutEdit.deleteQuestion(for:in:)` over the session's sets — m
   screen closes and the workout's row leaves History (HI3); see "Deleting".
 So no delete leaves a card with no set or a workout with no set.
 **A failed set delete** changes nothing — `deleteSet` rolls its own delete back — and shows the toast "Couldn't delete
-— please try again" (CLAUDE.md CRUD-failure surfacing), keeping the `[FitLog] ⚠️` log; the dialog closes, both rows
+the set — please try again" (CLAUDE.md CRUD-failure surfacing), keeping the `[FitLog] ⚠️` log; the dialog closes, both rows
 stay, the screen stays in edit mode, and one more delete retries.
 Files: `Views/SessionDetailSetDelete.swift` (`SessionDetailSetDeleteDialog`, `SessionDetailSetDeleteTarget`),
 `Views/SessionDetailView.swift` (the routing), `Views/SessionDetailSetRow.swift` (the trash),
@@ -337,8 +337,10 @@ finished workout: a card that names its date", "A set added to a finished workou
   removed only after the save, as above. If a clone can't be made, the delete fails like any other throw: rolled back,
   nothing deleted, the toast shown. Nothing needs undoing if the save then fails: the clone is simply the copy that
   recovery should have had, and the live recordings are untouched.
-- A failed delete shows the toast "Couldn't delete — please try again" (a discard: "Couldn't discard — please try
-  again"; Coach: "Couldn't save — please try again", the card left pending) and keeps the `[FitLog] ⚠️` log. A
+- A failed delete shows the toast that names it — "Couldn't delete the workout — please try again", "Couldn't delete
+  the exercise — please try again", "Couldn't delete the set — please try again" (a discard: "Couldn't discard the
+  workout — please try again"); Coach's card for the same action shows the same text and is left pending — and keeps
+  the `[FitLog] ⚠️` log. A
   failed discard in the logger's finish sheet does not end the workout: the sheet stays open. A failed "Delete
   Workout" in the session detail likewise leaves the screen open, and a failed set delete leaves the set and its row.
   The ghost cleanup has no user behind it, so its failure is only logged, and it runs again at the next launch.
@@ -490,7 +492,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   finished workout's surface.
 - **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08), except the
   session detail's set delete → `SessionDetailDeleteSetUITests.testFailedDelete_showsTheToast_bothRowsStay_retryDeletes`
-  (below).
+  (below). The texts themselves → `FailureTextTests`; which one each of Coach's delete cards gives →
+  `CoachCardFailureTextTests`.
 - **A set's delete asks the question that fits: "Delete Set?" while its variation keeps another set; the variation's
   only set → "Delete Exercise?"; the workout's only set → "Delete Workout?" — matched by `variationKey`, never
   `exerciseID`; the message names the set's position and its row's notation.** → `FinishedWorkoutEditDeleteQuestionTests`

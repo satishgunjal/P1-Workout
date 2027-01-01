@@ -15,7 +15,8 @@ struct SessionDetailSetDeleteTarget {
 /// "Delete" deletes that one set through the logger's `LoggerSetWriteExecutor.make(_:for: .delete)` →
 /// `WriteCommandExecutor.deleteSet`, origin `.userUI`: the variation's note stays, no other set's `orderIndex` changes,
 /// and the screen stays in edit mode. A failed delete changes nothing (the executor rolls its delete back) and shows the
-/// toast "Couldn't delete — please try again" (CLAUDE.md CRUD-failure surfacing). "Cancel" deletes nothing.
+/// toast "Couldn't delete the set — please try again" (`FailureText.setDelete`; CLAUDE.md CRUD-failure surfacing).
+/// "Cancel" deletes nothing.
 struct SessionDetailSetDeleteDialog: ViewModifier {
     @Binding var target: SessionDetailSetDeleteTarget?
     @Environment(\.modelContext) private var modelContext
@@ -43,7 +44,7 @@ struct SessionDetailSetDeleteDialog: ViewModifier {
         } catch {
             // The executor rolled its delete back: the set is still stored and shown; the screen stays as it was.
             print("[FitLog] ⚠️ Set delete failed: \(error)")
-            ErrorReporter.shared.report("Couldn't delete — please try again")
+            ErrorReporter.shared.report(FailureText.setDelete)
         }
         self.target = nil
     }

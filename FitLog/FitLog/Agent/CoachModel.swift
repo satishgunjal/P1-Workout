@@ -315,7 +315,7 @@ final class CoachModel {
                 // synthetic thread entry with no turn behind it. Treated as a failed write rather than
                 // ignored: silently accepting the tap would show a rating that nothing stored.
                 print("[FitLog] ⚠️ Coach rating: no AgentTurn row for \(exchangeID)")
-                ErrorReporter.shared.report("Couldn't save — please try again")
+                ErrorReporter.shared.report(FailureText.ratingSave)
                 return
             }
             let previous = turn.rating
@@ -332,7 +332,7 @@ final class CoachModel {
             thread[index].rating = newRating
         } catch {
             print("[FitLog] ⚠️ Coach rating save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.ratingSave)
         }
     }
 
@@ -355,7 +355,7 @@ final class CoachModel {
             thread[index].memoryConfirmed = true
         } catch {
             print("[FitLog] ⚠️ Coach memory proposal save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
+            ErrorReporter.shared.report(FailureText.memorySave)
             // Leave the card up: nothing is shown as remembered.
         }
     }
@@ -598,17 +598,12 @@ final class CoachModel {
             // written: a refused variationKey (Issue 1 step 1); an UNDATED card whose workout FINISHED since propose
             // (log_set and the set tools); a workout or an exercise that no longer exists (log_set, the sets card); a dated delete_set card whose set
             // is now its variation's only set; or a dated log_set card whose variation has no set left. Each resolves
-            // to `.rejected` with its approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
+            // to `.rejected` with its approved line — never the failure message, whose retry can't succeed.
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
-            // The weigh-in delete card's failure reads as a delete (CLAUDE.md "CRUD-failure surfacing"); every other card's,
-            // as a save.
-            if case .deleteWeighIn = proposal.payload {
-                ErrorReporter.shared.report("Couldn't delete — please try again")
-            } else {
-                ErrorReporter.shared.report("Couldn't save — please try again")
-            }
+            // The text names this card's own action (CLAUDE.md "CRUD-failure surfacing"; `CoachModelFailureText.swift`).
+            ErrorReporter.shared.report(Self.failureText(for: proposal.payload))
             // Leave the proposal PENDING: nothing is shown as done, and the card stays tappable.
         }
     }

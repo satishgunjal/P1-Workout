@@ -323,8 +323,8 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
         XCTAssertEqual(after.sets, before.sets, "no set stored")
     }
 
-    /// P21d — the save throws: the toast "Couldn't save — please try again", the card still pending, nothing stored —
-    /// also after a later save of the context. PLANT: a card shown as confirmed after a failed save → RED.
+    /// P21d — the save throws: the toast "Couldn't save the workout — please try again", the card still pending, nothing
+    /// stored — also after a later save of the context. PLANT: a card shown as confirmed after a failed save → RED.
     func testConfirm_saveThrows_toast_cardStillPending_nothingStored() async throws {
         let ctx = try makeContext()
         let source = try seedSource(ctx)
@@ -339,7 +339,7 @@ final class AgentWorkoutCopyConfirmTests: XCTestCase {
         try await confirm(m, proposal)
 
         XCTAssertEqual(ErrorReporter.shared.token, token + 1, "one toast")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't save the workout — please try again")
         XCTAssertEqual(state(m, proposal.id), .pending, "the card stays pending")
         try ctx.save()   // a later save stores nothing of the failed copy
         let after = try counts(ctx)

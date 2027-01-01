@@ -314,16 +314,18 @@ ONE step (`replaceItemAt`), only once the new recording is in place: the earlier
 cancelled re-record keeps it, and a failed replace keeps it too. A first take is a plain move. `.complete` protection
 then goes on the placed file. `placeRecording` CONSUMES its source — it moves it, or removes it after a failure only
 once the destination holds a recording again — so callers pass a throwaway copy and never delete it themselves.
-**When placing fails**, "Couldn't save — please try again" appears and `attachRecording` stops there: nothing about the
-note changes — no `audioPath`/`durationSec`, no save, no transcript, no "Replace note text?" — so the note keeps its old
+**When placing fails**, "Couldn't save the recording — please try again" appears and `attachRecording` stops there:
+nothing about the note changes — no `audioPath`/`durationSec`, no save, no transcript, no "Replace note text?" — so the note keeps its old
 take under its old text, and a note that didn't exist yet is never created. If the rare failure Apple documents happens
 — `replaceItemAt` failing AFTER moving the original aside, reporting where in `NSFileOriginalItemLocationKey` —
 `placeRecording` moves the original BACK; if it can't (or no location is reported) it puts the NEW take in instead, so
 one take survives, and returns as a success; only if neither can be put in place does it fail, and then the new take is
 KEPT in `tmp/` (logged with its path) as possibly the only copy — the launch temp sweep removes it at the next start. A
 first take whose move fails is kept the same way. The session note's recording in the finish sheet
-(`attachSessionRecording`) is placed the same way, at `VoiceNotes/<session.id>.m4a`, and also stops on a failure,
-leaving the temp file to the helper.
+(`attachSessionRecording`) is placed the same way, at `VoiceNotes/<session.id>.m4a`, and also stops on a failure, with
+the same message, leaving the temp file to the helper. A failed save of the attached recording says the same; a failed
+save of its transcript, or of "Replace" in "Replace note text?", says "Couldn't save the note — please try again". The
+texts are constants of `FailureText` (`docs/features/settings-export.md` SE2).
 On success it sets `audioPath`/`durationSec`, and fills empty note text with the transcript — or asks "Replace note text?" when there is
 text. Transcription is best-effort: a recording with pauses can come back truncated or empty (the recognizer finalizes
 only the file's last segment); the audio is the reliable record. Diagnostics: `[FitLog] 🎤` (counts and text length,
@@ -464,9 +466,9 @@ NEWEST set-aside store's copies folder, for ANY recording, unless that folder al
 trade-off: in that rare state, a deleted recording's copy stays beside the set-aside data. The live recording is never
 moved: a delete removes it only after its save, as for any recording; a re-record replaces it only after the clone is
 in place. If a needed clone can't be made, NOTHING is deleted or replaced and the operation the user sees fails: a
-re-record (`store`) throws before anything is replaced ("Couldn't save — please try again"; the new take stays in
-`tmp/`, removed by the launch temp sweep), and `WorkoutRepository`'s deletes clone BEFORE their one save, so a failed
-clone rolls the delete back ("Couldn't delete"). There is no undo: a clone kept after a failed save — or a crash
+re-record (`store`) throws before anything is replaced ("Couldn't save the recording — please try again"; the new take
+stays in `tmp/`, removed by the launch temp sweep), and `WorkoutRepository`'s deletes clone BEFORE their one save, so a
+failed clone rolls the delete back (the delete's own failure text: `docs/features/history.md` "Deleting"). There is no undo: a clone kept after a failed save — or a crash
 between the clone and the save — is simply the copy that recovery should have had; the live recording is untouched.
 The funnel (`deleteAudio(forId:in:)`) makes the same check for every caller, deleting nothing on a failed clone
 (logged). If FitLog can't tell — it can't find the store file (see "Where the store is", below), or can't look in the

@@ -297,9 +297,9 @@ final class AgentWeighInDeleteTests: XCTestCase {
 
     // MARK: - Decision 34 — a failed save at Confirm
 
-    /// Decision 34 — the confirm's save throws: the card stays `.pending`, the toast reads exactly "Couldn't delete —
-    /// please try again", and the weigh-in is still stored, also after a later save. PLANT: the generic "Couldn't save"
-    /// toast, or a delete left pending → RED.
+    /// Decision 34 — the confirm's save throws: the card stays `.pending`, the toast reads exactly "Couldn't delete the
+    /// weigh-in — please try again", and the weigh-in is still stored, also after a later save. PLANT: a "Couldn't save
+    /// the weigh-in" toast, or a delete left pending → RED.
     func testConfirm_saveFails_cardStaysPending_toastCouldntDelete_weighInStored() async throws {
         let ctx = try makeContext()
         let (target, others) = try threeWeighIns(ctx)
@@ -312,7 +312,7 @@ final class AgentWeighInDeleteTests: XCTestCase {
 
         XCTAssertEqual(state(m, card.id), .pending, "the card stays pending")
         XCTAssertEqual(ErrorReporter.shared.token, token + 1, "one toast")
-        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't delete — please try again")
+        XCTAssertEqual(ErrorReporter.shared.message, "Couldn't delete the weigh-in — please try again")
         XCTAssertEqual(try storedIDs(ctx), Set([target.id] + others.map(\.id)), "the weigh-in is still stored")
         try ctx.save()   // a later save deletes nothing
         XCTAssertTrue(try storedIDs(ctx).contains(target.id), "still stored after a later save")

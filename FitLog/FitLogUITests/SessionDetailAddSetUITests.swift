@@ -22,7 +22,7 @@ final class SessionDetailAddSetUITests: XCTestCase {
     private let flat = "bench_press|angle=flat|equipment=barbell"
     private let incline = "bench_press|angle=incline|equipment=barbell"
     private let noteText = "Paused reps — felt strong, add weight next time."
-    private let saveToast = "Couldn't save — please try again"
+    private let saveToast = "Couldn't save the set — please try again"
 
     override func setUpWithError() throws {
         continueAfterFailure = false

@@ -117,7 +117,7 @@ struct SessionDetailView: View {
                         // A failed delete changes nothing (it rolls back), so the workout is still here:
                         // the screen stays open with the failure message.
                         print("[FitLog] ⚠️ Session delete failed: \(error)")
-                        ErrorReporter.shared.report("Couldn't delete — please try again")
+                        ErrorReporter.shared.report(FailureText.workoutDelete)
                         variationToDelete = nil
                         return
                     }
@@ -132,7 +132,7 @@ struct SessionDetailView: View {
                             gone = try WriteCommandExecutor(context: modelContext).deleteVariation(variationKey: group.variationKey, from: session, origin: .userUI)
                         } catch {
                             print("[FitLog] ⚠️ Variation delete failed: \(error)")
-                            ErrorReporter.shared.report("Couldn't delete — please try again")
+                            ErrorReporter.shared.report(FailureText.exerciseDelete)
                         }
                         variationToDelete = nil
                         if gone { closeOnce() }
