@@ -229,6 +229,7 @@ struct ActiveWorkoutView: View {
                     noteEntities[pending.vk]?.text = pending.text
                     do {
                         try modelContext.save()
+                        ErrorReporter.shared.succeeded(FailureText.noteSave)
                     } catch {
                         print("[FitLog] ⚠️ Note replace save failed: \(error)")
                         ErrorReporter.shared.report(FailureText.noteSave)
@@ -1188,6 +1189,7 @@ struct ActiveWorkoutView: View {
                     existing, loadMode: mode.rawValue, externalLoadKg: fields.externalLoadKg,
                     stackPosition: fields.stackPosition, bandLabel: fields.bandLabel,
                     reps: inputReps, setKind: inputSetKind, rir: inputRIR, in: session, origin: .userUI)
+                ErrorReporter.shared.succeeded(FailureText.setSave)
                 endEditingAndReseed()   // only a saved Update ends the edit (the executor reschedules the alert, aw)
             } catch {
                 // The edit card stays open with the typed numbers; the row shows the stored values the executor put back.
@@ -1219,6 +1221,7 @@ struct ActiveWorkoutView: View {
             var saved = false
             do {
                 try LoggerSetWriteExecutor.make(modelContext, for: .log).logSet(set, in: session, origin: .userUI)
+                ErrorReporter.shared.succeeded(FailureText.setSave)
                 saved = true
             } catch {   // nothing was stored (the set was taken back out); the typed numbers stay, so Log retries
                 print("[FitLog] ⚠️ Set save failed: \(error)")
@@ -1267,6 +1270,7 @@ struct ActiveWorkoutView: View {
         }
         do {
             try LoggerSetWriteExecutor.make(modelContext, for: .delete).deleteSet(set, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.setDelete)
             if wasEditing { endEditingAndReseed() }   // only after the delete saved: reads the sets without it
         } catch {
             // A failed delete changes nothing else: the executor kept the set, and an open edit stays open on it.
@@ -1354,7 +1358,9 @@ struct ActiveWorkoutView: View {
 
     /// Save (or delete) the note for a specific variationKey.
     /// Always takes the card's own fixed vk — never reads currentVariationKey.
-    private func saveNote(for vk: String) {
+    /// Returns whether the save FAILED (false too when there was nothing to save).
+    @discardableResult
+    private func saveNote(for vk: String) -> Bool {
         let trimmed = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             // The LOCKED audio-aware clear rule (text empty AND audioPath == nil → delete; a voice-only
@@ -1365,6 +1371,7 @@ struct ActiveWorkoutView: View {
             if let existing = noteEntities[vk] {
                 do {
                     let deleted = try WriteCommandExecutor(context: modelContext).applyNoteText(existing, to: "", origin: .userUI)
+                    ErrorReporter.shared.succeeded(FailureText.noteSave)
                     if deleted {
                         VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op; deletion implies no audio)
                         noteEntities[vk] = nil
@@ -1372,14 +1379,17 @@ struct ActiveWorkoutView: View {
                 } catch {
                     print("[FitLog] ⚠️ Note save failed: \(error)")
                     ErrorReporter.shared.report(FailureText.noteSave)
+                    return true
                 }
             }
         } else if let existing = noteEntities[vk] {
             do {
                 try WriteCommandExecutor(context: modelContext).updateNoteText(existing, to: trimmed, origin: .userUI)
+                ErrorReporter.shared.succeeded(FailureText.noteSave)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
                 ErrorReporter.shared.report(FailureText.noteSave)
+                return true
             }
         } else {
             let note = ExerciseNote(
@@ -1391,16 +1401,21 @@ struct ActiveWorkoutView: View {
             noteEntities[vk] = note                               // view state set BEFORE the save, as before
             do {
                 try WriteCommandExecutor(context: modelContext).insertNote(note, origin: .userUI)
+                ErrorReporter.shared.succeeded(FailureText.noteSave)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
                 ErrorReporter.shared.report(FailureText.noteSave)
+                return true
             }
         }
+        return false
     }
 
     /// Flush all unsaved notes before switching exercise, finishing, or closing.
     private func flushAllNotes() {
-        for vk in noteTexts.keys { saveNote(for: vk) }
+        var failed = false
+        for vk in noteTexts.keys where saveNote(for: vk) { failed = true }
+        if failed { ErrorReporter.shared.report(FailureText.noteSave) }   // again: a later note's save took the message away
     }
 
     private func noteBinding(for vk: String) -> Binding<String> {
@@ -1460,6 +1475,7 @@ struct ActiveWorkoutView: View {
         note.durationSec = rec.duration
         do {
             try modelContext.save()
+            ErrorReporter.shared.succeeded(FailureText.recordingSave)
         } catch {
             print("[FitLog] ⚠️ Voice-note attach save failed: \(error)")
             ErrorReporter.shared.report(FailureText.recordingSave)
@@ -1474,6 +1490,7 @@ struct ActiveWorkoutView: View {
             note.text = transcript
             do {
                 try modelContext.save()
+                ErrorReporter.shared.succeeded(FailureText.noteSave)
             } catch {
                 print("[FitLog] ⚠️ Transcript save failed: \(error)")
                 ErrorReporter.shared.report(FailureText.noteSave)
@@ -1482,15 +1499,6 @@ struct ActiveWorkoutView: View {
             pendingTranscript = (vk, transcript)
             showReplaceConfirm = true
         }
-    }
-}
-
-// MARK: - Variation sheet height measurement
-
-private struct SheetHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
     }
 }
 
@@ -1785,7 +1793,7 @@ private struct LoggedSetRow: View {
 
                 Spacer()
 
-                Button { onToggleRIR() } label: { rirTagView }
+                Button { onToggleRIR() } label: { ActiveWorkoutRIRTag(rir: set.rir) }
                     .buttonStyle(.plain)
 
                 // Visible per-set delete (Issue 3) — same trash affordance History uses for a
@@ -1806,6 +1814,7 @@ private struct LoggedSetRow: View {
                         Button {
                             do {
                                 try WriteCommandExecutor(context: modelContext).updateSetRIR(set, to: (set.rir == value) ? nil : value, origin: .userUI)
+                                ErrorReporter.shared.succeeded(FailureText.rirSave)
                             } catch {
                                 print("[FitLog] ⚠️ RIR save failed: \(error)")
                                 ErrorReporter.shared.report(FailureText.rirSave)
@@ -1831,25 +1840,5 @@ private struct LoggedSetRow: View {
         .padding(.horizontal, 6)
         .background(isEditing ? Color.orange.opacity(0.08) : Color.clear)
         .cornerRadius(8)
-    }
-
-    @ViewBuilder
-    private var rirTagView: some View {
-        if let rir = set.rir {
-            let nearMax = rir <= 1
-            Text("RIR \(rir)")
-                .font(.caption2).fontWeight(.medium)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background((nearMax ? Color.orange : Color.gray).opacity(0.18))
-                .foregroundStyle(nearMax ? Color.orange : Color.secondary)
-                .clipShape(Capsule())
-        } else {
-            Text("+ RIR")
-                .font(.caption2)
-                .foregroundStyle(Color.secondary.opacity(0.5))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3]))
-                    .foregroundStyle(Color.secondary.opacity(0.3)))
-        }
     }
 }

@@ -357,6 +357,7 @@ struct SessionDetailSetSheet: View {
             try LoggerSetWriteExecutor.make(modelContext, for: .update).updateSet(
                 target.set, loadMode: f.loadMode, externalLoadKg: f.externalLoadKg, stackPosition: f.stackPosition,
                 bandLabel: f.bandLabel, reps: f.reps, setKind: f.setKind, rir: f.rir, in: session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.setSave)
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Set save failed: \(error)")
@@ -386,6 +387,7 @@ struct SessionDetailSetSheet: View {
         }
         do {
             try LoggerSetWriteExecutor.make(modelContext, for: .log).logSet(new, in: session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.setSave)
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Set save failed: \(error)")

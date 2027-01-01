@@ -183,7 +183,8 @@ final class SessionDetailEditSetUITests: XCTestCase {
         XCTAssertTrue(doneButton.waitForExistence(timeout: UITestWait.element), "the screen is still in edit mode")
     }
 
-    /// P11 — a failed Update then Cancel: the row keeps the stored values.
+    /// P11 — a failed Update then Cancel: the row keeps the stored values. Nothing was saved, so the message is still on
+    /// screen, over the bar; a tap on it takes it away and "Done" ends edit mode.
     @MainActor
     func testFailedUpdate_thenCancel_rowKeepsTheStoredValues() throws {
         launch(failingFirstUpdate: true)
@@ -195,6 +196,14 @@ final class SessionDetailEditSetUITests: XCTestCase {
         actionButton("Cancel").tap()
         XCTAssertTrue(sheetBar.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the sheet")
         assertRowText(flat, 1, "135 × 8")
+
+        let message = app.buttons["failureMessage"]
+        XCTAssertTrue(message.exists, "the message is still on screen")
+        XCTAssertEqual(message.label, saveToast)
+        message.tap()
+        XCTAssertTrue(message.disappears(within: UITestWait.element), "a tap takes the message away")
+        doneButton.tap()
+        XCTAssertTrue(editButton.appears(within: UITestWait.element), "'Done' brings back 'Edit'")
     }
 
     // MARK: - Elements
@@ -259,7 +268,7 @@ final class SessionDetailEditSetUITests: XCTestCase {
         XCTAssertEqual(delete.count, 0, "no 'Delete' in the sheet", file: file, line: line)
     }
 
-    /// The toast reads exactly `text`. Checked first after the tap: it is on screen for 3 seconds.
+    /// The failure message reads exactly `text`. It stays on screen until it is tapped or the same kind of action succeeds.
     @MainActor private func assertToast(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(labelled(text).firstMatch.waitForExistence(timeout: UITestWait.element),
                       "the toast '\(text)' is shown", file: file, line: line)

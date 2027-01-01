@@ -1,21 +1,26 @@
 import UIKit
 import SwiftUI
 
-/// A touch-passthrough overlay `UIWindow` for the app-wide error toast (Phase 3, CRUD-UX gate,
-/// Build 3). Hosting the toast in its OWN window at `.alert` level makes it render ABOVE presented
-/// `.sheet`/`.fullScreenCover`s (which live in the main window) — the root-ZStack host could not.
-/// The window is transparent to touches: `hitTest` returns nil for the (non-interactive) toast
-/// content, so every touch falls through to the app beneath.
+/// The overlay `UIWindow` of the app-wide failure messages (docs/features/settings-export.md SE1). Hosting them in their
+/// OWN window at `.alert` level makes them render ABOVE presented `.sheet`/`.fullScreenCover`s (which live in the main
+/// window). It takes a touch ONLY on a message: everywhere else `hitTest` returns nil, so the touch falls through to the
+/// app beneath.
 final class PassthroughWindow: UIWindow {
+    /// Whether a point of the window lies on a visible message (`FailureMessageBoard.holdsMessage(at:)`).
+    var holdsMessage: @MainActor (CGPoint) -> Bool = { _ in false }
+
+    /// Decided by the messages' own frames, never by comparing the hit view with the root view: the hosting view can
+    /// itself be the hit view for SwiftUI content.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let hit = super.hitTest(point, with: event) else { return nil }
-        // The toast content is `allowsHitTesting(false)`, so any hit resolves to the hosting
-        // controller's root view (the transparent background) → pass the touch through.
-        return hit == rootViewController?.view ? nil : hit
+        guard holdsMessage(point) else { return nil }
+        return super.hitTest(point, with: event)
     }
+
+    /// A tap on a message never takes the keyboard away from the app.
+    override var canBecomeKey: Bool { false }
 }
 
-/// Owns the single passthrough toast window, attached to the active window scene. Created once,
+/// Owns the single failure-message window, attached to the active window scene. Created once,
 /// idempotent, torn down if its scene disconnects (no leak).
 @MainActor
 final class ToastWindowManager {
@@ -25,8 +30,8 @@ final class ToastWindowManager {
     private var window: PassthroughWindow?
     private var disconnectObserver: NSObjectProtocol?
 
-    /// Install the overlay window on the active foreground scene, hosting the toast driven by
-    /// `reporter`. Safe to call repeatedly (no-op once installed). Call from a view already in the
+    /// Install the overlay window on the active foreground scene, hosting the messages `reporter` holds.
+    /// Safe to call repeatedly (no-op once installed). Call from a view already in the
     /// scene (e.g. `ContentView.onAppear`) so a foreground-active `UIWindowScene` exists.
     func install(reporter: ErrorReporter) {
         guard window == nil else { return }
@@ -34,14 +39,8 @@ final class ToastWindowManager {
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
         else { return }
 
-        let w = PassthroughWindow(windowScene: scene)
-        w.windowLevel = .alert                 // above the main window's sheets/fullScreenCovers + keyboard
-        w.backgroundColor = .clear
-        w.isOpaque = false
-        let host = UIHostingController(rootView: ErrorToastHost(reporter: reporter, lock: AppLock.shared))
-        host.view.backgroundColor = .clear
-        w.rootViewController = host
-        w.isHidden = false                     // shown but transparent + passthrough; content gated in the host
+        let w = Self.makeWindow(scene: scene, board: FailureMessageBoard(reporter: reporter, lock: AppLock.shared))
+        w.isHidden = false                     // shown but transparent; what it draws is gated in the board
         window = w
 
         disconnectObserver = NotificationCenter.default.addObserver(
@@ -57,5 +56,18 @@ final class ToastWindowManager {
                 }
             }
         }
+    }
+
+    /// The configured window for `board` on `scene`, not yet shown. Also called by the unit tests, with a board of their own.
+    static func makeWindow(scene: UIWindowScene, board: FailureMessageBoard) -> PassthroughWindow {
+        let w = PassthroughWindow(windowScene: scene)
+        w.windowLevel = .alert                 // above the main window's sheets/fullScreenCovers + keyboard
+        w.backgroundColor = .clear
+        w.isOpaque = false
+        w.holdsMessage = { board.holdsMessage(at: $0) }
+        let host = UIHostingController(rootView: ErrorToastHost(board: board))
+        host.view.backgroundColor = .clear
+        w.rootViewController = host
+        return w
     }
 }

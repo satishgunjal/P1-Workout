@@ -57,6 +57,7 @@ final class AgentMemoryListModel {
         guard !trimmed.isEmpty else { return }
         do {
             let memory = try WriteCommandExecutor(context: context).addMemory(text: trimmed, provenance: .userStated, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.memorySave)
             items.append(Item(id: memory.id, text: memory.text, createdAt: memory.createdAt))
         } catch {
             print("[FitLog] ⚠️ agent memory add failed: \(error)")
@@ -72,6 +73,7 @@ final class AgentMemoryListModel {
         guard let row = fetch(id) else { failedWrite(FailureText.memorySave, id); return }
         do {
             try WriteCommandExecutor(context: context).updateMemory(row, text: trimmed, origin: .userUI)   // restores the row's text on a failed save
+            ErrorReporter.shared.succeeded(FailureText.memorySave)
             items[index].text = trimmed
         } catch {
             print("[FitLog] ⚠️ agent memory rename failed: \(error)")
@@ -80,22 +82,29 @@ final class AgentMemoryListModel {
     }
 
     /// Delete a stored fact. On success it leaves the list; on failure the list is unchanged and the
-    /// toast shows.
-    func delete(_ id: UUID) {
-        guard items.contains(where: { $0.id == id }) else { return }
-        guard let row = fetch(id) else { failedWrite(FailureText.memoryDelete, id); return }
+    /// toast shows. Returns whether the delete FAILED (false too for a fact the list doesn't show).
+    @discardableResult
+    func delete(_ id: UUID) -> Bool {
+        guard items.contains(where: { $0.id == id }) else { return false }
+        guard let row = fetch(id) else { failedWrite(FailureText.memoryDelete, id); return true }
         do {
             try WriteCommandExecutor(context: context).deleteMemory(row, origin: .userUI)                  // re-inserts on a failed save
+            ErrorReporter.shared.succeeded(FailureText.memoryDelete)
             items.removeAll { $0.id == id }
+            return false
         } catch {
             print("[FitLog] ⚠️ agent memory delete failed: \(error)")
             ErrorReporter.shared.report(FailureText.memoryDelete)
+            return true
         }
     }
 
-    /// Convenience for the swipe/list APIs: delete by list position.
+    /// Convenience for the swipe/list APIs: delete by list position. When one of SEVERAL deletes failed, its message is
+    /// reported again at the end: a later one's success took it away.
     func delete(atOffsets offsets: IndexSet) {
-        for id in offsets.map({ items[$0].id }) { delete(id) }
+        var failed = false
+        for id in offsets.map({ items[$0].id }) where delete(id) { failed = true }
+        if failed && offsets.count > 1 { ErrorReporter.shared.report(FailureText.memoryDelete) }
     }
 
     private func fetch(_ id: UUID) -> AgentMemory? {

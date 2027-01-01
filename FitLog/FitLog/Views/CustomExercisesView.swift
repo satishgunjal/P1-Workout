@@ -159,14 +159,20 @@ struct CustomExercisesView: View {
 
     private func delete(_ ex: CustomExercise) {
         defer { pendingDelete = nil }
-        do { try WriteCommandExecutor(context: modelContext).deleteCustomExercise(ex, origin: .userUI) } catch {
+        do {
+            try WriteCommandExecutor(context: modelContext).deleteCustomExercise(ex, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.exerciseDelete)
+        } catch {
             print("[FitLog] ⚠️ Failed to delete custom exercise. Error: \(error)")
             ErrorReporter.shared.report(FailureText.exerciseDelete)
         }
     }
     private func archive(_ ex: CustomExercise) {
         defer { pendingArchive = nil }
-        do { try WriteCommandExecutor(context: modelContext).archiveCustomExercise(ex, origin: .userUI) } catch {
+        do {
+            try WriteCommandExecutor(context: modelContext).archiveCustomExercise(ex, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.exerciseSave)
+        } catch {
             print("[FitLog] ⚠️ Failed to archive custom exercise. Error: \(error)")
             ErrorReporter.shared.report(FailureText.exerciseSave)
         }
@@ -178,7 +184,10 @@ struct CustomExercisesView: View {
             unarchiveRefusal = CustomExerciseNameRule.unarchiveRefusedMessage(exerciseName: ex.name, holder: holder)
             return
         }
-        do { try WriteCommandExecutor(context: modelContext).unarchiveCustomExercise(ex, origin: .userUI) } catch {
+        do {
+            try WriteCommandExecutor(context: modelContext).unarchiveCustomExercise(ex, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.exerciseSave)
+        } catch {
             print("[FitLog] ⚠️ Failed to unarchive custom exercise. Error: \(error)")
             ErrorReporter.shared.report(FailureText.exerciseSave)
         }
@@ -376,6 +385,7 @@ struct CustomExerciseEditView: View {
                     loadType: loadKindOption.loadType, loadKind: loadKindOption.loadKind,
                     defaultIncrementKg: incKg, defaultRestSeconds: restSeconds, origin: .userUI)
             }
+            ErrorReporter.shared.succeeded(FailureText.exerciseSave)
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Failed to save custom exercise. Error: \(error)")

@@ -346,6 +346,7 @@ struct AnalyticsView: View {
         let targets = offsets.map { entriesInRange[$0] }
         do {
             try WriteCommandExecutor(context: modelContext).deleteBodyweightEntries(targets, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.weighInDelete)
         } catch {
             print("[FitLog] ⚠️ Weigh-in delete failed: \(error)")
             ErrorReporter.shared.report(FailureText.weighInDelete)

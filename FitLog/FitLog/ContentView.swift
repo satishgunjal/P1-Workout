@@ -13,7 +13,8 @@ struct ContentView: View {
     /// reads the lock). Per-screen scenePhase handlers (ActiveWorkoutView / FinishWorkoutSheet audio) are
     /// separate & untouched.
     @State private var lock = AppLock.shared
-    /// App-wide passive error surface (CRUD-save failures) — rendered as the top ZStack layer.
+    /// The app-wide failure messages (CRUD-save failures) — rendered in their own window above this tree
+    /// (`ToastWindowManager`), where each stays until it is tapped or its kind of action succeeds.
     @State private var errorReporter = ErrorReporter.shared
     /// The five-slot shell. Owns the selected tab, the Coach cover, AND the `CoachModel` — the last of
     /// those is what makes a running turn survive the cover being dismissed (L17). Selecting the Coach
@@ -37,8 +38,8 @@ struct ContentView: View {
         // opaque UIWindow ABOVE this tree (LockWindowManager), so locking no longer unmounts the
         // TabView. That eliminates the Issue-1 unmount (unlock lands back in the live logger with the
         // in-progress variation intact). A lingering `isLocked`-conditional render here would
-        // reintroduce the unmount — do NOT add one. The CRUD toast likewise lives in its own
-        // UIWindow (ToastWindowManager); nothing lock/cover/toast-related renders in this tree.
+        // reintroduce the unmount — do NOT add one. The failure messages likewise live in their own
+        // UIWindow (ToastWindowManager); nothing lock/cover/message-related renders in this tree.
         appTabs
             .preferredColorScheme(preferredColorScheme)
             .onChange(of: scenePhase) { _, phase in

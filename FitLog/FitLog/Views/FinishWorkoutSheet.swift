@@ -250,6 +250,7 @@ struct FinishWorkoutSheet: View {
             try WriteCommandExecutor(context: modelContext).finishSession(
                 session, note: note.isEmpty ? nil : note,
                 audioPath: sessionAudioFilename, durationSec: sessionAudioDuration, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.workoutSave)
         } catch {
             print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutSave)
@@ -264,6 +265,7 @@ struct FinishWorkoutSheet: View {
         // covering a recording that was made in this sheet then discarded — after its save succeeds.
         do {
             try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.workoutDiscard)
         } catch {
             // A failed discard changes nothing (the delete rolls back), so the workout goes on: no end
             // signal, and the sheet stays open with the failure message.
@@ -304,6 +306,7 @@ struct FinishWorkoutSheet: View {
         let filename = VoiceNoteStore.filename(for: session.id)
         do {
             try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
+            ErrorReporter.shared.succeeded(FailureText.recordingSave)
             sessionAudioFilename = filename
             sessionAudioDuration = rec.duration
         } catch {

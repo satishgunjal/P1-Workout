@@ -13,8 +13,8 @@ enable/disable rules behind the Settings toggle; and how a notification tapped w
 **Does not own** (each is a pointer, never restated here):
 - Where the App Lock switch sits in Settings (the main screen's Health and Privacy group) →
   `docs/features/settings-export.md` (the switch's rules are AK1, AK8, AK9 here).
-- The failure toast and its window (`ToastWindowManager`), which hides itself under the lock and the cover →
-  `docs/features/settings-export.md` "Error surfacing".
+- The failure messages and their window (`ToastWindowManager`), which draws nothing under the lock and the cover and
+  keeps what was raised meanwhile for the return → `docs/features/settings-export.md` "Error surfacing".
 - Notification tap routing and compare-and-consume → `docs/features/notifications.md` (NO7, NO9).
 - File protection on voice notes and the store, and the threat model → `docs/security.md`.
 - The per-screen `scenePhase` handlers in `ActiveWorkoutView` and `FinishWorkoutSheet` (audio teardown) →
@@ -87,12 +87,14 @@ back.
 Files: `Views/LockScreenView.swift`, `Utilities/AppLock.swift`, `Views/SettingsView.swift` (the App Lock switch).
 
 ### The window
-`LockWindowManager` installs one opaque, touch-capturing `UIWindow` at level `.alert + 1` — above the toast's
-window — on `ContentView`'s first appearance, and `refresh()`es it on every change of `scenePhase`, `isLocked` and
+`LockWindowManager` installs one opaque, touch-capturing `UIWindow` at level `.alert + 1` — above the failure
+messages' window — on `ContentView`'s first appearance, and `refresh()`es it on every change of `scenePhase`, `isLocked` and
 `showPrivacyCover`. What it shows comes from the pure `content(isLocked:showPrivacyCover:)`: the lock screen, the
-privacy cover (`PrivacyCoverView`) or nothing (hidden). The failure toast hides itself while `isLocked ||
-showPrivacyCover` (`ErrorToastHost`).
-Files: `Utilities/LockWindow.swift`, `Views/PrivacyCoverView.swift`, `Views/ErrorToastHost.swift`.
+privacy cover (`PrivacyCoverView`) or nothing (hidden). No failure message shows while `isLocked ||
+showPrivacyCover` (`FailureMessageBoard.visible`, drawn by `ErrorToastHost`); one raised meanwhile, or showing before,
+is kept and shows when the user is back in the unlocked, active app.
+Files: `Utilities/LockWindow.swift`, `Views/PrivacyCoverView.swift`, `Views/FailureMessageBoard.swift`,
+`Views/ErrorToastHost.swift`.
 
 ### A notification tapped while locked
 The tab tree stays mounted under the lock window (AK5), so nothing is lost: Today applies the routed token when it

@@ -10,8 +10,8 @@ temporary-file clean-up.
 General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
 builds only), the Coach screen's groups (Permissions, Usage, Memory, Conversation, Data), and the Backup and Restore screen's
 groups (Back Up, Restore, Add Workouts); the
-error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`, its texts `FailureText`,
-`ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
+error-surfacing convention (blocking alerts vs the failure message: `ErrorReporter`, its texts `FailureText`,
+`FailureMessageBoard`, `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
 leaves out, export, import, restore-replace, the pre-restore snapshot and undo (`BackupService`), the backup coupling
 guard and the store-schema stamp; iCloud backup and restore (`ICloudBackup`); and the temporary-file clean-up
 (`TempFileSweeper`, `ExportShareSheet`).
@@ -53,24 +53,43 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
 
 ### Error surfacing
 
-**SE1**
+**SE1** *(Amended 2027-01-01, operator-approved; original kept below.)*
 
-**Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED).** The toast is hosted in its
-  OWN `UIWindow` at `.alert` level (`ToastWindowManager` + `PassthroughWindow`, `Utilities/ToastWindow.swift`),
-  NOT the `ContentView` root ZStack. WHY: the root ZStack sits BELOW any presented `.sheet`/`.fullScreenCover`,
-  so mid-workout (active-workout fullScreenCover) and Routines/Settings/Finish-sheet failures rendered the
-  toast HIDDEN behind their modal. A separate window at `.alert` level renders above the main window's
-  modals + the keyboard, in every context. **Passthrough:** `PassthroughWindow.hitTest` returns nil for the
-  (non-interactive) toast content, so every touch falls through to the app beneath — the window never blocks
-  the UI. Installed once from `ContentView.onAppear` (`ToastWindowManager.shared.install`), torn down on
-  scene-disconnect. **Lock gating moved INTO the host:** `ErrorToastHost` self-suppresses when
-  `lock.isLocked || lock.showPrivacyCover`, so — even though the window is physically above everything — the
-  toast never draws over the Face ID lock screen or the app-switcher privacy cover. This UIWindow overlay is
-  the app's standard TOP-LEVEL transient-surface mechanism (the privacy cover's own UIWindow migration shipped
-  in C1, 2026-08-07: the lock and the privacy cover share one opaque window above this one — see
-  `docs/features/app-lock.md` AK5, AK10).
+**The failure message's host = a UIWindow-level overlay that takes a touch only on a message (LOCKED).** Failure
+  messages are hosted in their OWN `UIWindow` at `.alert` level (`ToastWindowManager` + `PassthroughWindow`,
+  `Utilities/ToastWindow.swift`), NOT the `ContentView` root ZStack, so they render above the main window's
+  sheets, full-screen covers and the keyboard, in every context. They sit at the TOP of the screen, under the
+  status bar, one under the other, the newest lowest; at most three show at once, and a further one waits until
+  one of them is closed. **A message STAYS** until the user taps it — anywhere on it; it carries a ✕ — or until
+  the same kind of action then succeeds; nothing removes it after a time. The same text never shows twice at
+  once. **Touches:** `PassthroughWindow.hitTest` returns a view only for a touch on a message; every other touch
+  falls through to the app beneath — the window never blocks the UI around the messages. Installed once from
+  `ContentView.onAppear` (`ToastWindowManager.shared.install`), torn down on scene-disconnect. **Lock gating
+  lives in the host:** `ErrorToastHost` draws nothing while `lock.isLocked || lock.showPrivacyCover`, so no
+  message ever draws over the Face ID lock screen or the app-switcher privacy cover; a message raised meanwhile
+  is KEPT and shows when the user is back in the unlocked, active app. VoiceOver is told each message when it
+  shows. Messages live in memory only: quitting the app drops them. This UIWindow overlay is the app's standard
+  TOP-LEVEL transient-surface mechanism (the lock and the privacy cover share one opaque window above this one
+  — see `docs/features/app-lock.md` AK5, AK10).
 
-*formerly "Error surfacing" — Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED) · decisions.md: 2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers) · status: TRUE*
+Original, verbatim:
+
+> **Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED).** The toast is hosted in its
+>   OWN `UIWindow` at `.alert` level (`ToastWindowManager` + `PassthroughWindow`, `Utilities/ToastWindow.swift`),
+>   NOT the `ContentView` root ZStack. WHY: the root ZStack sits BELOW any presented `.sheet`/`.fullScreenCover`,
+>   so mid-workout (active-workout fullScreenCover) and Routines/Settings/Finish-sheet failures rendered the
+>   toast HIDDEN behind their modal. A separate window at `.alert` level renders above the main window's
+>   modals + the keyboard, in every context. **Passthrough:** `PassthroughWindow.hitTest` returns nil for the
+>   (non-interactive) toast content, so every touch falls through to the app beneath — the window never blocks
+>   the UI. Installed once from `ContentView.onAppear` (`ToastWindowManager.shared.install`), torn down on
+>   scene-disconnect. **Lock gating moved INTO the host:** `ErrorToastHost` self-suppresses when
+>   `lock.isLocked || lock.showPrivacyCover`, so — even though the window is physically above everything — the
+>   toast never draws over the Face ID lock screen or the app-switcher privacy cover. This UIWindow overlay is
+>   the app's standard TOP-LEVEL transient-surface mechanism (the privacy cover's own UIWindow migration shipped
+>   in C1, 2026-08-07: the lock and the privacy cover share one opaque window above this one — see
+>   `docs/features/app-lock.md` AK5, AK10).
+
+*formerly "Error surfacing" — Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED) · decisions.md: 2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers) · status: TRUE · amended 2027-01-01 by operator decision (wording approved): the message stays until tapped or until the same action succeeds, waits while the app is away, sits at the top and takes a tap — decisions.md: 2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost*
 
 **SE2** *(Amended 2027-01-01, operator-approved; original kept below.)*
 
@@ -590,21 +609,39 @@ FitLog shows a failure one of two ways — and the iCloud backup a third, in its
   upload error, a backup that couldn't be built or written) show in the Back Up to iCloud row, in orange for a failure,
   never as an alert or a toast; only not signed in and unavailable raise "iCloud Backup Failed" ("iCloud backup and
   restore" → "Back up").
-- **The passive toast, for a save the user can't fix** — a call site does `do { try … } catch { print("[FitLog] ⚠️ …");
+- **The failure message (the toast), for a save the user can't fix** — a call site does `do { try … } catch { print("[FitLog] ⚠️ …");
   ErrorReporter.shared.report(FailureText.…) }` (SE2); background state that recomputes itself (the rest timer's
   `restEndsAt`) logs only (SE3). The one home of the texts is `FailureText` (`Utilities/FailureText.swift`): twenty
   constants, each naming the action that failed ("Couldn't save the set — please try again", "Couldn't discard the
   workout — please try again"), passed alike by the screens and by Coach's cards (`CoachModel.failureText(for:)`,
   `docs/features/agent-layer.md`). `recordingStart` ("Couldn't start the recording — please try again") has no call
   site yet. Only the debug-only API-key tool (`AgentKeyDebugStore`) reports two texts of its own.
-  `ErrorReporter` (`@Observable`) holds the message and a token, so a repeated identical message shows again.
-  `ErrorToastHost` draws it as a bottom banner for 3 seconds, never takes a touch (`allowsHitTesting(false)`), and
-  draws nothing while the app is locked or behind the privacy cover. `ToastWindowManager` hosts it in its own
-  `PassthroughWindow` at `.alert` level — above sheets, full-screen covers and the keyboard — whose `hitTest` passes
-  every touch through; it is installed from `ContentView.onAppear` and hidden when the scene disconnects (SE1).
+  - **What is held** (SE1): `ErrorReporter` (`@Observable`, in memory only) keeps the reported texts in `messages`, oldest
+    first, none twice — a text reported again while held keeps its place. `message` is the one reported most recently
+    among those still held; `token` goes up by one on every report and never otherwise. Nothing is timed: a text leaves
+    by `close(_:)` (the user's tap), by `succeeded(_:)`, or by `clear()`.
+  - **A success removes its message.** Every place that reports a `FailureText` calls
+    `ErrorReporter.shared.succeeded(FailureText.…)` with the same constant right after the save succeeded — Coach's cards
+    with their own text, on the confirmed path only — and never when nothing was saved (a refused or gone card). One
+    action that saves several things does not hide its own failure: removing routine entries counts as a success only when
+    none failed, and the logger's `flushAllNotes` and the Coach Memory list's delete report again at the end when one of
+    several failed.
+  - **What shows**: `FailureMessageBoard.visible` — nothing while the app is locked or behind the privacy cover (the texts
+    stay held and show on return), else the first three held; a fourth takes the lowest place when one of them goes.
+    `ErrorToastHost` draws them at the top of the screen, directly under the status bar, 16 points from each side and 8
+    between two, the newest lowest. Each (`FailureMessageRow`) is a red rounded rectangle with the whole text and a ✕: one
+    button, whose tap anywhere closes that message only.
+  - **VoiceOver** hears each message's exact text once each time it becomes visible. Each message is one element
+    (identifier `failureMessage`) with the hint "Double-tap to dismiss."
+  - **The window**: `ToastWindowManager` hosts them in their own `PassthroughWindow` at `.alert` level — above sheets,
+    full-screen covers and the keyboard. Its `hitTest` returns a view only for a point inside a visible message's frame
+    (`FailureMessageBoard.holdsMessage(at:)`); every other touch reaches the app beneath. It can't become the key window,
+    so a tap on a message never closes the keyboard. Installed from `ContentView.onAppear`, hidden when the scene
+    disconnects.
 
 Files: `Utilities/FailureText.swift`, `Agent/CoachModelFailureText.swift`, `Utilities/ErrorReporter.swift`,
-`Views/ErrorToastHost.swift`, `Utilities/ToastWindow.swift`, `ContentView.swift`.
+`Views/FailureMessageBoard.swift`, `Views/FailureMessageRow.swift`, `Views/ErrorToastHost.swift`,
+`Utilities/ToastWindow.swift`, `ContentView.swift`.
 
 ### Export / import
 **The 4.0 container** is a folder: `payload.json` and, with audio, a `VoiceNotes/` folder of `.m4a` files — a folder
@@ -1234,8 +1271,24 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The backup runs only from the user's tap or from the automatic schedule the user turned on** (`docs/security.md`, "user-initiated"), both through the app's one backup model (`ICloudBackupRowModel.shared`) → NO GUARD; never add another caller of `ICloudBackup.backUp`, or another start of the model.
 - **The fake status exists only in DEBUG simulator builds and never calls the real `ICloudBackup.backUp`** → NO GUARD;
   keep `ICloudBackupFakeStatus.swift` wholly inside `#if DEBUG && targetEnvironment(simulator)`, and each call site.
-- **The toast's reporter** → `ErrorReporterTests`. Its window — above sheets and covers, passing every touch, hidden
-  under the lock — → NO GUARD (device-verified at the CRUD-failure gate, `docs/decisions.md` 2026-08-06).
+- **A failure message stays until it is tapped or its kind of action succeeds** (SE1) — held whatever else is reported
+  and however much time passes; no double, `token` on every report, which text `message` is →
+  `FailureMessageReporterTests`, `ErrorReporterTests`; on screen after 5 seconds → UI
+  `TrustFixesFailureMessageUITests.testFailedUpdate_messageIsStillThereAfterFiveSeconds`; after the sheet that raised it
+  was cancelled → UI `SessionDetailEditSetUITests.testFailedUpdate_thenCancel_rowKeepsTheStoredValues`.
+- **Three at once, in order; a message waits under the lock and the cover; VoiceOver is told once each time one shows;
+  the window takes a touch only on a message and never becomes key** (SE1) → `FailureMessageBoardTests` (the board, and
+  the real host in the real window). On screen: a tap closes that message only and never reaches the Finish button
+  beneath → UI `TrustFixesFailureMessageUITests.testTapOnAMessage_closesOnlyIt_andReachesNothingUnderIt`; at the top, the
+  newest lowest → UI `testTwoFailures_standAtTheTop_theNewestLowest` (the pictures `trust-fixes-02-failure-message-dark`
+  and `trust-fixes-03-failure-messages-stacked-dark`). Above sheets and covers → NO GUARD of its own (device-verified at
+  the CRUD-failure gate, `docs/decisions.md` 2026-08-06).
+- **A success removes its own kind's message and no other** (SE1) — Coach's cards, the memory offer, the Coach Memory
+  list, Delete All Coach Data; a refused card removes nothing; in the app's source, every constant a file reports is also
+  passed to `succeeded` there, and no success call is missing → `FailureMessageSuccessTests`. On screen → UI
+  `TrustFixesFailureMessageUITests.testSuccessOfTheSameKind_removesTheMessage`. That each call stands on its save's
+  success path, and that `flushAllNotes` and `removeEntries` keep the message when one of several failed → NO GUARD (the
+  views are not unit-testable; read in review).
 - **Every failure text names its action and comes from `FailureText`** (SE2) — the twenty texts character for
   character and no twenty-first; no generic text in the app's source, and no call site but the debug key tool's passing
   a string literal; the Coach Memory list's texts for a fact the store no longer has → `FailureTextTests`. Each Coach

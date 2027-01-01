@@ -41,6 +41,7 @@ struct SessionDetailSetDeleteDialog: ViewModifier {
     private func delete(_ target: SessionDetailSetDeleteTarget) {
         do {
             try LoggerSetWriteExecutor.make(modelContext, for: .delete).deleteSet(target.set, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.setDelete)
         } catch {
             // The executor rolled its delete back: the set is still stored and shown; the screen stays as it was.
             print("[FitLog] ⚠️ Set delete failed: \(error)")

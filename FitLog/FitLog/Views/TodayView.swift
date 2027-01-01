@@ -729,6 +729,7 @@ struct TodayView: View {
         let session = SessionFactory.newSession(in: modelContext)
         do {
             try WriteCommandExecutor(context: modelContext).startSession(session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.workoutStart)
         } catch {
             print("[FitLog] ⚠️ Start-session save failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutStart)
@@ -755,6 +756,7 @@ struct TodayView: View {
         guard let session = activeSessions.first else { return }
         do {
             try WriteCommandExecutor(context: modelContext).finishSession(session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.workoutSave)
         } catch {
             print("[FitLog] ⚠️ Finish-session save failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutSave)
@@ -766,6 +768,7 @@ struct TodayView: View {
         guard let session = activeSessions.first else { return }
         do {
             try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
+            ErrorReporter.shared.succeeded(FailureText.workoutDiscard)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutDiscard)

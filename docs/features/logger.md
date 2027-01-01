@@ -128,12 +128,13 @@ on the session. After a working set SAVES, the load and reps re-seed to the next
 a failed save or a warm-up leaves them as they are. A failed Log stores nothing: the executor takes the new set back
 out (see "Failures"), so no row appears and no later save — the rest timer's, another write's or SwiftData's autosave
 — stores it; the toast "Couldn't save the set — please try again" shows, the typed load and reps stay, and one more tap
-on Log Set stores the set ONCE. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
+on Log Set stores the set ONCE and takes the message away. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
 as after a saved one; the view reads the set kind for the rest and the re-seed before the write, never from the
 taken-out set. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
 (LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
 (LG6, path 2).
 Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`),
+`Views/ActiveWorkoutRIRTag.swift` (the row's RIR pill),
 `Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteExecutor`, the executor each set write is built with).
 
 ### Editing and deleting a set
@@ -259,7 +260,7 @@ Files: `Views/FinishWorkoutSheet.swift`, `Views/FinishWorkoutChips.swift`, `View
 
 ### Failures
 Each failure shows the toast that names its action, a constant of `FailureText` (`docs/features/settings-export.md`
-SE2), each ending "— please try again":
+SE2), each ending "— please try again"; it stays until it is tapped or until the same kind of action is saved (SE1):
 - a set log or Update — "Couldn't save the set …"; a set delete — "Couldn't delete the set …";
 - the RIR choice on a logged set's row — "Couldn't save the RIR …";
 - a note saved, changed or emptied, a transcript's save, and "Replace" in "Replace note text?" — "Couldn't save the

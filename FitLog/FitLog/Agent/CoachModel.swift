@@ -322,6 +322,7 @@ final class CoachModel {
             turn.rating = newRating
             do {
                 try context.save()
+                ErrorReporter.shared.succeeded(FailureText.ratingSave)
             } catch {
                 // Restore the in-memory value rather than `rollback()`, which would discard every other
                 // pending change in this shared context — including a set the user is mid-way through
@@ -351,6 +352,7 @@ final class CoachModel {
               let fact = thread[index].proposedMemory else { return }
         do {
             try memoryWriter(fact)
+            ErrorReporter.shared.succeeded(FailureText.memorySave)
             thread[index].proposedMemory = nil
             thread[index].memoryConfirmed = true
         } catch {
@@ -585,6 +587,7 @@ final class CoachModel {
             }
             // The card's verb: "Deleted" for a delete card, never "Discarded" (`CoachModelConfirmedVerb.swift`).
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal))
+            ErrorReporter.shared.succeeded(Self.failureText(for: proposal.payload))   // the card's action is saved
             if proposal.command == .copyWorkout { retirePendingCopyCards(except: proposal.id) }   // one live copy card
             // Phase 5.3c — a human confirm just landed and the write was APPLIED. Reset the continuation
             // chain (D5), then, if this confirm cleared the LAST pending card (D1), auto-continue so the

@@ -75,6 +75,7 @@ final class CoachDataModel {
     func eraseAll() -> Bool {
         do {
             try erase()
+            ErrorReporter.shared.succeeded(FailureText.coachDataDelete)
             return true
         } catch {
             print("[FitLog] ⚠️ Delete all Coach data failed: \(error)")
