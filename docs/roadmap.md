@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f953)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f955)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f954)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f956)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -32,8 +32,10 @@ The operator's order of 2026-12-30, after the audits of the app. One feature at 
 design and its own phone test. The labels are notes under "Open follow-ups".
 
 1. **The trust fixes** — a failed action never looks done, and no voice note is lost: (f852), (er), (wn),
-   (cx), (fg), (dq), (f910). Closed so far: (dq), (er), (wn), (f910) — see "Closed follow-up labels" — and the
-   first half of (cx). Slices 1 to 7 of 8 are built; slice 8 is still to build.
+   (cx), (fg), (dq), (f910). **BUILT** (2027-01-01, slices 1 to 8, the last code commit 91a2994). The phone test is
+   still to come: its eleven checks are open in `docs/device-signoff.md`. Closed: (dq), (er), (wn), (f910), (f852) —
+   see "Closed follow-up labels" — and the first half of (cx). Still open: the second half of (cx), and (fg), which is
+   work for the manual loop.
 2. **Speed** — the Health calculations leave the main thread; Coach lays out only the messages on screen;
    hidden tabs stop redrawing.
 3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916).
@@ -80,7 +82,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 #### 1. Lost data: the user can lose something for good, or a failed action looks done
 
 **Before we go live**
-- (f852) The trust-rule feature — four places where a failed action looks like a done one, with the sweep's scored list — was analysed on 2026-12-29 and parked by the operator behind the Coach items; the list stands in the Feature Design session's record of that day. (The record round; unscored, for the operator.) Owner: the operator. (found 2026-12-29)
 - (cx) Voice notes: a transcription that never returns — a recognizer that gives neither a final result nor an error —
   would leave a card at "Transcribing…" (not seen on a device). Owner: `docs/features/voice-notes.md`.
   Its first half is closed (2027-01-01, 927f51b, slice 7 of the trust fixes): a recording in progress is stopped and
@@ -1336,6 +1337,13 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f951) FitLog/FitLog/Views/VoiceNoteRecorder.swift — Nothing handles an audio interruption (an incoming call that is declined, Siri, an alarm). iOS pauses the recorder then, while the app only becomes inactive, so the card keeps the red dot and Stop with a frozen timer. What the user says after the interruption is not recorded, and nothing says so. The docs say an inactive app leaves the recording running. The logger already behaved like this; for the finish screen it is new, because that screen used to drop the recording when the app became inactive. Read from the code and AVAudioRecorder's known behaviour, not tried on a device. (score 6) (found 2027-01-01)
 - (f952) FitLog/FitLog/Views/ActiveWorkoutView.swift — When Finish stops a running recording of a note that already has text, its transcript arrives while the finish screen is open. The logger still counts as showing the exercise, so 'Replace note text?' is raised on the logger underneath the finish screen, where it can't be answered. After Save Workout the logger closes and the transcript is gone without the question having been seen. The recording and the old text stay. The path existed before for a Stop followed by a quick Finish; Finish as a Stop makes it the normal case for a re-record. Whether iOS shows the alert after a Cancel was not tried. (score 6) (found 2027-01-01)
 - (f953) FitLog/FitLogTests/VoiceNoteCaptureSessionTests.swift — A test comment is out of date: it says cancel() is what the finish screen does 'when it goes away or the app leaves the foreground'. Since this slice, leaving the foreground never cancels: inactive does nothing and the background stops and keeps the recording. (score 1) (found 2027-01-01)
+- (f954) screenshots/settings/settings-30-developer-tools-coach-spend-dark.png — The committed picture settings-30 no longer shows what the screen shows. It is scrolled so that the Golden Set group ends above the bottom edge, with empty space under it. In this build the new group's header 'Test a Failed Save' follows there, so a retake would show it, or the list would stop at another scroll position. Decision 30 says the pictures of the five groups above stay unchanged, and for this one that is probably not true. Only a repository picture of a debug-only screen is affected; retaking settings-30 together with trust-fixes-07 settles it. coach-feedback-01 and settings-10 stop above that point and are not affected. (score 2) (found 2027-01-01)
+  Stale comments beside it, named by the writer: `GoldenSetScreenshotTests` line 22 and `AIProviderGoldenSetUITests` lines 41 and 63 call Golden Set the last group on Developer Tools; "Test a Failed Save" is the last one now.
+- (f955) A recording's file is put in place before the save that "Fail the next save" fails. With the switch on, a new
+  recording over a note that already has one replaces the old take although the save fails, as in any failed attach
+  save. The switch is in debug builds only. The writer's finding, HOW OFTEN 1 × HOW BAD 5. (score 5) (f941) is the same
+  matter for a real failed save. Owner: `docs/features/voice-notes.md` ("Putting the file in place").
+  (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 
@@ -1477,3 +1485,4 @@ Closed — detail in the archive and `docs/decisions.md`; never reused. Closed u
 - (er) (closed 2027-01-01, 086cdb3, trust-fixes slice 3 — a failed finish is undone, and the finish screen stays open with the typed note and the recording (`docs/decisions.md` 2027-01-01); proven by the UI test `TrustFixesSessionUITests` and the unit tests `WriteCommandExecutorSessionFailedSaveTests`, except that the second Save Workout stores a recording the screen held, which was read in review only (`docs/features/logger.md`, the invariants); the feature's phone items are written by its last slice; the entry, word for word: The finish sheet's Save still ends the workout and closes the sheet when the save fails, losing the typed note (`FinishWorkoutSheet.saveWorkout` ~:258-272). Owner: `docs/features/logger.md`. (found 2026-10-17))
 - (wn) (closed 2027-01-01, 086cdb3, trust-fixes slice 3 — a failed RIR change is undone, so no later save stores it (`docs/decisions.md` 2027-01-01); proven by the unit tests `WriteCommandExecutorSessionFailedSaveTests` and the UI test `TrustFixesSessionUITests`; the feature's phone items are written by its last slice; the entry, word for word: FitLog/FitLog/Agent/WriteCommandExecutor.swift — `updateSetRIR` is the one set write whose failed save is not undone. It sets `set.rir` and calls `context.save()` with no catch-and-restore, unlike logSet, updateSet and deleteSet (the 'A failed set write is undone' rule). This slice now sends Coach's RIR change for a FINISHED workout through it. After a failed save the user sees 'Couldn't save — please try again', but the new RIR stays in memory, and a later save could store it into the past workout. The gap existed before this slice; the slice widens it to finished workouts. (score 4) Coach's card (the dated change_set_rir card) stays pending behind the message, and coach.md says that a failed save "leaves it pending", which suggests that nothing was stored. (merged in: (wf), 2026-12-31) (found 2026-12-01))
 - (f910) (closed 2027-01-01, 4985731, trust-fixes slice 6 — a recording's note is fixed when the recording starts: the exercise and variation of the card whose Record was tapped (`docs/decisions.md` 2027-01-01); proven by the unit tests `VoiceNoteCaptureLoggerTests`, except the logger's own wiring of the capture, which was read in review only (`docs/features/voice-notes.md`, "Rules for changing it"); the feature's phone items are written by its last slice; the entry, word for word: A voice note can be saved under the wrong exercise. True in the code (2026-12-30). Built with the trust fixes. (found 2026-12-30, the audits))
+- (f852) (closed 2027-01-01, 91a2994, trust-fixes slice 8 — the feature it asked for is built, slices 1 to 8 (`docs/decisions.md` 2027-01-01); each slice's entry there names its tests and what no test covers; the feature's phone checks are open in `docs/device-signoff.md`; the entry, word for word: The trust-rule feature — four places where a failed action looks like a done one, with the sweep's scored list — was analysed on 2026-12-29 and parked by the operator behind the Coach items; the list stands in the Feature Design session's record of that day. (The record round; unscored, for the operator.) Owner: the operator. (found 2026-12-29))

@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 8: a debug switch fails the next save once, on purpose](#2027-01-01--trust-fixes-slice-8-a-debug-switch-fails-the-next-save-once-on-purpose)
 - [2027-01-01 — trust-fixes, slice 7: leaving keeps a running voice recording, and a failed start says the real reason](#2027-01-01--trust-fixes-slice-7-leaving-keeps-a-running-voice-recording-and-a-failed-start-says-the-real-reason)
 - [2027-01-01 — trust-fixes, slice 6: a voice recording is stored at Stop, stays with its exercise, and its text follows](#2027-01-01--trust-fixes-slice-6-a-voice-recording-is-stored-at-stop-stays-with-its-exercise-and-its-text-follows)
 - [2027-01-01 — trust-fixes, slice 5: a gray band button says that a band label is needed](#2027-01-01--trust-fixes-slice-5-a-gray-band-button-says-that-a-band-label-is-needed)
@@ -492,7 +493,30 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 471 entries -->
+<!-- index: 472 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 8: a debug switch fails the next save once, on purpose
+WHY: slice 8 of 8, the last, of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and those of slices 2 to 7 are not changed: this log is append-only, so slice 8's facts stand here. This slice builds that entry's DECISION (4): a real failed save cannot be made on a phone, so a switch makes one, and the operator can see a failed save on his own phone. Built in 91a2994.
+DECISION (operator, 2027-01-01; decisions 30 and 31 of the feature file, which is not in the repository): Settings → Developer Tools, debug builds only, has a sixth and last group, "Test a Failed Save", with the switch "Fail the next save".
+- (1) Turned on, the next save of one of these kinds fails once, by a tap or by a Coach card: a set's log, update or delete; an RIR change; a workout's start; a workout's finish, from Today or from the finish screen; a recording's attachment to its note in the logger. The switch is then off by itself.
+- (2) It is held in memory only, so it is off after a relaunch.
+- (3) No other save is failed.
+THE ONE EXCEPTION to the rule of 2026-10-04 that test machinery has no effect on a real phone: the switch works in a DEBUG build on a real phone too. `docs/security.md` says so. Every `-uitest…` launch argument stays simulator-only. Nothing of the switch is in a Release build; no test guards that, because the gate builds Debug (`docs/features/settings-export.md` says NO GUARD).
+BUILT — SLICE 8 (91a2994), how it works:
+- (1) The fault (`DebugSaveFault`, `Utilities/DebugSaveFault.swift`) stands in for the store's save. It is asked before an injected save too, so each write's own undo runs, as after a real failed save.
+- (2) It turns itself off first and throws after that, so the same action made again is saved.
+- (3) Coach's sets card counts as a set's log. It shares its batch save with the routine cards and the weigh-in delete, which must never fail by the switch. So it got a save of its own, `saveSetsCard` in `Agent/WriteCommandExecutor.swift`, which asks the fault and then runs the batch save.
+THE TESTS: the new unit test class `DebugSaveFaultTests` (12 tests) and the new UI test class `TrustFixesDeveloperFailedSaveUITests` (2 tests), with its picture `trust-fixes-07-developer-tools-failed-save-dark`. As the engine reported it: gate 9 PASSED, PASS (with warnings), and it was the feature's full gate; sixteen plants RED. No schema change.
+REVIEW: one finding, below 8, so the code was left alone; it is (f954) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) A recording's file is put in place before the save that the switch fails. With the switch on, a new recording over a note that already has one replaces the old take although the save fails, as in any failed attach save. So a phone check of it is best made on a throwaway note. It is roadmap (f955); (f941) is the same matter for a real failed save.
+ALSO RECORDED:
+- (1) The eight slices of the feature are built: 00d9d9e, c6c5bcb, 086cdb3, c361499, ed01ada, 4985731, 927f51b and 91a2994. The phone test is still to come. Item 1 of "NEXT — in order" in `docs/roadmap.md` is marked BUILT, not done.
+- (2) Roadmap follow-up (f852) is closed. (fg), and (cx) in its second half, stay open.
+- (3) New roadmap follow-ups: (f954), from this slice's review, with one line on three stale test comments that the writer named; (f955), the writer's finding on the re-recorded take. (f956) to (f959) stay free.
+- (4) The feature's eleven phone checks (its section 12) are recorded, unticked, in `docs/device-signoff.md`.
 
 ---
 
