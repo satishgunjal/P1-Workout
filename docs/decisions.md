@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again](#2027-01-01--speed-the-health-calculation-off-the-main-thread-coach-builds-the-newest-20-exchanges-the-tabs-are-not-set-up-again)
 - [2027-01-01 — trust-fixes, slice 8: a debug switch fails the next save once, on purpose](#2027-01-01--trust-fixes-slice-8-a-debug-switch-fails-the-next-save-once-on-purpose)
 - [2027-01-01 — trust-fixes, slice 7: leaving keeps a running voice recording, and a failed start says the real reason](#2027-01-01--trust-fixes-slice-7-leaving-keeps-a-running-voice-recording-and-a-failed-start-says-the-real-reason)
 - [2027-01-01 — trust-fixes, slice 6: a voice recording is stored at Stop, stays with its exercise, and its text follows](#2027-01-01--trust-fixes-slice-6-a-voice-recording-is-stored-at-stop-stays-with-its-exercise-and-its-text-follows)
@@ -493,7 +494,43 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 472 entries -->
+<!-- index: 473 entries -->
+
+---
+
+## 2027-01-01 — Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again
+STATUS: the operator's decisions for the WHOLE feature "Speed", six slices (run 20270101-2230-speed-health-coach-tabs). Slice 1, the Health calculation off the main thread, is built in 1a83dcc. Everything else below, and in the title, is DECIDED, NOT YET BUILT: the later slices build it, and each records its own facts in an entry of its own.
+WHY: the speed audit measured on the operator's iPhone on 2026-12-30 how long the main thread was blocked:
+- 2.1 to 2.2 s at every opening of the app: the Health calculation, three times per launch;
+- 0.42 s on coming back to Today;
+- 0.67 to 0.72 s at every opening of Coach, and about 0.22 s on closing it.
+DECISIONS (operator, 2027-01-01; each answers a question that was put to him with a recommended answer). None of (2) to (5) is built by slice 1:
+- (1) One build of six slices, with one recording on his iPhone at the end.
+- (2) A Health reading counts as fresh for 5 minutes. He weighed a larger window and kept 5. The rule never holds for a read he starts himself, for a waiting card or for a changed day.
+- (3) Coach keeps his place while an answer streams.
+- (4) Coach builds the newest 20 exchanges, and adds earlier ones as he scrolls up.
+- (5) Today's one-second timer goes.
+- (6) The pass marks of the phone test. They are recorded with the feature's phone items, at the last slice.
+- (7) No string plants in this feature.
+BUILT — SLICE 1 (1a83dcc), the same figures, worked out off the main thread:
+- (1) The readiness calculation moved out of `HealthKitManager.performRefresh` into `ReadinessEngine` (`Utilities/ReadinessEngine.swift`, new). The manager makes its reads as before, one after another, and hands them over as one `ReadinessReads`. The engine works out every signal's display state and deviation, signs of strain and the trends. The manager then sets them and the read time together, on the main actor.
+- (2) `ReadinessEngine.results` and `ReadinessEngine.heartRateReadSpans` are `@concurrent`, and the pure readiness types they use are `nonisolated`: the app target's default isolation is the main actor, and without both the calculation would stay there.
+- (3) No figure, text or screen changed, and nothing else is read from Health or stored. How often the calculation runs is unchanged in this slice. `docs/features/healthkit.md` follows.
+ALTERNATIVES REJECTED:
+- (1) A lazy stack for Coach's conversation: Apple itself warns against it for rows that change after they appear, there are reports of trouble from iOS 27, and this app's own History list froze with one (the entry of 2026-12-29, "The History list could still freeze after a delete").
+- (2) A "show earlier" button in Coach: against C7 (`docs/features/coach.md`), under which Coach has exactly two controls.
+- (3) The Health reads side by side: they already wait off the main thread, so it would not shorten the block.
+- (4) The database off the main thread: the sources disagree on whether the screens follow a save made in the background.
+- (5) "Each figure once" on Progress and Stats, in this feature: it belongs to place 3 of the priorities (`docs/roadmap.md`, "NEXT — in order").
+THE TESTS: the new unit test class `SpeedReadinessEngineTests` (4 tests): the calculation runs once and not on the main thread; every signal, strain and the trends equal the step-by-step logic; samples without sleep need sleep tracking; the heart-rate read spans. Per the commit: the gate PASS (with warnings), five plants RED. No schema change.
+REVIEW: no follow-up came out of this slice's review.
+KNOWN:
+- (1) That the freezes are gone is NOT proved by any test. A test shows that the calculation runs off the main thread, not how long the app is blocked. The recording on the operator's iPhone at the end of the feature decides it.
+- (2) No test reaches `performRefresh`, which needs a live Health store. That it hands each read to the engine in its right place, and sets the results together, is NO GUARD in `docs/features/healthkit.md`.
+ALSO RECORDED:
+- (1) Slice 1 of 6 is done; slices 2 to 6 follow. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked built only at slice 6.
+- (2) No roadmap follow-up is closed and none is new: (f958) to (f962) stay free.
+- (3) No phone check from this slice: the feature's phone items come with the last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
