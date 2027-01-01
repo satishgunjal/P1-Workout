@@ -9,7 +9,10 @@ history, HK3).
 
 **Owns:** `HealthKitManager` (the read set, authorization, the heart-rate permission flag `needsHeartRatePermission`,
 the fetch layer, `refresh()` and its one-at-a-time guard `RefreshGate` (`Utilities/RefreshGate.swift`) with the running
-state it reports (`isRefreshing`), `deviations`, `accessState`); the night-time resting heart rate
+state it reports (`isRefreshing`), `deviations`, `accessState`); the engine (`Utilities/ReadinessEngine.swift`:
+`ReadinessEngine`, `ReadinessReads`, `ReadinessResults`), which works out a refresh's results — every signal's display
+state and deviation, signs of strain and the trends — from what the refresh read, off the main thread, and the spans the
+heart-rate read is bounded to; the night-time resting heart rate
 (`Utilities/ReadinessNightHeartRate.swift`: `ReadinessNightHeartRate`, the bounded read's per-night spans,
 `ReadinessHeartRatePermission` and `ReadinessHeartRatePermissionSession`); the refresh-and-record
 step both readiness screens call (`Utilities/ReadinessRefresh.swift`: `ReadinessRefresh`, `ReadinessRefreshTrigger`,
@@ -504,14 +507,22 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   of the three load signals over the trailing 60 days, in midnight-to-midnight daily buckets (`.cumulativeSum`), each
   value dated at its day's start. A query error is logged (`[FitLog][HealthKit] … query
   error`), never shown; an empty result reads as no data.
-- **The current reading** (`ReadinessLogic.currentReading`, pure — the one selector `refresh()` uses; it reads
+- **The current reading** (`ReadinessLogic.currentReading`, pure — the one selector `ReadinessEngine` uses; it reads
   `latest` over the signal's window). "Last night" always means the current sleep day, never yesterday's figure
   (HK14): for sleep, HRV, resting heart rate, respiratory rate, blood oxygen and wrist temperature it is the history
   point of TODAY's sleep day (dated at today's start); no point for today → nil, never yesterday's. There is no
   lookback: a point dated yesterday is the prior night. The
   three load signals read yesterday — the previous full calendar day's value.
-- **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and, on each, one `SignalDeviation` from the same
-  history, and sets `signals`, `deviations` and `lastRefreshed`; the manager persists nothing (HK3, HK10) — after
+- **Refresh.** `refresh()` makes its reads on the manager, one after another: the asleep segments, HRV, heart rate,
+  respiratory rate, wrist temperature, active energy, exercise time, blood oxygen, steps. The spans the heart-rate read is
+  bounded to come from the engine (`ReadinessEngine.heartRateReadSpans`), worked out from the asleep segments. Then
+  `ReadinessEngine.results` works out the results from those reads (`ReadinessReads`) OFF THE MAIN THREAD: per signal its
+  history, its current reading, one `SignalDisplayState` and, on it, one `SignalDeviation` from the same history; then
+  signs of strain and the trends, from those same histories. The manager then sets `signals`, `deviations`, `strain`,
+  `trends` and `lastRefreshed` together, on the main actor, with no suspension point between them. Both engine functions
+  are `@concurrent`, and the pure types they use (`ReadinessLogic`, `ReadinessNightHeartRate`, `ReadinessRubric` and the
+  value types in their signatures) are `nonisolated`, since the app target's default isolation is the main actor; the
+  pure functions stay synchronous. The manager persists nothing (HK3, HK10) — after
   each of Today's refreshes and each user-started one, `ReadinessRefresh.run` records the card's assessment ("The daily
   readiness history", below). No view reads
   `deviations` but the arrow tint (below); without Health it is empty. It runs when Today appears, when Today's app
@@ -537,8 +548,8 @@ the same in Debug and Release, shown on the system Health sheet after the primer
 heart rate, and recovery data to show how recovered you are before training. It's only read — P1 Workout keeps a short
 daily readiness summary on your iPhone, not your full Health data." (its second sentence operator-approved
 2026-11-01, matching the primer and HK3). Change it with the primer and HK3, in both configurations.
-Files: `Utilities/HealthKitManager.swift`, `Utilities/Readiness.swift`, `FitLog/FitLog.entitlements`,
-`FitLog/FitLogDebug.entitlements`.
+Files: `Utilities/HealthKitManager.swift`, `Utilities/ReadinessEngine.swift`, `Utilities/Readiness.swift`,
+`FitLog/FitLog.entitlements`, `FitLog/FitLogDebug.entitlements`.
 
 ### Sleep
 "Last night" is all asleep time in today's sleep day — 6 PM yesterday to 6 PM today, wall clock in the device's time
@@ -813,8 +824,8 @@ and, for resting heart rate and wrist temperature, only when its 7-night shift (
 respiratory rate have no minimum (HK16 as amended 2026-11-05).
 No baseline, no spread, or fewer than 4 nights → not counted (nil), never off. Signs of strain (`ReadinessStrain.isStrain`)
 = `strainMinimumSignals` = 2 or more off. Because it is a mean, one extreme night can move one signal off on its own;
-one signal off is never strain. `HealthKitManager.refresh()` builds it from the strain signals' histories and keeps it
-in memory (`strain`); only the card's summary of it — each off signal's mean, nights and usual — is recorded, in the
+one signal off is never strain. `ReadinessEngine` builds it from the strain signals' histories and `HealthKitManager`
+keeps it in memory (`strain`); only the card's summary of it — each off signal's mean, nights and usual — is recorded, in the
 day's `ReadinessDay` (HK3). The fixture builds it the same way.
 
 `ReadinessVerdictLogic.assess(…, strain:)` carries the off signals (`ReadinessAssessment.strainSignals`, only with signs
@@ -837,8 +848,9 @@ usual to one decimal with no unit (`oneDecimal`) — both as the approved wordin
 temperature as a CHANGE in the user's unit (`ReadinessFormat.temperatureChange`): the °C change, in the unit
 `UnitTemperature(forLocale:usage: .person)` picks for a reading, × 1.8 with NO offset for °F, to one decimal with a
 space before the unit — "0.3 °C", "0.6 °F" (CLAUDE.md rule #4: converted once, at display).
-Files: `Utilities/Readiness.swift`, `Utilities/ReadinessVerdict.swift`, `Utilities/HealthKitManager.swift`,
-`Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`.
+Files: `Utilities/Readiness.swift`, `Utilities/ReadinessEngine.swift`, `Utilities/ReadinessVerdict.swift`,
+`Utilities/HealthKitManager.swift`, `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`,
+`Views/ReadinessDetailView.swift`.
 
 ### The daily readiness history
 **What is stored** (HK3 as amended 2026-11-01; schema v13 — `ReadinessDay`, its fields in `docs/data-model.md`): ONE
@@ -990,9 +1002,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testDeviation_nonFiniteReading_isNoSpread`, `testPercentOfUsual_nilForWristTemperature`).
 - **Each signal's polarity; the single-day band and the MAD factor** → `ReadinessDeviationTests`
   (`testPolarity_everySignal`, `testConstants_bandAndMADFactor`).
-- **`refresh()` fills `deviations` from the same history as `signals`, on each display state, and picks every
-  current reading with `currentReading`** → NO GUARD (no test reaches `refresh()`, which needs a live Health store);
-  keep the deviation built on the display state, never computed separately, and keep the selection in the pure
+- **A refresh's calculation runs off the main thread, once** →
+  `SpeedReadinessEngineTests.testResults_runOnceOffTheMainThread` (RED if `ReadinessEngine.results` loses its
+  `@concurrent`). That `ReadinessEngine.heartRateReadSpans` runs off it too, and that `performRefresh` leaves every figure
+  to the engine and sets the results together → NO GUARD; keep both functions `@concurrent`, and the five assignments
+  last, with no `await` between them.
+- **The engine gives each signal the history of its own reads, fills `deviations` from the same history as `signals`, on
+  each display state, and picks every current reading with `currentReading`** →
+  `SpeedReadinessEngineTests.testResults_everySignal_equalTheStepByStepLogic`. That `performRefresh` hands each read to
+  the engine in its right place → NO GUARD (no test reaches `refresh()`, which needs a live Health store); keep the
+  deviation built on the display state, never computed separately, and keep the selection in the pure
   `currentReading`.
 - **A night's value is the mean of the samples taken while asleep, in the sleep day's union; a night with no sleep
   has no reading; the night history is dated at the waking day; resting heart rate reads today's sleep day; "last
@@ -1013,9 +1032,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   61 history sleep days, today's clipped to now; a reading in an awake gap inside a span read but never counted; heart
   rate in the read set directly, Apple's resting heart rate not read** → `ReadinessNightHeartRateTests`
   (`testReadIntervals_onePerSleepDay_theSixtyOneDayWindow`, `testSampleInAnAwakeGap_isInsideTheReadSpan_butNeverCounts`,
-  `testReadTypes_holdHeartRate_notApplesRestingHeartRate`). That `fetchHeartRateSamples` ORs one `.strictStartDate`
-  predicate per span and never runs unbounded or falls back → NO GUARD (no test reaches a live Health store); keep the
-  read built from `readIntervals`.
+  `testReadTypes_holdHeartRate_notApplesRestingHeartRate`); the engine's spans are `readIntervals`' →
+  `SpeedReadinessEngineTests.testHeartRateReadSpans_equalReadIntervals`. That `fetchHeartRateSamples` ORs one
+  `.strictStartDate` predicate per span and never runs unbounded or falls back → NO GUARD (no test reaches a live Health
+  store); keep the read built from `ReadinessEngine.heartRateReadSpans`.
 - **The heart-rate permission flag: set only with the asked bit AND iOS's `.shouldRequest`; once the primer is
   dismissed, clear for the rest of the session, back on a fresh launch while the status is still `.shouldRequest`** →
   `ReadinessNightHeartRateTests` (`testPermissionFlag_onlyWithTheAskedBit_andShouldRequest`,
@@ -1031,8 +1051,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The state-4 copy: a night signal with readings but no sleep tracked → "Needs sleep tracking on Apple Watch and
   Sleep on in Settings"; every other case keeps its copy** → `ReadinessNightTests`
   (`testUnavailableCopy_nightSignalWithReadingsButNoSleep_needsSleepTracking`,
-  `testUnavailableCopy_everyOtherStateFourCase_keepsItsCurrentCopy`). That `refresh()` passes the flag, and that the
-  row reads `SignalDisplayState.unavailableCopy` → NO GUARD.
+  `testUnavailableCopy_everyOtherStateFourCase_keepsItsCurrentCopy`); that the engine passes the flag →
+  `SpeedReadinessEngineTests.testResults_samplesButNoSleep_nightSignalsNeedSleepTracking`. That `performRefresh` hands
+  each read to the engine in its right place, and that the row reads `SignalDisplayState.unavailableCopy` → NO GUARD.
 - **Waiting: sleep or HRV in state 3, its last reading from the previous sleep day, before noon local time; resting
   heart rate never waits** → `ReadinessNightTests` (`testIsWaiting_beforeNoonVersusAfter`,
   `testIsWaiting_previousDayVersusOlderData_andOnlyTheCoreSignalsInState3`),
@@ -1131,10 +1152,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **A temperature change: × 1.8 for °F with no offset, one decimal, the same unit as the reading** →
   `ReadinessFormatTests` (`testTemperatureChange_celsiusAndFahrenheit_noOffset`,
   `testTemperatureChange_followsTheSameUnitAsTheReading`).
-- **`refresh()` builds `strain` and `trends` from the same histories as `signals`, and the card, the detail screen and
-  Today's record pass both to `assess`** → NO GUARD (no test reaches `refresh()`); `ReadinessScreenshotTests`
-  (`testCard_signsOfStrain`, `testDetailSignsOfStrain`) show the fixture's strain path end to end. No screenshot shows
-  a trend (no fixture variant has one).
+- **The engine builds `strain` and `trends` from the same histories as `signals`** →
+  `SpeedReadinessEngineTests.testResults_everySignal_equalTheStepByStepLogic`. That `performRefresh` hands each read to
+  the engine in its right place, and that the card, the detail screen and Today's record pass both to `assess` → NO
+  GUARD (no test reaches `refresh()`); `ReadinessScreenshotTests` (`testCard_signsOfStrain`,
+  `testDetailSignsOfStrain`) show the fixture's strain path end to end. No screenshot shows a trend (no fixture variant
+  has one).
 - **Temperature is computed in °C and converted once, at display, to the given locale's unit for a person, one decimal,
   formatted in the unit it converted to; no other signal changes with the locale** (CLAUDE.md rule #4) →
   `ReadinessFormatTests` (`testWristTemperature_followsTheInjectedLocale_celsiusAndFahrenheit`,

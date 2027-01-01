@@ -10,10 +10,11 @@ import Foundation
 // from here, with its own 60-day usual (the same baseline rules, spread floor and strain minimum shift).
 //
 // The FETCH layer (`HealthKitManager`) reads heart-rate samples ONLY inside the asleep stretches this file lists
-// (`readIntervals`) — never an unbounded 61-day heart-rate query — and hands them back here (HK10). Every date decision
-// takes the injected clock and calendar; nothing here calls `Date()`.
+// (`readIntervals`) — never an unbounded 61-day heart-rate query (HK10). `ReadinessEngine` calls both halves, the spans
+// and the history, off the main thread, so the measure is `nonisolated`. Every date decision takes the injected clock
+// and calendar; nothing here calls `Date()`.
 
-enum ReadinessNightHeartRate {
+nonisolated enum ReadinessNightHeartRate {
     /// The length of the window a reading is averaged over: 30 minutes.
     static let windowLength: TimeInterval = 30 * 60
     /// The heart-rate readings a window needs before its average counts.

@@ -7,15 +7,17 @@ import Foundation
 // the baseline math, the missing-data-state selection, and each signal's
 // DEVIATION from its usual (the robust spread, the signal's polarity, the
 // standardized distance — Phase 5.4 slice 1) are unit-testable without a live
-// Health store. The FETCH layer (HealthKitManager) reads raw Health samples,
-// reduces them to `ReadingSample`s, and calls into these pure functions.
+// Health store. The FETCH layer (HealthKitManager) reads raw Health samples and
+// daily values; `ReadinessEngine` calls these pure functions on them, off the main
+// thread — so they and the types they name are `nonisolated` (the app target's
+// default isolation is the main actor).
 //
 // LOCKED (docs/features/healthkit.md HK3, as amended 2026-11-01): read-only, and a raw Health reading is NEVER
 // stored. These are plain in-memory value types for display; no @Model, no SwiftData, no UserDefaults here. The one
 // stored thing is the card's daily summary (`ReadinessDay`, written by `ReadinessHistoryStore`).
 
 /// The nine readiness signals (front triad first, then show-more).
-enum ReadinessSignal: String, CaseIterable, Identifiable {
+nonisolated enum ReadinessSignal: String, CaseIterable, Identifiable {
     case sleep
     case hrv
     case restingHeartRate
@@ -31,7 +33,7 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
     /// The "last night / today" window this signal is read over. Recovery signals
     /// are read for LAST NIGHT; load/activity signals are read for YESTERDAY (the
     /// most recent full day). See docs/features/healthkit.md.
-    enum Window {
+    nonisolated enum Window {
         /// The reading for the night ending on `asOf`'s morning.
         case lastNight
         /// The total for the previous full calendar day.
@@ -155,7 +157,7 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
 /// One raw reading reduced to a single value at a point in time. Value type; no
 /// HealthKit dependency. For daily-aggregated signals the FETCH layer emits one
 /// `ReadingSample` per day (dated at that day).
-struct ReadingSample: Equatable {
+nonisolated struct ReadingSample: Equatable {
     let value: Double
     let date: Date
 }
@@ -164,15 +166,15 @@ struct ReadingSample: Equatable {
 /// respiratory rate, blood oxygen). `date` is the sample's START date: the reading is taken to happen then, and it
 /// counts toward a night only if that moment lies inside the night's asleep union (`ReadinessLogic.nightValue`).
 /// Value type; no HealthKit dependency.
-struct RawSample: Equatable {
+nonisolated struct RawSample: Equatable {
     let value: Double
     let date: Date
 }
 
 /// One asleep segment (start…end) from sleep analysis. The FETCH layer filters to
-/// asleep states only and hands the raw segments to `ReadinessLogic`, which counts the
+/// asleep states only and hands the raw segments to `ReadinessEngine`; `ReadinessLogic` counts the
 /// asleep time in each 6 PM-to-6 PM SLEEP DAY (`ReadinessLogic.sleepDayAsleepHours`).
-struct SleepSegment: Equatable {
+nonisolated struct SleepSegment: Equatable {
     let start: Date
     let end: Date
 
@@ -193,7 +195,7 @@ enum ReadinessAccessState: Equatable {
 
 /// Exactly the four LOCKED missing-data states (docs/features/healthkit.md #7).
 /// A missing reading is NEVER 0 — absence is a state, not a zero value.
-enum ReadinessDataState: Equatable {
+nonisolated enum ReadinessDataState: Equatable {
     /// (1) value present AND a baseline exists.
     case valueWithBaseline
     /// (2) value present, but < 14 days of history so no baseline yet.
@@ -205,7 +207,7 @@ enum ReadinessDataState: Equatable {
 }
 
 /// Which way of moving from usual is the worse one (`ReadinessSignal.polarity`).
-enum ReadinessPolarity: Equatable {
+nonisolated enum ReadinessPolarity: Equatable {
     /// Below usual is the worse way (sleep, HRV, blood oxygen).
     case lowerIsWorse
     /// Above usual is the worse way (resting heart rate).
@@ -219,7 +221,7 @@ enum ReadinessPolarity: Equatable {
 /// The plain display-state value type produced per signal. DATA ONLY — it carries
 /// no arrow/color/good-bad judgment; the signal's polarity and its deviation from
 /// usual live beside it, in `ReadinessSignal.polarity` and `SignalDeviation`.
-struct SignalDisplayState: Identifiable, Equatable {
+nonisolated struct SignalDisplayState: Identifiable, Equatable {
     let signal: ReadinessSignal
     /// The current reading (nil in states 3 and 4). May legitimately be 0.
     let value: Double?
@@ -248,8 +250,8 @@ struct SignalDisplayState: Identifiable, Equatable {
 /// `SignalDisplayState` (`ReadinessLogic.deviation(from:history:asOf:calendar:)`), so the two never disagree: a
 /// deviation is MEASURED only in display state 1. Every number is nil unless `status == .measured`. No screen
 /// reads it yet.
-struct SignalDeviation: Identifiable, Equatable {
-    enum Status: Equatable {
+nonisolated struct SignalDeviation: Identifiable, Equatable {
+    nonisolated enum Status: Equatable {
         /// State 1, and every number below is finite.
         case measured
         /// State 2: a reading, but fewer than 14 days of history.
@@ -285,7 +287,7 @@ struct SignalDeviation: Identifiable, Equatable {
 /// The way a strain signal moves when the body is under strain (HK16): resting heart rate, respiratory rate and wrist
 /// temperature UP, HRV DOWN. For strain only — it is not the signal's polarity, which the arrow tint reads, so
 /// respiratory rate's and wrist temperature's arrows stay grey.
-enum StrainDirection: Equatable {
+nonisolated enum StrainDirection: Equatable {
     case up
     case down
 }
@@ -293,7 +295,7 @@ enum StrainDirection: Equatable {
 /// One strain signal's last `ReadinessLogic.strainWindowNights` sleep days against its usual (Phase 5.4 slice 3b,
 /// HK16) — built only when the signal can be counted: a baseline and a spread (HK6) and at least
 /// `ReadinessLogic.strainMinimumNights` nights with a reading.
-struct StrainSignalReading: Equatable {
+nonisolated struct StrainSignalReading: Equatable {
     let signal: ReadinessSignal
     let direction: StrainDirection
     /// The mean of its nights' readings in the window, in the signal's unit.
@@ -310,7 +312,7 @@ struct StrainSignalReading: Equatable {
 }
 
 /// The signs-of-strain check over several nights (HK16): every strain signal that could be counted, and which are off.
-struct ReadinessStrain: Equatable {
+nonisolated struct ReadinessStrain: Equatable {
     /// Each strain signal that could be counted, in `ReadinessLogic.strainSignals` order.
     let counted: [StrainSignalReading]
 
@@ -322,7 +324,7 @@ struct ReadinessStrain: Equatable {
     static let none = ReadinessStrain(counted: [])
 }
 
-extension ReadinessSignal {
+nonisolated extension ReadinessSignal {
     /// The way this signal moves under strain (HK16); nil for a signal the strain check doesn't read.
     var strainDirection: StrainDirection? {
         switch self {
@@ -335,7 +337,7 @@ extension ReadinessSignal {
 
 // MARK: - Pure logic
 
-enum ReadinessLogic {
+nonisolated enum ReadinessLogic {
     /// Trailing window and minimum-days floor for the baseline (LOCKED).
     static let baselineWindowDays = 60
     static let baselineMinimumDays = 14
@@ -352,8 +354,8 @@ enum ReadinessLogic {
     /// night-time resting heart rate arrives with the sleep stages.
     static let waitingSignals: Set<ReadinessSignal> = [.sleep, .hrv]
 
-    /// Every signal's CURRENT reading out of its `history` — the one selector `refresh()` uses (PURE): `latest`, over
-    /// the signal's window. "Last night" always means the current sleep day, never yesterday's figure (HK14):
+    /// Every signal's CURRENT reading out of its `history` — the one selector `ReadinessEngine` uses (PURE): `latest`,
+    /// over the signal's window. "Last night" always means the current sleep day, never yesterday's figure (HK14):
     /// - sleep, HRV, respiratory rate, blood oxygen, wrist temperature, resting heart rate: the history point of TODAY's
     ///   sleep day (their histories are per sleep day, dated at the waking day — `sleepHistory`, `nightHistory`,
     ///   `sleepDayHistory`, `ReadinessNightHeartRate.history`); for sleep it equals `lastNightAsleepHours`;

@@ -5,10 +5,11 @@ import HealthKit
 /// Central HealthKit access point for the readiness feature — the FETCH layer.
 ///
 /// **Layering (v2 Phase 2 Stage 2):** this type owns the device-only HealthKit
-/// queries and is intentionally thin — it returns raw samples / reduced values and
-/// hands them to the PURE `ReadinessLogic` (in `Readiness.swift`) for baseline math
-/// and missing-data-state selection. No baseline/state logic lives here, so the math
-/// stays unit-testable without a live Health store.
+/// queries and is intentionally thin — it makes a refresh's reads (raw samples / reduced
+/// values), hands them to `ReadinessEngine`, which works out every figure off the main
+/// thread with the PURE logic (`Readiness.swift`), and sets the observed state from the
+/// results. No baseline/state logic lives here, so the math stays unit-testable without
+/// a live Health store.
 ///
 /// **`@Observable`** (not `ObservableObject`): Stage 2 adds observed state
 /// (`signals`, `lastRefreshed`) that Stage 3's UI will read. `@Observable` also
@@ -41,7 +42,7 @@ final class HealthKitManager {
     /// populated by `refresh()`. In memory only; never persisted.
     private(set) var signals: [SignalDisplayState] = []
 
-    /// Each signal's deviation from its usual, built by `refresh()` from the same local history as `signals`
+    /// Each signal's deviation from its usual, built by `ReadinessEngine` from the same history as `signals`
     /// (`ReadinessLogic.deviation(from:…)`, on each display state). In memory only, never persisted; no view reads
     /// it yet (Phase 5.4 slice 1).
     private(set) var deviations: [SignalDeviation] = []
@@ -222,15 +223,13 @@ final class HealthKitManager {
         heartRatePermission.update(hasRequested: hasRequestedAuthorization, status: status)
     }
 
-    // MARK: - Refresh (orchestration: fetch → pure logic)
+    // MARK: - Refresh (orchestration: fetch → `ReadinessEngine` → observed state)
 
-    /// Fetch every signal and recompute `signals` and `deviations`. Device-only. Each signal's raw
-    /// samples are reduced by the PURE logic — sleep, HRV, respiratory rate, blood oxygen, wrist temperature and
-    /// resting heart rate per 6 PM-to-6 PM sleep day (the night signals: the mean of the samples taken while asleep;
-    /// resting heart rate: the lowest 30-minute mean within one stretch of sleep), the three load signals as daily
-    /// values — and `ReadinessLogic.currentReading` picks each current reading; then `ReadinessLogic.displayState(...)`
-    /// selects the baseline and state, and `ReadinessLogic.deviation(from:...)` builds the deviation on that state from
-    /// the same history. This persists nothing (the daily readiness history is written after a refresh by the shared
+    /// Fetch every signal and recompute `signals`, `deviations`, `strain` and `trends`. Device-only. The reads are made
+    /// here, one after another; `ReadinessEngine` then works out every figure from them off the main thread — sleep, HRV,
+    /// respiratory rate, blood oxygen, wrist temperature and resting heart rate per 6 PM-to-6 PM sleep day, the three
+    /// load signals as daily values — and the results are set together, back on the main actor.
+    /// This persists nothing (the daily readiness history is written after a refresh by the shared
     /// record-writing step, `ReadinessRefresh`, through `ReadinessHistoryStore` — HK10). The clock is the gate's
     /// (`RefreshGate`, `Date()`): a call made while another is still running returns at once, and its refresh runs
     /// once that one ends, as of THEN.
@@ -272,58 +271,27 @@ final class HealthKitManager {
         // One sleep read, shared: sleep's own figures, the asleep union each night signal is averaged inside, and the
         // per-night spans the heart-rate read is bounded to.
         let asleepSegments = await fetchAsleepSegments(asOf: asOf, calendar: calendar)
-
-        var results: [SignalDisplayState] = []
-        var deviationResults: [SignalDeviation] = []
-        var strainHistories: [ReadinessSignal: [ReadingSample]] = [:]
-        for signal in ReadinessSignal.allCases {
-            let history: [ReadingSample]
-            var needsSleepTracking = false
-            switch signal {
-            case .sleep:
-                history = ReadinessLogic.sleepHistory(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
-            case .hrv, .respiratoryRate, .bloodOxygen:
-                let samples = await fetchRawSamples(for: signal, asOf: asOf, calendar: calendar)
-                history = ReadinessLogic.nightHistory(samples: samples, asleepSegments: asleepSegments,
-                                                      asOf: asOf, calendar: calendar)
-                needsSleepTracking = ReadinessLogic.needsSleepTracking(signal: signal, samples: samples,
-                                                                       asleepSegments: asleepSegments,
-                                                                       asOf: asOf, calendar: calendar)
-            case .wristTemperature:
-                let samples = await fetchRawSamples(for: signal, asOf: asOf, calendar: calendar)
-                history = ReadinessLogic.sleepDayHistory(samples: samples, asOf: asOf, calendar: calendar)
-            case .restingHeartRate:
-                // The night-time resting heart rate (HK14 as amended 2026-11-08), from heart rate read only while asleep.
-                let intervals = ReadinessNightHeartRate.readIntervals(asleepSegments: asleepSegments,
+        let hrv = await fetchRawSamples(for: .hrv, asOf: asOf, calendar: calendar)
+        let heartRateSpans = await ReadinessEngine.heartRateReadSpans(asleepSegments: asleepSegments,
                                                                       asOf: asOf, calendar: calendar)
-                let samples = await fetchHeartRateSamples(in: intervals)
-                history = ReadinessNightHeartRate.history(samples: samples, asleepSegments: asleepSegments,
-                                                          asOf: asOf, calendar: calendar)
-            case .activeEnergy, .exerciseTime, .steps:
-                history = await fetchDailyHistory(for: signal, asOf: asOf, calendar: calendar)
-            }
-            if signal.strainDirection != nil { strainHistories[signal] = history }
-            let latest = ReadinessLogic.currentReading(for: signal, history: history, asOf: asOf, calendar: calendar)
+        let heartRate = await fetchHeartRateSamples(in: heartRateSpans)
+        let respiratoryRate = await fetchRawSamples(for: .respiratoryRate, asOf: asOf, calendar: calendar)
+        let wristTemperature = await fetchRawSamples(for: .wristTemperature, asOf: asOf, calendar: calendar)
+        let activeEnergy = await fetchDailyHistory(for: .activeEnergy, asOf: asOf, calendar: calendar)
+        let exerciseTime = await fetchDailyHistory(for: .exerciseTime, asOf: asOf, calendar: calendar)
+        let bloodOxygen = await fetchRawSamples(for: .bloodOxygen, asOf: asOf, calendar: calendar)
+        let steps = await fetchDailyHistory(for: .steps, asOf: asOf, calendar: calendar)
 
-            let display = ReadinessLogic.displayState(
-                signal: signal,
-                latest: latest,
-                history: history,
-                asOf: asOf,
-                calendar: calendar,
-                needsSleepTracking: needsSleepTracking
-            )
-            results.append(display)
-            deviationResults.append(
-                ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: calendar)
-            )
-        }
+        let reads = ReadinessReads(asleepSegments: asleepSegments, hrv: hrv, respiratoryRate: respiratoryRate,
+                                   bloodOxygen: bloodOxygen, wristTemperature: wristTemperature, heartRate: heartRate,
+                                   activeEnergy: activeEnergy, exerciseTime: exerciseTime, steps: steps)
+        let results = await ReadinessEngine.results(from: reads, asOf: asOf, calendar: calendar)
 
-        signals = results
-        deviations = deviationResults
-        strain = ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar)
-        trends = ReadinessRubric.trends(hrv: strainHistories[.hrv], restingHeartRate: strainHistories[.restingHeartRate],
-                                        asOf: asOf, calendar: calendar)
+        // Set together, with no suspension point between them, so no screen sees one refresh's figures beside another's.
+        signals = results.signals
+        deviations = results.deviations
+        strain = results.strain
+        trends = results.trends
         lastRefreshed = asOf
     }
 

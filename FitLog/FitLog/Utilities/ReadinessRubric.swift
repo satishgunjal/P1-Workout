@@ -16,7 +16,7 @@ import Foundation
 // the arrow tint reads `countsWorse` (`ReadinessArrowTint`).
 
 /// Resting heart rate's tier for one night, from Δ in whole bpm.
-enum RestingHeartRateTier: Equatable {
+nonisolated enum RestingHeartRateTier: Equatable {
     case wellUp
     case up
     case slightlyUp
@@ -25,7 +25,7 @@ enum RestingHeartRateTier: Equatable {
 }
 
 /// HRV's tier for one night, from P, its whole-percent drop.
-enum HRVTier: Equatable {
+nonisolated enum HRVTier: Equatable {
     case low
     case slightlyLow
     case normal
@@ -33,7 +33,7 @@ enum HRVTier: Equatable {
 
 /// HRV over the last week against its usual: the mean of the night values of the last
 /// `ReadinessRubric.hrvWeekNights` sleep days, ending last night.
-struct HRVWeekTrend: Equatable {
+nonisolated struct HRVWeekTrend: Equatable {
     /// The mean of the nights with a value, in ms.
     let mean: Double
     /// How many of the sleep days had a value.
@@ -48,7 +48,7 @@ struct HRVWeekTrend: Equatable {
 }
 
 /// Resting heart rate over the last days against its usual, on the exact values.
-struct RestingHeartRateRise: Equatable {
+nonisolated struct RestingHeartRateRise: Equatable {
     /// The mean of the night values (F3) over the last `ReadinessRubric.risingMeanDays` sleep days, in bpm.
     let mean: Double
     /// How many of those days had a value.
@@ -69,14 +69,14 @@ struct RestingHeartRateRise: Equatable {
 
 /// What the rubric reads from the HISTORIES rather than last night alone — the HRV week trend and resting heart rate
 /// rising. Computed by `ReadinessRubric.trends` from the same histories a refresh builds; nil where it can't be.
-struct ReadinessTrends: Equatable {
+nonisolated struct ReadinessTrends: Equatable {
     let hrvWeek: HRVWeekTrend?
     let restingHeartRateRise: RestingHeartRateRise?
 
     static let none = ReadinessTrends(hrvWeek: nil, restingHeartRateRise: nil)
 }
 
-enum ReadinessRubric {
+nonisolated enum ReadinessRubric {
     // Resting heart rate, in whole bpm above (+) or below (−) usual.
     static let restingWellUpDelta = 10
     static let restingUpDelta = 5
