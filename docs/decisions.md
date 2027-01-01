@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — speed-health-coach-tabs, slice 3: a Health reading less than five minutes old, or a read still running, serves Today, the Readiness detail and Settings](#2027-01-02--speed-health-coach-tabs-slice-3-a-health-reading-less-than-five-minutes-old-or-a-read-still-running-serves-today-the-readiness-detail-and-settings)
 - [2027-01-01 — speed-health-coach-tabs, slice 2: each night's asleep stretches are built once per refresh, and a night's value is found in that night's samples](#2027-01-01--speed-health-coach-tabs-slice-2-each-nights-asleep-stretches-are-built-once-per-refresh-and-a-nights-value-is-found-in-that-nights-samples)
 - [2027-01-01 — Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again](#2027-01-01--speed-the-health-calculation-off-the-main-thread-coach-builds-the-newest-20-exchanges-the-tabs-are-not-set-up-again)
 - [2027-01-01 — trust-fixes, slice 8: a debug switch fails the next save once, on purpose](#2027-01-01--trust-fixes-slice-8-a-debug-switch-fails-the-next-save-once-on-purpose)
@@ -495,7 +496,32 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 474 entries -->
+<!-- index: 475 entries -->
+
+---
+
+## 2027-01-02 — speed-health-coach-tabs, slice 3: a Health reading less than five minutes old, or a read still running, serves Today, the Readiness detail and Settings
+WHY: slice 3 of 6 of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs). The operator's decisions are in the 2027-01-01 entry "Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again", below. That entry and slice 2's are not changed: this log is append-only, so slice 3's facts stand here. This slice builds that entry's DECISION (2): a Health reading counts as fresh for 5 minutes, never for a read he starts himself, for a waiting card or for a changed day. Built in 893bca0.
+BUILT — SLICE 3 (893bca0): a Health reading less than 5 minutes old, or a read still running, serves Today, the Readiness detail and Settings, so the three Health reads of one launch become one.
+- (1) `ReadinessFreshness` (`Utilities/ReadinessFreshness.swift`, new) is one pure rule that answers skip or read. The 5 minutes stand once, in `ReadinessFreshness.window`; at exactly 5 minutes it reads.
+- (2) Which requests are passive: `ReadinessRefreshTrigger.isPassive` names Today appearing, Today's return to the foreground and the detail appearing. Settings' request on appearing asks the same rule.
+- (3) Always read: pull to refresh; the Refresh button; the read after the Health primer; every read Coach starts; a card waiting for last night's data; another calendar day, or a 6 PM between; the first request of a launch.
+- (4) A skipped request changes nothing on screen and writes no day record. Today still reads its training load.
+- (5) The clocks the rule reads (of the read running, and of the last read, with its finish) are kept in memory only. `HealthKitManager.refresh` sets them around every read. `docs/features/healthkit.md` follows.
+CHOSEN IN THE BUILD, and why:
+- (1) Where two sentences of the feature file (not in the repository) meet, "never skipped" wins: a waiting card's request reads also while another read runs. It is queued behind that read.
+- (2) In the UI-test fixture only the waiting question is asked on the fixture's 08:00 clock, because a waiting card stops waiting at noon and the UI test must hold at any hour. The read's age and day are real time there too.
+- (3) The fixture's held refresh no longer ends when the screen that started it closes, as a real Health read does not. Without that, a Settings screen that reads could not turn the test RED.
+THE TESTS: the new unit test class `SpeedReadinessFreshnessTests` (5 tests) and the new UI test class `SpeedReadinessFreshUITests` (3 tests). One old test changed, as approved: `ReadinessScreenshotTests.testDetailRefreshing_spinnerInPlaceOfTheArrow` taps Refresh first; its picture was not retaken. The gate PASS (with warnings), with the UI test classes of the slice's change: the feature's full gate is the last slice's. Eleven plants RED. No schema change.
+REVIEW: nothing blocking. Two doubts about approved decisions of the feature file: R1 about decision 9 (f962), R2 about decision 8 (f963). Two small follow-ups: R3, the phone's clock set back (f958), and R4, the fixture's 08:00 for the waiting question (f959). All four stand in `docs/roadmap.md`, word for word. The code follows the approved decisions; both doubts wait for the operator.
+KNOWN:
+- (1) The two "no spinner" UI tests would fail if 6 PM or midnight fell between their launch and the opening of the detail.
+- (2) No test reaches `HealthKitManager.refresh()` with a live Health store. That `performRefresh` hands its reads to the engine, and that three requests at a launch start one read, are read by the review and tried on the phone only. It is roadmap (f960).
+ALSO RECORDED:
+- (1) Slices 1 to 3 of 6 are done; slices 4 to 6 follow. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked built only at the last slice.
+- (2) New roadmap follow-ups: (f958) and (f959), from this slice's review; (f960), what no test reaches; (f961), that the 5 minutes are the operator's first choice and a larger window is his to take; (f962) and (f963), the review's two doubts about approved decisions, for the operator. (f964) stays free.
+- (3) Roadmap follow-ups (jh) and (hk) each have a note from this slice; both stay open.
+- (4) Nothing is added to `docs/device-signoff.md`: the feature's phone items come with the last slice.
 
 ---
 

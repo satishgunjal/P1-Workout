@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f957)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f963)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f958)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f964)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -731,7 +731,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   `docs/features/healthkit.md`. (found 2026-11-01)
 - (jh) Small (scored 1–2 each): a failed last save before 6 PM loses that day's record; one invalid number fails the
   whole day's save; after an overnight resume the strip can briefly treat yesterday as today; the UI-test seed
-  re-implements the writer; every refresh saves even when nothing changed. Owner: `docs/features/healthkit.md`. (found 2026-11-01)
+  re-implements the writer; every refresh saves even when nothing changed. Owner: `docs/features/healthkit.md`.
+  Noted 2027-01-02 (893bca0, slice 3 of the Speed feature): a skipped request writes no record; a read that ran still
+  saves when nothing changed. (found 2026-11-01)
 - (iu) Rounding can make a strain line read "averaging 55 bpm …, usual 55" while saying it's up (code review, scored 6).
   For heart rate that is fixed: it counts only at 2 beats or more over usual (rule version 2, 2026-11-05), so the two
   whole numbers always differ (checked in the code 2026-12-31). Open: HRV has no such minimum, so its line can show the
@@ -1097,7 +1099,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   `docs/features/healthkit.md`.
   Its first half, "build the per-day asleep unions once, not per signal", is closed (2027-01-01, 0802365, slice 2 of
   the Speed feature): the per-day asleep stretches are built once per refresh. (found 2026-10-27)
-- (hk) `loadSetRows` fetches every set in the store. Owner: `docs/metrics.md`. (found 2026-10-25)
+- (hk) `loadSetRows` fetches every set in the store. Owner: `docs/metrics.md`.
+  Noted 2027-01-02 (893bca0, slice 3 of the Speed feature): Today still reads its training load, every set of the store,
+  on the main actor at each appearing, also when the Health read is skipped. (found 2026-10-25)
 - (dp) LOW — if the container isn't ready at startup, the `.complete` re-protection pass now runs all the same: that
   part is fixed, it stands outside the store check (`FitLogApp.swift:303`, checked in the code 2026-12-31). Open: the
   startup order relies on behaviour Apple doesn't document (the App value's properties initialised before
@@ -1367,6 +1371,19 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   progress is kept … and no question is asked"), which the operator approved. The build does what the decision orders, so
   this is no fault of the build: the fix needs a new decision of the operator's, in a feature design. Kept by the
   operator for after the Speed feature. Owner: `docs/features/voice-notes.md`. (found 2027-01-01)
+- (f958) FitLog/FitLog/Utilities/ReadinessFreshness.swift — If the phone's clock is set back after a read, the age is negative and counts as fresh, so passive requests are skipped until the clock catches up with the read plus 5 minutes, or the day changes. Decision 7 orders a skip only when the read finished 'less than 5 minutes ago', which a finish in the future did not. Pull to refresh and the Refresh button still read. (score 2) Owner: `docs/features/healthkit.md`. (found 2027-01-02)
+- (f959) FitLog/FitLog/Utilities/ReadinessFreshness.swift — With the UI-test fixture the waiting question is asked at the fixture's 08:00, not as of now. Decision 8(d) says 'asked as of now' and decision 10 says the fixture's 08:00 is not used for the rule. It exists only in DEBUG simulator builds, so no user meets it. The reason is written in the code and in healthkit.md: the waiting test must pass after noon too. The effect is that the UI test does not exercise the as-of-now question; the unit test testLeftCardWaiting_asOfNow does. (score 1) Owner: `docs/features/healthkit.md`. (found 2027-01-02)
+- (f960) No test reaches `HealthKitManager.refresh()` with a live Health store: that `performRefresh` hands its reads to
+  the engine, and that three requests at a launch start one read, are read by the review and tried on the phone only.
+  From the Speed feature file, slice 3. HOW OFTEN 2 × HOW BAD 2. (score 4) Owner: `docs/features/healthkit.md`.
+  (found 2027-01-02)
+- (f961) The 5 minutes of the freshness rule (`ReadinessFreshness.window`) are the operator's first choice. He weighed
+  30 minutes; a larger window is his to take after some mornings with this one. From the Speed feature file, slice 3.
+  Unscored, for the operator. Owner: `docs/features/healthkit.md`. (found 2027-01-02)
+- (f962) FitLog/FitLog/Utilities/ReadinessRefresh.swift — Doubt about decision 9 (a skipped request writes no day record). A read that never writes a record (the detail screen's on appearing, Settings', Coach's) now serves Today's next passive request, so the record Today used to write is not written. Realistic case: in the morning Today reads 'Waiting for last night's data' and records 'waiting'. The user taps the card, the detail screen's own read finds the synced night and shows a verdict. The user goes back to Today within 5 minutes: the card no longer waits, so the request is skipped and the stored record stays 'waiting'. If Today makes no further read before 6 PM, that day is final in 'Last 7 days' and in Coach's history with the wrong outcome (or with no record, when a Coach read came first). Before this slice Today's own read wrote it. Any later Today read before 6 PM repairs it. Nothing already stored is deleted, so data_loss is false.
+  A doubt about an approved decision of the feature speed-health-coach-tabs, for the operator. From the review of slice 3, finding R3-1:R1: no data loss, HOW OFTEN 2 × HOW BAD 5. (score 10) Owner: `docs/features/healthkit.md`. (found 2027-01-01)
+- (f963) FitLog/FitLog/Utilities/ReadinessFreshness.swift — Doubt about decision 8 (the list of what is never skipped): a last read that left the access state OFF is not on it. The card says 'Health access is off. Turn it on in Settings > ...' and its tap opens iOS Settings. A user who turns access on and comes back within 5 minutes of the last read gets a skipped foreground request, so the card still says access is off although they just fixed it. Settings' Apple Health row also stays 'Off', and that screen has no refresh of its own. Pulling Today down, or waiting out the 5 minutes, fixes it. Before this slice the return to the foreground read at once.
+  A doubt about an approved decision of the feature speed-health-coach-tabs, for the operator. From the review of slice 3, finding R3-1:R2: no data loss, HOW OFTEN 2 × HOW BAD 4. (score 8) Owner: `docs/features/healthkit.md`. (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 
