@@ -108,7 +108,6 @@ struct ActiveWorkoutView: View {
     @State private var player = VoiceNotePlayer()
     @State private var pendingTranscript: VoiceNoteCapture.ReplaceQuestion? = nil
     @State private var showReplaceConfirm = false
-    @State private var showMicDeniedAlert = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var restPulse = false
 
@@ -185,7 +184,7 @@ struct ActiveWorkoutView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish") { player.stop(); flushAllNotes(); showFinishSheet = true }
+                    Button("Finish") { player.stop(); flushAllNotes(); voiceNotes.finishScreenOpens(); showFinishSheet = true }
                         .fontWeight(.semibold)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -232,7 +231,7 @@ struct ActiveWorkoutView: View {
             } message: { _ in
                 Text("This set already has a note. Replace it with the transcription?")
             }
-            .alert("Microphone access needed", isPresented: $showMicDeniedAlert) {
+            .alert("Microphone access needed", isPresented: $voiceNotes.microphoneNeeded) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(SettingsDirectionsCopy.microphoneOff)
@@ -284,9 +283,12 @@ struct ActiveWorkoutView: View {
                     selectExercise(first, clearRest: false)
                 }
             }
-            // Stop-on-leave: playback must never outlive the screen that owns it.
+            // Stop-on-leave: playback must never outlive the screen that owns it; a running recording is kept.
             .onChange(of: currentVariationKey) { _, _ in player.stop() }   // variation/exercise switch
-            .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }  // backgrounding
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { player.stop() }
+                voiceNotes.appMoved(to: phase)   // only the background stops a recording, and keeps it
+            }
             .onDisappear { player.stop(); voiceNotes.loggerWentAway() }   // view teardown
         }
     }
@@ -1414,13 +1416,10 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Voice notes (the capture itself is `VoiceNoteCapture`)
 
-    /// Start (or re-record) a voice note on the card of `vk`, the exercise fixed at the tap. Mic denied → mic-needed alert.
+    /// Start (or re-record) a voice note on the card of `vk`, the exercise fixed at the tap.
     private func startVoiceRecording(for vk: String) {
         let card = VoiceNoteCapture.Card(sessionID: session.id, exerciseID: selectedExerciseID, variationKey: vk)
-        Task {
-            let ok = await voiceNotes.startRecording(on: card, in: modelContext)
-            if !ok { showMicDeniedAlert = true }
-        }
+        Task { await voiceNotes.startRecording(on: card, in: modelContext) }
     }
 
     /// What the capture needs of this screen's note state (LG15), held only while the logger is on screen.

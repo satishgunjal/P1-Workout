@@ -278,14 +278,25 @@ Original, verbatim:
 
 *formerly "Session-level voice note (v7)" — Discard cleanup (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-17 by operator decision (wording approved)*
 
-**VN19**
+**VN19** *(Amended 2027-01-01, operator-approved; original kept below.)*
 
-**Stop-on-leave (LOCKED):** a NEW `.onDisappear` on `FinishWorkoutSheet` stops recording AND
-  playback — fires on finish, discard, AND cancel — plus `onChange(scenePhase)` for backgrounding.
+**Stop-on-leave (LOCKED):** `FinishWorkoutSheet` never leaves a recorder or a player running behind it.
+  PLAYBACK stops when the sheet disappears — on finish, discard AND cancel — and when the app is no longer
+  active, as before. A RECORDING in progress is stopped too, and what happens to it depends on how the user
+  left: Save Workout stops it and KEEPS it — it is stored and saved with the workout; the app going to the
+  BACKGROUND stops it and keeps what was recorded; the app merely becoming inactive (Control Center, a
+  notification banner) leaves it running; Cancel and Discard stop it and drop it.
   Independent of `session.status`; does NOT touch the 2026-07-27 black-screen dismissal machinery
   (`onEnded`/`workoutEnded`/`activeSessions.isEmpty`).
 
-*formerly "Session-level voice note (v7)" — Stop-on-leave (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+Original, verbatim:
+
+> **Stop-on-leave (LOCKED):** a NEW `.onDisappear` on `FinishWorkoutSheet` stops recording AND
+>   playback — fires on finish, discard, AND cancel — plus `onChange(scenePhase)` for backgrounding.
+>   Independent of `session.status`; does NOT touch the 2026-07-27 black-screen dismissal machinery
+>   (`onEnded`/`workoutEnded`/`activeSessions.isEmpty`).
+
+*formerly "Session-level voice note (v7)" — Stop-on-leave (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2027-01-01 by operator decision (wording approved)*
 
 **VN20**
 
@@ -313,13 +324,35 @@ Original, verbatim:
 Each variation card's note area has a control row (`VoiceNoteControlRow`, keyed by the variation key): **Record**; while
 recording, **Stop** with a running timer and a red dot; "Transcribing…"; with audio, **Play/Pause** with the duration and
 **Re-record**; with the file missing, "Audio unavailable" and **Re-record** (VN13). Other cards' Record is disabled while
-one card records. The first Record asks for the microphone, then speech recognition (VN7); with the microphone denied
-nothing records and "Microphone access needed" appears. `VoiceNoteRecorder` records AAC `.m4a`, mono, 44.1 kHz, medium
-quality, to `tmp/<UUID>.m4a` (VN9), with a 0.2 s timer.
+one card records. The first Record asks for the microphone, then speech recognition (VN7). `VoiceNoteRecorder` records
+AAC `.m4a`, mono, 44.1 kHz, medium quality, to `tmp/<UUID>.m4a` (VN9), with a 0.2 s timer.
+
+**What a start comes to** (`VoiceNoteRecorder.StartOutcome`; the logger and the finish screen alike, through
+`VoiceNoteCaptureShared.startRecording`):
+- **Started** — it records, and a "Couldn't start the recording …" message still showing goes.
+- **The microphone is not allowed** — nothing records and the "Microphone access needed" alert appears (the capture's
+  `microphoneNeeded`); no message.
+- **Busy** — a recording is running, or one is being transcribed: nothing happens, no alert and no message.
+- **Failed for any other reason** (the audio session or the recorder could not start) — nothing records and "Couldn't
+  start the recording — please try again" appears; no alert. The error itself is in the `[FitLog] ⚠️` log.
+
+The user can leave while a start is still asking for the permissions. A start that finishes when the logger no longer
+shows that workout and exercise (or the finish screen is no longer open) is dropped at once with `cancel()` — nothing was
+said yet — so no recorder runs on unseen.
 
 **Whose recording it is.** `VoiceNoteCapture` takes the card whose Record was tapped — the workout, the exercise and the
 variation key, fixed at the tap — and keeps it for that recording. The exercise shown at Stop or later never decides the
 note. A start the recorder refuses leaves the card of a running recording alone.
+
+**Leaving while it records** is a Stop at that moment: the recording is stopped and KEPT, in the same one synchronous
+call as at Stop (below), on the card its Record was tapped on.
+- **Stopped and kept:** Close; Finish, before the finish screen opens (the logger stays shown under it); another exercise,
+  from the picker or "Next in routine" (kept first, then the other exercise counts as shown); the logger disappearing in
+  any other way; the app going to the background.
+- **Runs on:** a variation change within the exercise; the same exercise picked again; the app merely becoming inactive
+  (Control Center, a notification banner).
+
+With no recording running, none of these does anything. A recording that can't be stored on leaving says so as at Stop.
 
 **At Stop**, in ONE synchronous call, before anything is transcribed: (1) the recorder stops and hands over the temp file
 and the duration, and holds no file any more; (2) `attachRecording` looks the card's note up in the context (a note not
@@ -376,7 +409,8 @@ Files: `Views/VoiceNoteCapture.swift` (`VoiceNoteCapture`, `attachRecording`, `V
 ### Playback and stopping
 `VoiceNotePlayer.toggle(key:url:)` plays, pauses, or stops one note to start another; each screen (the logger, the
 finish sheet, session detail) holds one player, so notes on a screen never overlap (VN11). The logger stops playback on a
-variation or exercise change, on leaving the foreground, on Close and Finish, and on disappearing (VN12).
+variation or exercise change, on leaving the foreground, on Close and Finish, and on disappearing (VN12). That is playback
+only: what a leave does to a recording in progress is in "Recording in the logger" and "The session note".
 Files: `Views/VoiceNotePlayer.swift`, `Views/ActiveWorkoutView.swift`.
 
 ### Storage, the funnel and the sweep
@@ -563,7 +597,9 @@ Files: `Agent/WriteCommandExecutor.swift`, `Views/ActiveWorkoutView.swift`.
 
 ### The recording temp
 A temp is created by `startRecording`. At Stop the recorder hands it over and it is moved into `VoiceNotes/` at once, before
-the transcription, which reads the stored file. `cancel()` deletes the temp of a recording IN PROGRESS; after Stop the
+the transcription, which reads the stored file; a leave that keeps the recording is such a Stop. `cancel()` deletes the
+temp of a recording IN PROGRESS — called only when the finish screen goes away without keeping it (Cancel, a swipe down,
+Discard) and for a start that finished after its screen had left; after Stop the
 recorder holds no file, so `cancel()` deletes nothing and "Transcribing…" goes on. So a temp left in `tmp/` is an orphan
 only if the app died while recording, or if placing it failed and it was kept as possibly the only copy; the launch temp
 sweep (`TempFileSweeper`) deletes it, and only if it was last modified before launch, so a live recording is never
@@ -576,6 +612,17 @@ control row, keyed by `session.id.uuidString`. At Stop, before any transcription
 recording at `VoiceNotes/<session.id>.m4a` and the capture holds its name and duration from that moment; nothing is written
 to the workout yet. Save persists `audioPath` and `durationSec` with the note through `finishSession` (VN17) — also while
 the card still says "Transcribing…". When the file can't be stored, the earlier take, its name and its duration stay.
+What a start comes to is as in the logger ("Recording in the logger").
+
+**Leaving while it records** (VN19):
+- **Save Workout** ("Finish anyway" included) stops and stores it first (`recordingToSave()`), then saves the workout with
+  it. If it can't be stored, "Couldn't save the recording — please try again" appears and the workout is saved with the
+  earlier take, or with none. After a Save Workout that failed, the recording is still held for the second try.
+- **The app going to the background** stops and stores it, held for Save as after a Stop; the workout is not written.
+- **The app merely becoming inactive** (Control Center, a notification banner) leaves it running.
+- **Cancel, a swipe down and Discard Workout** stop it and drop it: its temp file is deleted and nothing is stored. A
+  Discard that failed leaves the screen open and the recording running.
+
 Where the transcript goes:
 - **The screen is open** (also after a Save Workout that failed): an empty field is filled, a field with text gets "Replace
   note text?"; nothing is stored until Save.
@@ -584,10 +631,9 @@ Where the transcript goes:
   save the note — please try again". A workout that is gone gets nothing.
 - **After Cancel, a swipe down or Discard Workout:** it is dropped.
 
-Cancel persists nothing, so the moved file has no owner
+Cancel persists nothing, so the file of a recording already stopped has no owner
 until the next orphan sweep. Discard deletes the session through `deleteSession`, which removes the file once its save has succeeded (VN18). The
-sheet cancels a recording in progress and stops playback on disappearing and on leaving the foreground (VN19); a recording
-already stopped is stored and stays. The note field's
+sheet stops playback on Cancel, on disappearing and on leaving the foreground (VN19). The note field's
 keyboard dismisses by scrolling or with "Done"; a tap-outside gesture was deliberately NOT added — a full-sheet tap
 swallows the Save and Discard taps and breaks `DiscardWorkoutUITests`. A session note counts as present when it has text or audio (VN20).
 Files: `Views/VoiceNoteCaptureSession.swift`, `Views/VoiceNoteCaptureShared.swift`, `Views/FinishWorkoutSheet.swift`,
@@ -633,9 +679,29 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   Replace → `testTranscriptSaveFails_…`, `testReplace_…`, `testAfterSave_transcriptSaveFails_…`.
 - **A failed save of the recording leaves no half-made note**, also after a later save → `VoiceNoteCaptureLoggerTests`
   (`testAttachSaveFails_…`, `testAttachSaveFailsAfterPendingChangesProcessed_…`).
+- **A recording in progress is kept when the user leaves, and only Cancel and Discard drop it** (VN19) →
+  `VoiceNoteCaptureLeavingTests`: the logger's Close or going away, Finish, another exercise and the background
+  (`testLogger_closeOrGoingAway_…`, `testLogger_finish_…`, `testLogger_anotherExercise_…`, `testLogger_background_…`), each
+  kept at once, before any transcription answers; the same exercise again and a merely inactive app leave it recording
+  (`testLogger_sameExerciseAgain_…`, `testLogger_inactive_…`); nothing without a recording, and the message when it can't
+  be stored (`testLogger_leavingWithoutARecording_…`, `testLogger_leaving_whenTheFileCantBeStored_saysSo`); the finish
+  screen's Save Workout, also after a failed one, and the background (`testFinishScreen_saveWorkout_…`,
+  `testFinishScreen_aFailedSaveWorkout_…`, `testFinishScreen_background_…`, `testFinishScreen_inactive_…`); Cancel and
+  Discard (`testFinishScreen_cancel_…`, `testFinishScreen_discard_…`). Keep the stop BEFORE the logger counts as gone or as
+  showing the other exercise.
+- **A start that finishes after the user left records nothing** → `VoiceNoteCaptureLeavingTests`
+  (`testLogger_aStartThatFinishesAfterTheLoggerLeft_recordsNothing`,
+  `testFinishScreen_aStartThatFinishesAfterTheScreenLeft_recordsNothing`).
+- **A start that did not work says the real reason** — the alert only for the microphone, the message only for another
+  failure, neither while busy; a start that works takes only its own message away → `VoiceNoteCaptureStartTests`
+  (`…_microphoneNotAllowed_…`, `…_failedForAnotherReason_…`, `…_busy_…`, `…_aStartThatWorks_…`, for both captures). The
+  REAL recorder's four outcomes, and that a refused speech recognition never blocks a recording (VN7), through the
+  recorder's own seam, its init's arguments → `testRealRecorder_…` there.
 - **The views' own wiring of the captures** — when the logger and the finish screen say they appeared, which exercise is
-  shown, that they saved or went away; the alert; the control row — → NO GUARD (view code, read in review). That the REAL
-  recorder hands its file over at Stop and holds it no longer → NO GUARD (it needs a microphone; device-only).
+  shown, that Finish was tapped, that the app moved, that they saved or went away; that Save Workout saves
+  `recordingToSave()`; the alert bound to `microphoneNeeded`; the control row — → NO GUARD (view code, read in review).
+  That the REAL recorder opens the audio session and records, hands its file over at Stop and holds it no longer → NO
+  GUARD (it needs a microphone; device-only).
 - **The recognition request is on-device with partials off** (VN8). → `VoiceNoteRecorderTests`.
 - **The empty-note rule** (VN5). → `NoteClearRuleTests`.
 - **Missing or invalid audio shows "Audio unavailable"; session audio plays like a note's** (VN13, VN21). →
@@ -734,8 +800,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The delete funnel and the real-folder calls (`deleteAudio(forId:)`, `sweepOrphans(context:)`, `reprotectAll()`)**
   (VN4, VN6). → NO GUARD: `VoiceNoteStore.directory()` is not injectable, so no test touches the real files; these were
   device-verified (Phase 2b sign-off, 2026-10-12). Any change to a removal path must be re-verified on the device.
-- **Permissions, recording, transcription, playback and stop-on-leave on a real phone** (VN7–VN12, VN19). → NO GUARD;
-  device-only (Phase 2b sign-off).
+- **The permission prompts, the microphone, transcription, playback and stop-on-leave on a real phone** (VN7–VN12, VN19).
+  → NO GUARD; device-only (Phase 2b sign-off). What the captures decide on a leave and on a start is guarded above.
 - **The recording temp is swept only when older than launch** → `TempFileSweeperTests`.
 - **The backup, restore, import and delete tests never touch the real recordings folder** ((ga)). Unit tests run
   inside the app, so `VoiceNoteStore.directory()` is the app's real `VoiceNotes/` — on a phone, the user's. Those tests
@@ -751,9 +817,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- The logger never cancels a recording in progress when it disappears or leaves the foreground (it stops only playback;
-  the finish sheet does cancel). And a recognizer that returns neither a final result nor an error would leave the card
-  "Transcribing…" — not seen on a device. → roadmap: (cx)
+- A recognizer that returns neither a final result nor an error would leave the card at "Transcribing…" — not seen on a
+  device. → roadmap: (cx)
 - After an interrupted UNDO (the app killed while the undo puts its recordings in place), the undo's source snapshot
   is still on disk but is no longer the one Undo picks: the undo's own newer safety copy is, so a second Undo restores
   that and then prunes the source snapshot. A recording the killed undo hadn't yet put in place has no way back

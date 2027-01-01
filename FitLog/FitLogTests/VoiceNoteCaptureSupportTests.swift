@@ -2,8 +2,8 @@ import XCTest
 import SwiftData
 @testable import FitLog
 
-// The stand-ins `VoiceNoteCaptureLoggerTests` and `VoiceNoteCaptureSessionTests` share. No microphone, no speech
-// recognition, no real recordings folder; every figure and text is invented.
+// The stand-ins the `VoiceNoteCapture…Tests` classes share. No microphone, no speech recognition, no real recordings
+// folder; every figure and text is invented.
 
 /// A recorder with the real one's phases. A start writes a real temp file with known bytes; Stop hands it over and the
 /// recorder holds it no longer; `cancel()` deletes only a file it still holds.
@@ -17,20 +17,29 @@ final class StandInRecorder: VoiceNoteRecording {
     var duration = 7.5
     /// The file handed over by the last Stop.
     private(set) var handedOver: URL?
+    /// The temp file the last start made, also after it was handed over or deleted.
+    private(set) var lastTemp: URL?
+    /// Set: the next starts of an idle recorder return it and record nothing.
+    var refusal: VoiceNoteRecorder.StartOutcome?
+    /// Runs inside a start, just after the recording began and before the start returns.
+    var onStart: (@MainActor () -> Void)?
 
     private let folder: URL
     private var tempURL: URL?
 
     init(folder: URL) { self.folder = folder }
 
-    func startRecording(for key: String) async -> Bool {
-        guard phase == .idle else { return false }
+    func startRecording(for key: String) async -> VoiceNoteRecorder.StartOutcome {
+        guard phase == .idle else { return .busy }
+        if let refusal { return refusal }
         let url = folder.appendingPathComponent(UUID().uuidString + ".m4a")
-        do { try bytes.write(to: url) } catch { return false }
+        do { try bytes.write(to: url) } catch { return .failed }
         tempURL = url
+        lastTemp = url
         activeKey = key
         phase = .recording
-        return true
+        onStart?()
+        return .started
     }
 
     func stopRecording() -> VoiceNoteRecorder.Recording? {

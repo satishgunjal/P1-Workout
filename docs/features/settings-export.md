@@ -614,8 +614,7 @@ FitLog shows a failure one of two ways — and the iCloud backup a third, in its
   `restEndsAt`) logs only (SE3). The one home of the texts is `FailureText` (`Utilities/FailureText.swift`): twenty
   constants, each naming the action that failed ("Couldn't save the set — please try again", "Couldn't discard the
   workout — please try again"), passed alike by the screens and by Coach's cards (`CoachModel.failureText(for:)`,
-  `docs/features/agent-layer.md`). `recordingStart` ("Couldn't start the recording — please try again") has no call
-  site yet. Only the debug-only API-key tool (`AgentKeyDebugStore`) reports two texts of its own.
+  `docs/features/agent-layer.md`). Only the debug-only API-key tool (`AgentKeyDebugStore`) reports two texts of its own.
   - **What is held** (SE1): `ErrorReporter` (`@Observable`, in memory only) keeps the reported texts in `messages`, oldest
     first, none twice — a text reported again while held keeps its place. `message` is the one reported most recently
     among those still held; `token` goes up by one on every report and never otherwise. Nothing is timed: a text leaves

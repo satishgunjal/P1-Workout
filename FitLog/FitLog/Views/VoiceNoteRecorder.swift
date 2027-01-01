@@ -10,7 +10,7 @@ protocol VoiceNoteRecording: AnyObject {
     var phase: VoiceNoteRecorder.Phase { get }
     var activeKey: String? { get }
     var elapsed: TimeInterval { get }
-    func startRecording(for key: String) async -> Bool
+    func startRecording(for key: String) async -> VoiceNoteRecorder.StartOutcome
     func stopRecording() -> VoiceNoteRecorder.Recording?
     func finishTranscribing()
     func cancel()
@@ -34,8 +34,23 @@ final class VoiceNoteRecorder: VoiceNoteRecording {
 
     enum Phase: Equatable { case idle, recording, transcribing }
 
+    /// What a start came to. Only `.started` records anything.
+    enum StartOutcome: Equatable {
+        case started
+        /// The user has not allowed the microphone.
+        case microphoneNotAllowed
+        /// A recording is running, or one is still being transcribed.
+        case busy
+        /// The audio session or the recorder could not start.
+        case failed
+    }
+
     /// A completed recording, consumed by the capture that stopped it.
     struct Recording { let tempURL: URL; let duration: Double }
+
+    typealias PermissionRequest = @MainActor () async -> Bool
+    /// Activates the audio session, then opens and starts a recorder that writes to the URL.
+    typealias OpenRecorder = @MainActor (URL) throws -> AVAudioRecorder
 
     private(set) var phase: Phase = .idle
     /// The variationKey currently recording/transcribing, so only that card shows active UI.
@@ -46,47 +61,65 @@ final class VoiceNoteRecorder: VoiceNoteRecording {
     private var tempURL: URL?
     private var timer: Timer?
 
+    private let requestMicrophone: PermissionRequest
+    private let requestSpeechRecognition: PermissionRequest
+    private let openRecorder: OpenRecorder
+
+    /// Every argument nil → the production step (resolved here: a default argument can't make a main-actor value).
+    /// Only a unit test passes others, so that it can drive this recorder without a microphone.
+    init(requestMicrophone: PermissionRequest? = nil, requestSpeechRecognition: PermissionRequest? = nil,
+         openRecorder: OpenRecorder? = nil) {
+        self.requestMicrophone = requestMicrophone ?? { await VoiceNoteRecorder.requestMic() }
+        self.requestSpeechRecognition = requestSpeechRecognition ?? { await VoiceNoteRecorder.requestSpeech() }
+        self.openRecorder = openRecorder ?? { try VoiceNoteRecorder.openAndStart($0) }
+    }
+
     // MARK: - Record
 
-    /// Request mic THEN speech, then start recording to a temp `.m4a`. Returns false
-    /// (and stays idle) if mic permission is denied or the session cannot start.
-    /// Speech denial does NOT block recording.
-    func startRecording(for key: String) async -> Bool {
-        guard phase == .idle else { return false }
+    /// Request mic THEN speech, then start recording to a temp `.m4a`. Anything but `.started` records nothing:
+    /// `.busy` leaves the recording or transcription under way alone, `.microphoneNotAllowed` and `.failed` leave the
+    /// recorder idle. Speech denial does NOT block recording. The requests can take as long as the user does, so the
+    /// caller checks after a `.started` that its screen is still there, and calls `cancel()` if not.
+    func startRecording(for key: String) async -> StartOutcome {
+        guard phase == .idle else { return .busy }
 
-        guard await Self.requestMic() else { return false }
-        _ = await Self.requestSpeech()          // best-effort; recording proceeds regardless
+        guard await requestMicrophone() else { return .microphoneNotAllowed }
+        _ = await requestSpeechRecognition()    // best-effort; recording proceeds regardless
 
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".m4a")
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default)
-            try session.setActive(true)
-
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString + ".m4a")
-            let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 44_100,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-            ]
-            let rec = try AVAudioRecorder(url: url, settings: settings)
-            guard rec.record() else { throw RecorderError.couldNotStart }
-
-            recorder = rec
+            recorder = try openRecorder(url)
             tempURL = url
             activeKey = key
             elapsed = 0
             phase = .recording
             startTimer()
-            return true
+            return .started
         } catch {
+            print("[FitLog] ⚠️ Voice recording start failed: \(error)")
             recorder = nil
             tempURL = nil
             phase = .idle
             activeKey = nil
-            return false
+            return .failed
         }
+    }
+
+    private static func openAndStart(_ url: URL) throws -> AVAudioRecorder {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default)
+        try session.setActive(true)
+
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+        ]
+        let rec = try AVAudioRecorder(url: url, settings: settings)
+        guard rec.record() else { throw RecorderError.couldNotStart }
+        return rec
     }
 
     /// Stop and hand over the temp file and its duration, at once: nothing is transcribed here, and from now on the
@@ -112,8 +145,10 @@ final class VoiceNoteRecorder: VoiceNoteRecording {
         activeKey = nil
     }
 
-    /// Abandon a recording IN PROGRESS (discard the temp file). Used when the view goes away. After Stop there is
-    /// nothing to abandon: the file was handed over, and `finishTranscribing()` ends the `.transcribing` phase.
+    /// Abandon a recording IN PROGRESS (discard the temp file). Used when the finish screen goes away without a save,
+    /// and for a start that finished after its screen had left; every other leave stops and KEEPS the recording
+    /// (`stopRecording()`). After Stop there is nothing to abandon: the file was handed over, and
+    /// `finishTranscribing()` ends the `.transcribing` phase.
     func cancel() {
         guard phase != .transcribing else { return }
         stopTimer()

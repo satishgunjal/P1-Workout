@@ -1,13 +1,16 @@
 import Foundation
 import Observation
 import SwiftData
+import SwiftUI
 
 /// The logger's voice-note capture: whose recording it is, where it is stored, and where its text goes
 /// (docs/features/voice-notes.md, "Recording in the logger"). It holds no view, so unit tests drive it
-/// (`VoiceNoteCaptureLoggerTests`) with a stand-in recorder, transcription, store and save.
+/// (`VoiceNoteCaptureLoggerTests`, `VoiceNoteCaptureLeavingTests`, `VoiceNoteCaptureStartTests`) with a stand-in
+/// recorder, transcription, store and save.
 ///
 /// - The CARD is fixed at the tap on Record. The exercise shown at Stop, or later, never decides the note.
 /// - At Stop, in one synchronous call, the file is put in place and the note saved. Only then is it transcribed.
+/// - LEAVING while it records — Close, Finish, another exercise, the background — is a Stop: the recording is kept.
 /// - The TEXT follows when it is ready: into the field if a logger on screen shows that session and exercise — this one
 ///   or one opened since — else straight into the stored note, and only if that has no text.
 @MainActor
@@ -38,6 +41,8 @@ final class VoiceNoteCapture {
     }
 
     let recorder: any VoiceNoteRecording
+    /// The "Microphone access needed" alert is up: a start was refused because the microphone is not allowed.
+    var microphoneNeeded = false
     /// The transcription last started; a test awaits it.
     @ObservationIgnored private(set) var transcription: Task<Void, Never>?
 
@@ -75,28 +80,51 @@ final class VoiceNoteCapture {
         onScreen.appeared(self)
     }
 
-    /// Another exercise is shown.
+    /// The logger shows this exercise. A recording running on another exercise's card is stopped and kept first; the
+    /// same exercise picked again stops nothing.
     func loggerShows(exerciseID: String) {
+        if let running, running.card.exerciseID != exerciseID { stopRecording() }
         shown?.exerciseID = exerciseID
     }
 
-    /// The logger closed or disappeared: its closures are released. A transcription under way goes on.
+    /// Finish was tapped: a running recording is stopped and kept. The logger stays shown, under the finish screen.
+    func finishScreenOpens() {
+        stopRecording()
+    }
+
+    /// The background stops and keeps a running recording; merely inactive (Control Center, a banner) leaves it running.
+    func appMoved(to phase: ScenePhase) {
+        if phase == .background { stopRecording() }
+    }
+
+    /// The logger closed or disappeared: a running recording is stopped and kept while the logger still counts as shown,
+    /// then its closures are released. A transcription under way goes on. Close and the disappearing after it both call
+    /// this; the second finds nothing.
     func loggerWentAway() {
+        stopRecording()
         shown = nil
         onScreen.wentAway(self)
     }
 
     // MARK: - Record and Stop
 
-    /// Starts a recording for `card`. The card is kept only once the recorder has started, so a refused start leaves
-    /// the card of a running recording alone. Returns what the recorder returned.
+    /// Starts a recording for `card`; true only when it runs. The card is kept only once the recorder has started, so a
+    /// refused start leaves the card of a running recording alone. The permissions are asked on the way, so the user may
+    /// have left meanwhile: then the recorder is cancelled at once (nothing was said yet), never left running unseen.
+    @discardableResult
     func startRecording(on card: Card, in context: ModelContext) async -> Bool {
-        guard await recorder.startRecording(for: card.variationKey) else { return false }
+        let outcome = await shared.startRecording(for: card.variationKey)
+        if outcome == .microphoneNotAllowed { microphoneNeeded = true }
+        guard outcome == .started else { return false }
+        guard let shown, shown.sessionID == card.sessionID, shown.exerciseID == card.exerciseID else {
+            recorder.cancel()
+            return false
+        }
         running = (card, context)
         return true
     }
 
-    /// Stops the recording and, in this same call, stores it with the card it was started on.
+    /// Stops the recording and, in this same call, stores it with the card it was started on. Nothing when none runs.
     func stopRecording() {
         guard let running, let recording = recorder.stopRecording() else { return }
         self.running = nil

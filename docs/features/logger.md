@@ -252,7 +252,8 @@ Each variation has its own note (LG15). An emptied note is deleted only when it 
 lives in `WriteCommandExecutor.applyNoteText`, shared with Coach (owned by `docs/features/voice-notes.md` VN5).
 Recording, transcription and playback are owned by `docs/features/voice-notes.md`. A recording is stored at Stop with the
 exercise and variation its Record was tapped on; its transcript may still arrive after an exercise switch or Close, and then
-goes into the stored note if that is empty ("Recording in the logger" there).
+goes into the stored note if that is empty. A recording still running at Close, Finish, an exercise switch or the app going
+to the background is stopped and kept, as at Stop; a variation change leaves it running ("Recording in the logger" there).
 Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`), `Views/VoiceNoteCapture.swift` (the
 recording and its text).
 
@@ -289,6 +290,8 @@ SE2), each ending "— please try again"; it stays until it is tapped or until t
   note …";
 - a recording that can't be put in place, or whose attach save fails — "Couldn't save the recording …"; both it and a
   failed transcript's save are undone (`docs/features/voice-notes.md`, "Recording in the logger");
+- a recording that can't start — "Couldn't start the recording …"; with the microphone not allowed the "Microphone access
+  needed" alert appears instead (the same section there);
 - the workout's start (Today) — "Couldn't start the workout …"; its finish (the finish sheet, Today) — "Couldn't save
   the workout …"; its discard (either) — "Couldn't discard the workout …".
 
@@ -365,7 +368,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testFailedSaveWorkout_finishScreenStaysWithTheNote_thenRetryClosesIt` (the finish screen still there with the typed
   note), `testFailedStart_opensNoLogger_thenRetryOpensIt`, `testFailedFinishOnToday_cardStays_thenRetryFinishes` and
   `testFailedRIRChange_pillShowsTheOldValue_thenTheSameChoiceSetsIt`. That a recording held by the finish screen is
-  saved by the second Save Workout, and that a failed start from a routine drops its queue → NO GUARD (read in review).
+  saved by the second Save Workout →
+  `VoiceNoteCaptureLeavingTests.testFinishScreen_aFailedSaveWorkout_keepsTheRecordingForTheSecondTry` (the capture; the
+  sheet's own wiring: read in review). That a failed start from a routine drops its queue → NO GUARD (read in review).
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
   the heading's middle dots in an injected calendar, clock and locale, the VoiceOver label and the line breaks →
@@ -413,7 +418,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   after a failed Log Set, reset after the saved one — is guarded on screen by UI `TrustFixesLoggerRestUITests` (above).
 - **The per-set trash deletes immediately** (LG14) → NO GUARD.
 - **The note lifecycle** (LG15) → NO GUARD. A recording's note and its transcript are not part of it: they are guarded by
-  `VoiceNoteCaptureLoggerTests` (`docs/features/voice-notes.md`, "Rules for changing it").
+  `VoiceNoteCaptureLoggerTests`, `VoiceNoteCaptureLeavingTests` and `VoiceNoteCaptureStartTests`
+  (`docs/features/voice-notes.md`, "Rules for changing it").
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
 - **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save the set
   — please try again" and the failed set delete's "Couldn't delete the set — please try again" → UI

@@ -1,13 +1,17 @@
 import Foundation
 import Observation
 import SwiftData
+import SwiftUI
 
 /// The finish screen's voice-note capture: the workout's own recording (docs/features/voice-notes.md, "The session
-/// note"). Unit-tested without the view (`VoiceNoteCaptureSessionTests`).
+/// note"). Unit-tested without the view (`VoiceNoteCaptureSessionTests`, `VoiceNoteCaptureLeavingTests`,
+/// `VoiceNoteCaptureStartTests`).
 ///
 /// - At Stop, in one synchronous call, the file is put in place as `<workout id>.m4a` and held here with its duration, so
 ///   a Save Workout tapped while the card still says "Transcribing…" saves the workout WITH the recording. The workout
 ///   itself is not written before Save (VN17).
+/// - LEAVING while it records (VN19): Save Workout and the background stop it and keep it; Cancel, a swipe down and a
+///   discard drop it.
 /// - The TEXT follows: into the note field while the screen is open; after a saved Save Workout into the workout's note,
 ///   and only when that is still empty; after Cancel or a discard nowhere.
 @MainActor
@@ -30,6 +34,8 @@ final class VoiceNoteSessionCapture {
     }
 
     let recorder: any VoiceNoteRecording
+    /// The "Microphone access needed" alert is up: a start was refused because the microphone is not allowed.
+    var microphoneNeeded = false
     /// The recording that Save Workout saves, from the moment it is stored.
     private(set) var sessionAudioFilename: String?
     private(set) var sessionAudioDuration: Double?
@@ -66,19 +72,43 @@ final class VoiceNoteSessionCapture {
         stage = .saved
     }
 
-    /// The screen went away. Without a save before it — Cancel, a swipe down, a discard — a transcript is dropped.
+    /// The background stops and keeps a running recording; merely inactive (Control Center, a banner) leaves it running.
+    func appMoved(to phase: ScenePhase) {
+        if phase == .background { stopRecording() }
+    }
+
+    /// The screen went away. A recording still running is dropped; one already stopped is stored and stays. Without a
+    /// save before it — Cancel, a swipe down, a discard — a transcript is dropped too.
     func wentAway() {
+        recorder.cancel()
         if case .open = stage { stage = .closed }
     }
 
     // MARK: - Record and Stop
 
+    /// Starts a recording; true only when it runs. The permissions are asked on the way, so the screen may have saved or
+    /// gone meanwhile: then the recorder is cancelled at once (nothing was said yet), never left running unseen.
+    @discardableResult
     func startRecording() async -> Bool {
         guard let workout else { return false }
-        return await recorder.startRecording(for: workout.id.uuidString)
+        let outcome = await shared.startRecording(for: workout.id.uuidString)
+        if outcome == .microphoneNotAllowed { microphoneNeeded = true }
+        guard outcome == .started else { return false }
+        guard case .open = stage else {
+            recorder.cancel()
+            return false
+        }
+        return true
     }
 
-    /// Stops the recording and, in this same call, stores it.
+    /// What Save Workout saves. A recording still running is stopped and stored first, as at Stop; when it can't be
+    /// stored the user is told, and the earlier take — or nothing — is returned.
+    func recordingToSave() -> (filename: String?, durationSec: Double?) {
+        stopRecording()
+        return (sessionAudioFilename, sessionAudioDuration)
+    }
+
+    /// Stops the recording and, in this same call, stores it. Nothing when none runs.
     func stopRecording() {
         guard let workout, let recording = recorder.stopRecording() else { return }
         attachSessionRecording(recording, to: workout.id, in: workout.context)

@@ -26,7 +26,6 @@ struct FinishWorkoutSheet: View {
     @State private var player = VoiceNotePlayer()
     @State private var pendingTranscript: String? = nil
     @State private var showReplaceConfirm = false
-    @State private var showMicDeniedAlert = false
 
     init(session: WorkoutSession, onEnded: @escaping () -> Void) {
         self.session = session
@@ -94,7 +93,7 @@ struct FinishWorkoutSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { voiceNote.wentAway(); dismiss() }
+                    Button("Cancel") { player.stop(); voiceNote.wentAway(); dismiss() }
                 }
                 // Keyboard dismissal for the note field (the keyboard otherwise covers it,
                 // with no escape). Resigns focus only — never touches dismiss()/workoutEnded/
@@ -133,7 +132,7 @@ struct FinishWorkoutSheet: View {
             } message: { _ in
                 Text("This workout already has a note. Replace it with the transcription?")
             }
-            .alert("Microphone access needed", isPresented: $showMicDeniedAlert) {
+            .alert("Microphone access needed", isPresented: $voiceNote.microphoneNeeded) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(SettingsDirectionsCopy.microphoneOff)
@@ -145,11 +144,14 @@ struct FinishWorkoutSheet: View {
                     showText: { note = $0 },
                     askToReplace: { pendingTranscript = $0; showReplaceConfirm = true }))
             }
-            // Stop-on-leave: stop recording AND playback whenever the sheet dismisses
-            // (finish, discard, OR cancel). Independent of `session.status` — does NOT
-            // regress the 2026-07-27 black-screen dismissal machinery.
-            .onDisappear { teardownAudio(); voiceNote.wentAway() }
-            .onChange(of: scenePhase) { _, phase in if phase != .active { teardownAudio() } }
+            // Stop-on-leave (VN19): no playback and no recorder outlives the sheet (finish, discard, OR cancel); a
+            // recording still running is dropped here — Save Workout has kept its own before. Independent of
+            // `session.status` — does NOT regress the 2026-07-27 black-screen dismissal machinery.
+            .onDisappear { player.stop(); voiceNote.wentAway() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { player.stop() }
+                voiceNote.appMoved(to: phase)   // only the background stops a recording, and keeps it
+            }
         }
     }
 
@@ -245,10 +247,11 @@ struct FinishWorkoutSheet: View {
         // Persist the note text AND the session voice note together (on-finish only). Audio-aware
         // mirror of the ExerciseNote rule: the audio persists even when the text is empty (a
         // voice-only session note); an empty text with no audio simply stores nil note.
+        let recording = voiceNote.recordingToSave()   // first: one still running is stopped and stored (VN19)
         do {
             try WorkoutSessionWriteExecutor.make(modelContext, for: .finish).finishSession(
                 session, note: note.isEmpty ? nil : note,
-                audioPath: voiceNote.sessionAudioFilename, durationSec: voiceNote.sessionAudioDuration, origin: .userUI)
+                audioPath: recording.filename, durationSec: recording.durationSec, origin: .userUI)
             ErrorReporter.shared.succeeded(FailureText.workoutSave)
         } catch {
             // A failed save changes nothing (the executor puts the workout's fields back), so the workout goes on: no
@@ -289,14 +292,6 @@ struct FinishWorkoutSheet: View {
     // MARK: - Session voice note (capture + playback)
 
     private func startSessionRecording() {
-        Task {
-            let ok = await voiceNote.startRecording()
-            if !ok { showMicDeniedAlert = true }
-        }
-    }
-
-    private func teardownAudio() {
-        voiceNote.recorder.cancel()   // discard a recording in progress; one already stopped is stored and stays
-        player.stop()
+        Task { await voiceNote.startRecording() }
     }
 }

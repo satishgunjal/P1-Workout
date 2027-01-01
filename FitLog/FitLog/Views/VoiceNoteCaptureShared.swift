@@ -2,8 +2,8 @@ import Foundation
 import SwiftData
 
 /// What the logger's capture (`VoiceNoteCapture`) and the finish screen's (`VoiceNoteSessionCapture`) do in exactly the
-/// same way: the production defaults, the failed-recording message, the transcription of a STORED file, and the save of
-/// a transcript. Where a recording goes and where its text goes is each capture's own.
+/// same way: the production defaults, a start and its message, the failed-recording message, the transcription of a
+/// STORED file, and the save of a transcript. Where a recording goes and where its text goes is each capture's own.
 /// docs/features/voice-notes.md, "Recording in the logger" and "The session note".
 @MainActor
 struct VoiceNoteCaptureShared {
@@ -31,6 +31,18 @@ struct VoiceNoteCaptureShared {
         }
         self.saveText = saveText
         self.reporter = reporter ?? .shared
+    }
+
+    /// Asks the recorder to start, and says so when it could not. A microphone that is not allowed has its own alert
+    /// (each capture's `microphoneNeeded`), and a busy recorder needs no word: neither reports a message.
+    func startRecording(for key: String) async -> VoiceNoteRecorder.StartOutcome {
+        let outcome = await recorder.startRecording(for: key)
+        switch outcome {
+        case .started: reporter.succeeded(FailureText.recordingStart)
+        case .failed: reporter.report(FailureText.recordingStart)
+        case .microphoneNotAllowed, .busy: break
+        }
+        return outcome
     }
 
     /// The recording is not saved: log, tell the user, and end "Transcribing…" — there is nothing to transcribe.
