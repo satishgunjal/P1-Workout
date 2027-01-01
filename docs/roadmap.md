@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f926)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f929)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f927)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f930)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -1298,6 +1298,11 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   rule). (found 2027-01-01)
 - (f925) docs/features/voice-notes.md — The new sentences on failure texts directly follow the sentence about the finish sheet's session recording: "A failed save of the attached recording says the same; a failed save of its transcript, or of 'Replace' in 'Replace note text?', says 'Couldn't save the note'". That is true of the logger only. On the finish sheet the recording, the transcript and Replace are held in local state and stored by Save Workout, whose failure says "Couldn't save the workout — please try again". A reader takes the sentences as describing the finish sheet. Docs only; the code is right. (score 2) (found 2027-01-01)
 - (f926) FitLog/FitLogTests/RoutineWeekdaysTests.swift — Stale comments about the old generic text. This test comment still says the screen shows "Couldn't save — please try again"; it now shows "Couldn't save the routine — please try again". Two app comments still speak of the generic "Couldn't save" toast, which no longer exists: ConfirmedAgentWrite.swift:1049 and ConfirmedAgentWriteResolveError.swift:33. Comments only, no effect on behaviour. (score 1) (found 2027-01-01)
+- (f927) FitLog/FitLog/Utilities/ToastWindow.swift — A quick double tap on a failure message lets the second tap reach the app beneath. The first tap removes the text from the reporter at once, so holdsMessage(at:) is false immediately, while the message is still fading out on screen for 0.25 s. A second tap in that time, on a message the user still sees, falls through to the bar button under it: the logger's Finish or Close, a back button, or the finish screen's Cancel, which drops a typed workout note. Decision 10 says a touch on a message reaches nothing under it. (score 3) (found 2027-01-01)
+- (f928) FitLog/FitLogUITests/LoggerFailedSaveUITests.swift — Test comments still describe the old behaviour. Three UI test files say the toast 'is on screen for 3 seconds', and ErrorReporterTests says the reporter's `init` is private; neither is true after this slice. SessionDetailEditSetUITests had the same comment and was corrected. (score 1) (found 2027-01-01)
+- (f929) A failure message at the top of the screen can cover a title bar and its buttons until it is tapped away. The
+  operator judges it on his phone. Unscored, for the operator. Owner: `docs/features/settings-export.md` SE1.
+  (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 

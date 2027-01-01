@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 2: a failure message stays until it is tapped or the same kind of action is saved](#2027-01-01--trust-fixes-slice-2-a-failure-message-stays-until-it-is-tapped-or-the-same-kind-of-action-is-saved)
 - [2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost](#2027-01-01--the-trust-fixes-a-failed-action-never-looks-done-and-no-voice-note-is-lost)
 - [2026-12-31 — The roadmap clean-up, pass 2: 325 notes closed, 145 merged, the open notes in 30 topic groups](#2026-12-31--the-roadmap-clean-up-pass-2-325-notes-closed-145-merged-the-open-notes-in-30-topic-groups)
 - [2026-12-31 — The roadmap holds open work; a clean-up moves done work to the archive](#2026-12-31--the-roadmap-holds-open-work-a-clean-up-moves-done-work-to-the-archive)
@@ -486,7 +487,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 465 entries -->
+<!-- index: 466 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 2: a failure message stays until it is tapped or the same kind of action is saved
+WHY: slice 2 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry is not changed: this log is append-only, so slice 2's facts stand here. This slice builds that entry's DECISION (1). Built in c6c5bcb.
+BUILT — SLICE 2 (c6c5bcb): the red failure message stays until it is tapped or until the same kind of action is saved. It waits while the app is locked or covered. It stands at the top of the screen, with up to three one under the other. It takes a touch only on a message. VoiceOver is told.
+CHOSEN IN THE BUILD, and why:
+- (1) SE1 of `docs/features/settings-export.md` is amended in this slice (operator-approved 2027-01-01). Its original is kept beneath it there.
+- (2) The touch is decided by the messages' own frames, which the host reports. It is not decided by comparing the hit view with the window's root view, because a hosting view can itself be the hit view for SwiftUI content. The window can never become key, so a tap on a message does not take the keyboard away.
+- (3) `ErrorReporter.message` is the text reported most recently among those held. It is not always the lowest in the list: a text reported again keeps its place.
+- (4) One action that saves several things keeps its message when any of them failed: all notes flushed at once, several routine entries removed, several memories deleted. Otherwise the last success would hide the failure.
+- (5) `Views/ActiveWorkoutView.swift` went from 1,855 to 1,844 lines: the RIR pill and the sheet-height key moved into files of their own. Its ceiling went down with it.
+THE TESTS: new unit tests `FailureMessageReporterTests`, `FailureMessageBoardTests` and `FailureMessageSuccessTests`; the new UI test `TrustFixesFailureMessageUITests` and its pictures `trust-fixes-02-failure-message-dark` and `trust-fixes-03-failure-messages-stacked-dark`; `SessionDetailEditSetUITests` changed with them. Per the commit: the gate PASS (with warnings), thirteen plants RED. No schema change.
+REVIEW: two findings, both below 8, so the code was left alone; they are (f927) and (f928) in `docs/roadmap.md`, word for word.
+ALSO RECORDED:
+- (1) New roadmap follow-ups: (f927) and (f928), from this slice's reviews; (f929), asked for by the feature file: a message at the top can cover a title bar and its buttons until it is tapped away, for the operator to judge on his phone. (f930) to (f933) stay free.
+- (2) No roadmap follow-up is closed. (f852) and item 1 of "NEXT — in order" stay open until the last slice.
+- (3) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 
