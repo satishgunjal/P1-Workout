@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — speed-health-coach-tabs, slice 6: a shell update creates no tab screen again, and Today no longer redraws itself every second during a workout](#2027-01-02--speed-health-coach-tabs-slice-6-a-shell-update-creates-no-tab-screen-again-and-today-no-longer-redraws-itself-every-second-during-a-workout)
 - [2027-01-02 — speed-health-coach-tabs, slice 5: Coach opens with its newest 20 exchanges built, and earlier ones come as the user scrolls up](#2027-01-02--speed-health-coach-tabs-slice-5-coach-opens-with-its-newest-20-exchanges-built-and-earlier-ones-come-as-the-user-scrolls-up)
 - [2027-01-02 — speed-health-coach-tabs, slice 4: a streamed piece or a typed character runs no settled exchange's code, and Coach follows the newest text only while the user is at the bottom](#2027-01-02--speed-health-coach-tabs-slice-4-a-streamed-piece-or-a-typed-character-runs-no-settled-exchanges-code-and-coach-follows-the-newest-text-only-while-the-user-is-at-the-bottom)
 - [2027-01-02 — speed-health-coach-tabs, slice 3: a Health reading less than five minutes old, or a read still running, serves Today, the Readiness detail and Settings](#2027-01-02--speed-health-coach-tabs-slice-3-a-health-reading-less-than-five-minutes-old-or-a-read-still-running-serves-today-the-readiness-detail-and-settings)
@@ -498,7 +499,38 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 477 entries -->
+<!-- index: 478 entries -->
+
+---
+
+## 2027-01-02 — speed-health-coach-tabs, slice 6: a shell update creates no tab screen again, and Today no longer redraws itself every second during a workout
+WHY: slice 6 of 6, the last, of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs). The operator's decisions are in the 2027-01-01 entry "Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again", below. That entry and those of slices 2 to 5 are not changed: this log is append-only, so slice 6's facts stand here. This slice builds that entry's DECISION (5), Today's one-second timer goes, and the last part of its title, the tabs are not set up again. Before, every shell update created the tab screens again. Built in 4ffedff.
+BUILT — SLICE 6 (4ffedff): a shell update (Coach opening or closing, a tab change, the app's phase, the lock) creates no tab screen again, and Today no longer redraws itself every second during a workout.
+- (1) Each tab's screen is created by a small view without input: `TabRootToday`, `TabRootHistory`, `TabRootProgress` and `TabRootStats` (`Views/`, new). `ContentView` puts these into its `TabView`. The `TabView`, the Coach cover, the alert and every handler stay as they were.
+- (2) Today's one-second timer is gone. `TodayElapsedText` updates itself once a second and `TodayStartedAgoText` once a minute (`Views/`, new), with the same words.
+- (3) The redraw probe of slice 4 counts all six of its places now. `docs/features/coach.md` and `docs/features/routines.md` follow.
+CHOSEN IN THE BUILD, and why:
+- (1) The first way of the plan, the views without input, was enough in the simulator. The second way, moving `ContentView`'s changing reads into modifiers, was not needed, so `docs/features/app-lock.md` did not change.
+- (2) Two additions that the plan did not name. The old re-creation also refreshed the screens by the way, and nothing the user reads may change.
+- (3) The first addition, `TabRootDay` (`Views/TabRootDay.swift`): a new calendar day, reported by iOS's significant time change, runs the History, Progress and Stats roots once. It is for the ring on today, "This Week" and the ranges.
+- (4) The second addition, `TabRootStatsChanges` (`Views/TabRootStatsChanges.swift`): Stats reads its figures with plain fetches and has a live query for weigh-ins only. So the review found that it would keep a deleted workout or miss a finished one. Its root now runs when a saved workout, set or custom exercise changed (SwiftData's `didSave`): at once while Stats is on screen, else once when it is next shown. A hidden Stats is never run for a saved set.
+ALTERNATIVES REJECTED: live queries inside `AnalyticsView`, because that screen is outside this feature's fence.
+THE TESTS: the new UI test class `SpeedTabsUITests` (4 tests) and the new unit test classes `SpeedTodayElapsedTests` (4), `SpeedTabRootDayTests` (2) and `SpeedTabRootStatsTests` (3). No picture. Gate 7 PASS, and it was the feature's full gate. Nine plants RED; a tenth, S6-A, NOT RED. No schema change. What is proved, and what not:
+- (1) S6-A gave the hidden History tab another identity only while Coach was open, and the identity was back before History was shown again. Two better plants for the same property were RED.
+- (2) Not shown by a test: that the roots redraw their screens on a real new day, and the elapsed line's ticking on screen.
+- (3) That the freezes are gone is proved only by the recording on the operator's iPhone, which is still to come.
+REVIEW: the findings left are all below 8, so the code was left alone. The seven stand in `docs/roadmap.md`, word for word, as (f980) to (f986). Several say the same thing:
+- (1) (f980) and (f984), score 6 each: a custom exercise that is added, renamed, archived or unarchived may not show on tabs already visited until something else redraws them. Only names and the presence of a row are affected. Read in the code, not tried.
+- (2) (f981), (f982) and (f985), score 3 each: what Today works out from the clock in its own body no longer moves on while the app stays in the foreground. (f981) is the stale card at two hours, (f982) is midnight, and (f985) names both.
+- (3) (f983), score 1: `TabRootDay` is not in the approved text. (f986), score 2: `docs/features/analytics.md` does not say how Stats now stays up to date.
+KNOWN:
+- (1) Not measured: what a hidden tab does when a set is saved, and Today's reads under the logger at each save. It is roadmap (f987). One recording in the operator's next real workout decides.
+- (2) With it goes KNOWN (5) of the entry of 2026-12-29, "The History list could still freeze after a delete", below: the hidden Today tab redraws after a Coach add while History is scrolled. It had no label until now.
+ALSO RECORDED:
+- (1) The six slices of the feature are built: 1a83dcc, 0802365, 893bca0, acee324, 3c4fb76 and 4ffedff. The phone test is still to come. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked BUILT, not done.
+- (2) New roadmap follow-ups: (f980) to (f986), from this slice's reviews; (f987), what is not measured. (f988) to (f991) stay free.
+- (3) Roadmap follow-up (kj) has a note from this slice; it stays open.
+- (4) The feature's eight phone checks (its section 12) are recorded, unticked, in `docs/device-signoff.md`. They hold the pass marks of DECISION (6).
 
 ---
 
