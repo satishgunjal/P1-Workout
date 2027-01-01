@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f955)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f957)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f956)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f958)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -1344,6 +1344,27 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   save. The switch is in debug builds only. The writer's finding, HOW OFTEN 1 × HOW BAD 5. (score 5) (f941) is the same
   matter for a real failed save. Owner: `docs/features/voice-notes.md` ("Putting the file in place").
   (found 2027-01-01)
+- (f956) FitLog/FitLog/Views/VoiceNoteCapture.swift — Leaving during a Re-record replaces the earlier recording for
+  good, with no question. In the logger the ways out are Close, Finish, picking another exercise, and the app going to
+  the background: a user who taps Re-record by mistake and then leaves in one of these ways gets the new short recording
+  in place of the earlier one. On the finish screen Save Workout and the background do the same; only Cancel, a swipe
+  down and Discard drop the re-record. Before the trust fixes (slice 7), leaving the logger stored nothing, so the
+  earlier recording stayed. Stop during a Re-record also puts the new recording in place of the earlier one; that was
+  already so before the trust fixes. From the review of the trust fixes, finding R7-1:S7-1: data loss,
+  HOW OFTEN 2 × HOW BAD 7. (score 14) It questions decision 27 of the feature file "trust fixes" ("a recording in
+  progress is kept … and no question is asked"), which the operator approved. The build does what the decision orders, so
+  this is no fault of the build: the fix needs a new decision of the operator's, in a feature design. Kept by the
+  operator for after the Speed feature. Owner: `docs/features/voice-notes.md`. (found 2027-01-01)
+- (f957) FitLog/FitLog/Views/VoiceNoteCaptureSession.swift — A recording made on the finish screen can be lost before
+  Save Workout. When the app goes to the background while that recording runs, it is stopped and its file is put in
+  `VoiceNotes/`, but the workout does not name the file until Save Workout (VN17). If iOS ends the app in the background,
+  or the user swipes it away, the clean-up at the next launch deletes the file, with no message: no note and no workout
+  names it, and it is less than 7 days old (VN6, `VoiceNoteStore.sweepOrphans`). In the logger the same event saves the
+  note at once, so there the recording is safe. From the review of the trust fixes, finding R7-1:S7-2: data loss,
+  HOW OFTEN 2 × HOW BAD 7. (score 14) It questions decision 27 of the feature file "trust fixes" ("a recording in
+  progress is kept … and no question is asked"), which the operator approved. The build does what the decision orders, so
+  this is no fault of the build: the fix needs a new decision of the operator's, in a feature design. Kept by the
+  operator for after the Speed feature. Owner: `docs/features/voice-notes.md`. (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 
