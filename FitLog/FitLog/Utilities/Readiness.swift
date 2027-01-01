@@ -607,7 +607,12 @@ nonisolated enum ReadinessLogic {
 
     /// Total asleep SECONDS inside `bounds`: the length of the asleep union (`asleepUnion`).
     static func asleepSeconds(_ segments: [SleepSegment], within bounds: DateInterval) -> TimeInterval {
-        asleepUnion(segments, within: bounds).reduce(0) { $0 + $1.duration }
+        asleepSeconds(of: asleepUnion(segments, within: bounds))
+    }
+
+    /// The length of an asleep union, in seconds.
+    static func asleepSeconds(of union: [DateInterval]) -> TimeInterval {
+        union.reduce(0) { $0 + $1.duration }
     }
 
     /// The asleep union of the sleep day named by `day`, up to `asOf` (a sleep day still in progress is clipped to
@@ -630,9 +635,7 @@ nonisolated enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> Double? {
-        let union = sleepDayAsleepUnion(segments, day: day, asOf: asOf, calendar: calendar)
-        let seconds = union.reduce(0) { $0 + $1.duration }
-        return seconds > 0 ? seconds / 3600.0 : nil
+        ReadinessNight(day: day, asleepSegments: segments, asOf: asOf, calendar: calendar).asleepHours
     }
 
     /// "Last night": all asleep HOURS in TODAY's sleep day (6 PM yesterday → 6 PM today, in `calendar`'s
@@ -655,10 +658,7 @@ nonisolated enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> [ReadingSample] {
-        historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
-            sleepDayAsleepHours(asleepSegments, day: day, asOf: asOf, calendar: calendar)
-                .map { ReadingSample(value: $0, date: day) }
-        }
+        ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).sleepHistory()
     }
 
     /// The sleep days behind every per-sleep-day history, oldest first: the start of each calendar day from
@@ -688,13 +688,8 @@ nonisolated enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> Double? {
-        let union = sleepDayAsleepUnion(asleepSegments, day: day, asOf: asOf, calendar: calendar)
-        guard !union.isEmpty else { return nil }
-        let asleep = samples.filter { sample in
-            sample.date <= asOf && union.contains { $0.start <= sample.date && sample.date < $0.end }
-        }
-        guard !asleep.isEmpty else { return nil }
-        return asleep.map(\.value).reduce(0, +) / Double(asleep.count)
+        ReadinessNight(day: day, asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
+            .mean(of: DateOrderedSamples(samples))
     }
 
     /// The night HISTORY behind "usual" for HRV, respiratory rate and blood oxygen: one point per sleep day across
@@ -707,10 +702,7 @@ nonisolated enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> [ReadingSample] {
-        historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
-            nightValue(samples: samples, asleepSegments: asleepSegments, day: day, asOf: asOf, calendar: calendar)
-                .map { ReadingSample(value: $0, date: day) }
-        }
+        ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).meanHistory(of: samples)
     }
 
     /// The night signals: a reading of each is a night's value (HK14), so it needs sleep tracked.
@@ -727,12 +719,24 @@ nonisolated enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> Bool {
-        guard nightSignals.contains(signal),
-              let windowStart = calendar.date(byAdding: .day, value: -baselineWindowDays, to: asOf),
-              samples.contains(where: { $0.date > windowStart && $0.date <= asOf }) else {
+        let nights = ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
+        return needsSleepTracking(signal: signal, samples: samples, sleepTracked: nights.sleepTracked,
+                                  asOf: asOf, calendar: calendar)
+    }
+
+    /// The same check, where it is already known whether any history sleep day holds sleep (`ReadinessNights.sleepTracked`).
+    static func needsSleepTracking(
+        signal: ReadinessSignal,
+        samples: [RawSample],
+        sleepTracked: Bool,
+        asOf: Date,
+        calendar: Calendar
+    ) -> Bool {
+        guard !sleepTracked, nightSignals.contains(signal),
+              let windowStart = calendar.date(byAdding: .day, value: -baselineWindowDays, to: asOf) else {
             return false
         }
-        return sleepHistory(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).isEmpty
+        return samples.contains { $0.date > windowStart && $0.date <= asOf }
     }
 
     // MARK: - Wrist temperature by sleep day (Phase 5.4 slice 2a)

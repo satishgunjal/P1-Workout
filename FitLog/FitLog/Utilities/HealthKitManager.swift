@@ -268,13 +268,12 @@ final class HealthKitManager {
         }
         await checkHeartRatePermission()
 
-        // One sleep read, shared: sleep's own figures, the asleep union each night signal is averaged inside, and the
-        // per-night spans the heart-rate read is bounded to.
+        // One sleep read, and its nights built once (`ReadinessEngine.nights`), shared: sleep's own figures, the asleep
+        // stretches each night signal is averaged inside, and the per-night spans the heart-rate read is bounded to.
         let asleepSegments = await fetchAsleepSegments(asOf: asOf, calendar: calendar)
         let hrv = await fetchRawSamples(for: .hrv, asOf: asOf, calendar: calendar)
-        let heartRateSpans = await ReadinessEngine.heartRateReadSpans(asleepSegments: asleepSegments,
-                                                                      asOf: asOf, calendar: calendar)
-        let heartRate = await fetchHeartRateSamples(in: heartRateSpans)
+        let nights = await ReadinessEngine.nights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
+        let heartRate = await fetchHeartRateSamples(in: nights.heartRateReadSpans)
         let respiratoryRate = await fetchRawSamples(for: .respiratoryRate, asOf: asOf, calendar: calendar)
         let wristTemperature = await fetchRawSamples(for: .wristTemperature, asOf: asOf, calendar: calendar)
         let activeEnergy = await fetchDailyHistory(for: .activeEnergy, asOf: asOf, calendar: calendar)
@@ -282,7 +281,7 @@ final class HealthKitManager {
         let bloodOxygen = await fetchRawSamples(for: .bloodOxygen, asOf: asOf, calendar: calendar)
         let steps = await fetchDailyHistory(for: .steps, asOf: asOf, calendar: calendar)
 
-        let reads = ReadinessReads(asleepSegments: asleepSegments, hrv: hrv, respiratoryRate: respiratoryRate,
+        let reads = ReadinessReads(nights: nights, hrv: hrv, respiratoryRate: respiratoryRate,
                                    bloodOxygen: bloodOxygen, wristTemperature: wristTemperature, heartRate: heartRate,
                                    activeEnergy: activeEnergy, exerciseTime: exerciseTime, steps: steps)
         let results = await ReadinessEngine.results(from: reads, asOf: asOf, calendar: calendar)
@@ -302,7 +301,7 @@ final class HealthKitManager {
 
     /// The RAW quantity samples of a night signal (HRV, respiratory rate, blood oxygen) or of wrist temperature from
     /// the sleep fetch's start to now — one `RawSample` per Health sample, dated at its start, in the signal's unit —
-    /// for the pure per-sleep-day mean (`ReadinessLogic.nightHistory`, `sleepDayHistory`). The same window as the
+    /// for the pure per-sleep-day mean (`ReadinessNights.meanHistory`, `sleepDayHistory`). The same window as the
     /// sleep fetch, so every history sleep day is covered. Uses the read types already requested — no new permission.
     private func fetchRawSamples(
         for signal: ReadinessSignal,
@@ -340,7 +339,7 @@ final class HealthKitManager {
 
     /// The HEART-RATE samples of each night — ONE `HKSampleQuery` whose predicate is the OR of one `.strictStartDate`
     /// window per sleep day, spanning that sleep day's asleep union from its first start to its last end
-    /// (`ReadinessNightHeartRate.readIntervals`, about 61 terms), sorted by start; never an unbounded heart-rate query,
+    /// (`ReadinessNights.heartRateReadSpans`, about 61 terms), sorted by start; never an unbounded heart-rate query,
     /// and no fallback. A sample in an awake gap inside a span is read but never counted (the measure assigns samples
     /// to stretches). One `RawSample` per Health sample, in bpm, dated at its start. No sleep → no query. A declined
     /// read returns no samples (iOS hides read grants).
@@ -424,8 +423,8 @@ final class HealthKitManager {
     }
 
     /// Sleep: the raw ASLEEP segments over the trailing window. Every figure built from them is pure
-    /// (`ReadinessLogic.sleepHistory` and the night signals' `nightHistory` — the 6 PM-to-6 PM sleep day, merged
-    /// into a union); this method only reads samples.
+    /// (`ReadinessNights` — each 6 PM-to-6 PM sleep day's segments, merged into a union); this method only reads
+    /// samples.
     private func fetchAsleepSegments(
         asOf: Date,
         calendar: Calendar

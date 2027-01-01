@@ -10,9 +10,10 @@ import Foundation
 // from here, with its own 60-day usual (the same baseline rules, spread floor and strain minimum shift).
 //
 // The FETCH layer (`HealthKitManager`) reads heart-rate samples ONLY inside the asleep stretches this file lists
-// (`readIntervals`) — never an unbounded 61-day heart-rate query (HK10). `ReadinessEngine` calls both halves, the spans
-// and the history, off the main thread, so the measure is `nonisolated`. Every date decision takes the injected clock
-// and calendar; nothing here calls `Date()`.
+// (`readIntervals`) — never an unbounded 61-day heart-rate query (HK10). `ReadinessEngine` works out both halves, the
+// spans and the history, off the main thread from one `ReadinessNights`, so the measure is `nonisolated`; `readIntervals`
+// and `history` are built on the same type. Every date decision takes the injected clock and calendar; nothing here calls
+// `Date()`.
 
 nonisolated enum ReadinessNightHeartRate {
     /// The length of the window a reading is averaged over: 30 minutes.
@@ -27,11 +28,14 @@ nonisolated enum ReadinessNightHeartRate {
     /// holds at least `minimumSamples` counted samples. Its value is the mean of the samples whose start lies in it.
     /// nil when no window is valid — never 0.
     static func lowestWindowMean(samples: [RawSample], stretches: [DateInterval]) -> Double? {
+        lowestWindowMean(of: DateOrderedSamples(samples), stretches: stretches)
+    }
+
+    /// The same measure over samples already in date order, so a whole history sorts them once.
+    static func lowestWindowMean(of samples: DateOrderedSamples, stretches: [DateInterval]) -> Double? {
         var lowest: Double?
         for stretch in stretches {
-            let counted = samples
-                .filter { $0.date >= stretch.start && $0.date < stretch.end }
-                .sorted { $0.date < $1.date }
+            let counted = Array(samples.inside(stretch))
             var endIndex = 0
             var sum = 0.0
             for startIndex in counted.indices {
@@ -77,10 +81,7 @@ nonisolated enum ReadinessNightHeartRate {
         asOf: Date,
         calendar: Calendar
     ) -> [ReadingSample] {
-        ReadinessLogic.historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
-            nightValue(samples: samples, asleepSegments: asleepSegments, day: day, asOf: asOf, calendar: calendar)
-                .map { ReadingSample(value: $0, date: day) }
-        }
+        ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).restingHeartRateHistory(of: samples)
     }
 
     /// The spans the heart-rate READ is bounded to: ONE per sleep day of the history window (the 61 sleep days of
@@ -90,11 +91,7 @@ nonisolated enum ReadinessNightHeartRate {
     /// (`nightValue`), so a reading in a gap never counts. Sleep days don't overlap, so neither do the spans. Empty when
     /// no sleep was tracked: then nothing is read.
     static func readIntervals(asleepSegments: [SleepSegment], asOf: Date, calendar: Calendar) -> [DateInterval] {
-        ReadinessLogic.historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
-            let union = ReadinessLogic.sleepDayAsleepUnion(asleepSegments, day: day, asOf: asOf, calendar: calendar)
-            guard let first = union.first, let last = union.last else { return nil }
-            return DateInterval(start: first.start, end: last.end)
-        }
+        ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).heartRateReadSpans
     }
 }
 

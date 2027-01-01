@@ -4,21 +4,23 @@ import Foundation
 //
 // The FETCH layer (`HealthKitManager`) makes a refresh's Health reads, hands them over as one `ReadinessReads`, and
 // sets its observed state from the `ReadinessResults` it gets back (docs/features/healthkit.md "Reading Health"). The
-// engine only puts the pure functions in order — `ReadinessLogic`, `ReadinessNightHeartRate`, `ReadinessRubric`; every
-// rule and every figure is theirs. Both entry points are `@concurrent`: the app target's default isolation is the main
-// actor, and without it an async function runs on its caller's. Every date decision takes the injected clock and
-// calendar; nothing here calls `Date()`.
+// engine only puts the pure functions in order — `ReadinessNights`, `ReadinessLogic`, `ReadinessNightHeartRate`,
+// `ReadinessRubric`; every rule and every figure is theirs. A refresh's nights are built once (`nights`), and its
+// heart-rate read, its sleep, its night signals and its resting heart rate share them. Both entry points are
+// `@concurrent`: the app target's default isolation is the main actor, and without it an async function runs on its
+// caller's. Every date decision takes the injected clock and calendar; nothing here calls `Date()`.
 
 /// What one refresh read from Health, in each signal's unit. In memory only (HK3).
 nonisolated struct ReadinessReads: Sendable {
-    /// The asleep segments — sleep's own figures, and the stretches the night signals and heart rate are read inside.
-    let asleepSegments: [SleepSegment]
+    /// The history's nights (`ReadinessEngine.nights`) — sleep's own figures, and the stretches the night signals and
+    /// heart rate are read inside.
+    let nights: ReadinessNights
     /// The raw samples of the three night signals and of wrist temperature.
     let hrv: [RawSample]
     let respiratoryRate: [RawSample]
     let bloodOxygen: [RawSample]
     let wristTemperature: [RawSample]
-    /// The heart-rate samples inside `ReadinessEngine.heartRateReadSpans` — resting heart rate's source.
+    /// The heart-rate samples inside the nights' `heartRateReadSpans` — resting heart rate's source.
     let heartRate: [RawSample]
     /// The three load signals: one value per day, dated at the day's start.
     let activeEnergy: [ReadingSample]
@@ -72,15 +74,15 @@ nonisolated enum ReadinessEngine {
         )
     }
 
-    /// The spans a refresh's heart-rate read is bounded to (`ReadinessNightHeartRate.readIntervals`). Empty with no
-    /// sleep tracked: then nothing is read.
+    /// A refresh's nights, built once from its asleep segments: the spans its heart-rate read is bounded to
+    /// (`ReadinessNights.heartRateReadSpans`), and the stretches `results` works the night figures out in.
     @concurrent
-    static func heartRateReadSpans(
+    static func nights(
         asleepSegments: [SleepSegment],
         asOf: Date,
         calendar: Calendar
-    ) async -> [DateInterval] {
-        ReadinessNightHeartRate.readIntervals(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
+    ) async -> ReadinessNights {
+        ReadinessNights(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
     }
 
     /// One signal's history from its own read, and — for a night signal — whether it has readings but no sleep tracked
@@ -93,14 +95,13 @@ nonisolated enum ReadinessEngine {
     ) -> (history: [ReadingSample], needsSleepTracking: Bool) {
         /// A night signal: the mean of its samples taken while asleep, per sleep day (HK14).
         func night(_ samples: [RawSample]) -> (history: [ReadingSample], needsSleepTracking: Bool) {
-            (ReadinessLogic.nightHistory(samples: samples, asleepSegments: reads.asleepSegments,
-                                         asOf: asOf, calendar: calendar),
-             ReadinessLogic.needsSleepTracking(signal: signal, samples: samples, asleepSegments: reads.asleepSegments,
+            (reads.nights.meanHistory(of: samples),
+             ReadinessLogic.needsSleepTracking(signal: signal, samples: samples, sleepTracked: reads.nights.sleepTracked,
                                                asOf: asOf, calendar: calendar))
         }
         switch signal {
         case .sleep:
-            return (ReadinessLogic.sleepHistory(asleepSegments: reads.asleepSegments, asOf: asOf, calendar: calendar), false)
+            return (reads.nights.sleepHistory(), false)
         case .hrv:
             return night(reads.hrv)
         case .respiratoryRate:
@@ -111,8 +112,7 @@ nonisolated enum ReadinessEngine {
             return (ReadinessLogic.sleepDayHistory(samples: reads.wristTemperature, asOf: asOf, calendar: calendar), false)
         case .restingHeartRate:
             // The night-time resting heart rate (HK14 as amended 2026-11-08), from heart rate read only while asleep.
-            return (ReadinessNightHeartRate.history(samples: reads.heartRate, asleepSegments: reads.asleepSegments,
-                                                    asOf: asOf, calendar: calendar), false)
+            return (reads.nights.restingHeartRateHistory(of: reads.heartRate), false)
         case .activeEnergy:
             return (reads.activeEnergy, false)
         case .exerciseTime:

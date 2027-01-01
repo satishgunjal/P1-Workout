@@ -11,8 +11,10 @@ history, HK3).
 the fetch layer, `refresh()` and its one-at-a-time guard `RefreshGate` (`Utilities/RefreshGate.swift`) with the running
 state it reports (`isRefreshing`), `deviations`, `accessState`); the engine (`Utilities/ReadinessEngine.swift`:
 `ReadinessEngine`, `ReadinessReads`, `ReadinessResults`), which works out a refresh's results — every signal's display
-state and deviation, signs of strain and the trends — from what the refresh read, off the main thread, and the spans the
-heart-rate read is bounded to; the night-time resting heart rate
+state and deviation, signs of strain and the trends — from what the refresh read, off the main thread; the history's
+nights (`Utilities/ReadinessNights.swift`, pure: `ReadinessNights`, `ReadinessNight`, `DateOrderedSamples`), built once
+per refresh — each sleep day's asleep stretches, the histories worked out in them and the spans the heart-rate read is
+bounded to; the night-time resting heart rate
 (`Utilities/ReadinessNightHeartRate.swift`: `ReadinessNightHeartRate`, the bounded read's per-night spans,
 `ReadinessHeartRatePermission` and `ReadinessHeartRatePermissionSession`); the refresh-and-record
 step both readiness screens call (`Utilities/ReadinessRefresh.swift`: `ReadinessRefresh`, `ReadinessRefreshTrigger`,
@@ -499,7 +501,8 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   respiratory rate, blood oxygen) and for wrist temperature over the same window, one `RawSample` per Health sample,
   dated at its START date, in the signal's unit; `fetchHeartRateSamples` runs ONE `HKSampleQuery` for heart rate whose
   predicate is an `NSCompoundPredicate(orPredicateWithSubpredicates:)` of one `predicateForSamples(withStart:end:options:
-  .strictStartDate)` per sleep day (`ReadinessNightHeartRate.readIntervals`: for each of the 61 history sleep days that
+  .strictStartDate)` per sleep day (the `heartRateReadSpans` of the refresh's nights, the same spans as
+  `ReadinessNightHeartRate.readIntervals`: for each of the 61 history sleep days that
   holds sleep, one span from its asleep union's first start to its last end, today's up to now — about 61 terms however
   often brief awakenings split a night), sorted by start — never an unbounded 61-day heart-rate query, and no fallback;
   no sleep → no query. A span may hold an awake gap: its readings are read but never counted, since the measure assigns
@@ -514,15 +517,17 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   lookback: a point dated yesterday is the prior night. The
   three load signals read yesterday — the previous full calendar day's value.
 - **Refresh.** `refresh()` makes its reads on the manager, one after another: the asleep segments, HRV, heart rate,
-  respiratory rate, wrist temperature, active energy, exercise time, blood oxygen, steps. The spans the heart-rate read is
-  bounded to come from the engine (`ReadinessEngine.heartRateReadSpans`), worked out from the asleep segments. Then
+  respiratory rate, wrist temperature, active energy, exercise time, blood oxygen, steps. After the HRV read,
+  `ReadinessEngine.nights` builds the refresh's nights from the asleep segments (`ReadinessNights`): each of the 61
+  history sleep days' asleep stretches, built ONCE and shared by sleep, the three night signals and resting heart rate;
+  the spans the heart-rate read is bounded to are theirs (`heartRateReadSpans`, worked out with them and stored). Then
   `ReadinessEngine.results` works out the results from those reads (`ReadinessReads`) OFF THE MAIN THREAD: per signal its
   history, its current reading, one `SignalDisplayState` and, on it, one `SignalDeviation` from the same history; then
   signs of strain and the trends, from those same histories. The manager then sets `signals`, `deviations`, `strain`,
   `trends` and `lastRefreshed` together, on the main actor, with no suspension point between them. Both engine functions
-  are `@concurrent`, and the pure types they use (`ReadinessLogic`, `ReadinessNightHeartRate`, `ReadinessRubric` and the
-  value types in their signatures) are `nonisolated`, since the app target's default isolation is the main actor; the
-  pure functions stay synchronous. The manager persists nothing (HK3, HK10) — after
+  are `@concurrent`, and the pure types they use (`ReadinessNights`, `ReadinessLogic`, `ReadinessNightHeartRate`,
+  `ReadinessRubric` and the value types in their signatures) are `nonisolated`, since the app target's default isolation
+  is the main actor; the pure functions stay synchronous. The manager persists nothing (HK3, HK10) — after
   each of Today's refreshes and each user-started one, `ReadinessRefresh.run` records the card's assessment ("The daily
   readiness history", below). No view reads
   `deviations` but the arrow tint (below); without Health it is empty. It runs when Today appears, when Today's app
@@ -548,8 +553,8 @@ the same in Debug and Release, shown on the system Health sheet after the primer
 heart rate, and recovery data to show how recovered you are before training. It's only read — P1 Workout keeps a short
 daily readiness summary on your iPhone, not your full Health data." (its second sentence operator-approved
 2026-11-01, matching the primer and HK3). Change it with the primer and HK3, in both configurations.
-Files: `Utilities/HealthKitManager.swift`, `Utilities/ReadinessEngine.swift`, `Utilities/Readiness.swift`,
-`FitLog/FitLog.entitlements`, `FitLog/FitLogDebug.entitlements`.
+Files: `Utilities/HealthKitManager.swift`, `Utilities/ReadinessEngine.swift`, `Utilities/ReadinessNights.swift`,
+`Utilities/Readiness.swift`, `FitLog/FitLog.entitlements`, `FitLog/FitLogDebug.entitlements`.
 
 ### Sleep
 "Last night" is all asleep time in today's sleep day — 6 PM yesterday to 6 PM today, wall clock in the device's time
@@ -560,7 +565,8 @@ the user woke, skipping days with no sleep; today's sleep day, up to now, is par
 app processes sleep in a way Apple does not publish, so its displayed total can differ from Priority One Workout's by a
 minute or two (FitLog's figure is the exact asleep time in
 the samples Health shares). The merged intervals are one function, `asleepUnion` (`sleepDayAsleepUnion` for a sleep day, up to
-now); `asleepSeconds` is its length, and the night values reuse it.
+now); `asleepSeconds` is its length. A `ReadinessNight` holds one sleep day's union (its `stretches`) and gives its hours
+(`asleepHours`), behind "last night" and "usual" alike; the night values read the same stretches.
 
 ### Night values (HRV, respiratory rate, blood oxygen)
 A night's value is the MEAN of the raw samples taken while asleep (HK14; `nightValue`): those whose date (a sample's
@@ -570,7 +576,9 @@ has no reading, and so does a night with no sample inside its union: nil, never 
 sleep day across the 60-day window, dated as `sleepHistory` dates it (the start of the day the user woke, so a
 daylight-saving change can't shift it), skipping nights with no reading; today's sleep day is included, and its
 point is "last night" (`currentReading`). So before the Watch syncs, "last night" is NO reading — never yesterday's
-night. The baseline is the median of these per-night values (HK6).
+night. The baseline is the median of these per-night values (HK6). A history's samples are put in date order once
+(`DateOrderedSamples`), and each stretch's samples are found in them by binary search, never by going through the other
+nights'. The mean is one function, `ReadinessNight.mean`, behind `nightValue`, `nightHistory` and the engine.
 
 ### The night-time resting heart rate (F3)
 Resting heart rate is a night value too (HK14 as amended 2026-11-08; `Utilities/ReadinessNightHeartRate.swift`, pure,
@@ -581,7 +589,8 @@ inside a stretch count (a stretch holds its start, not its end). A window starts
 covers [t, t + 30 min) (`windowLength`); it is valid only if t + 30 min is at or before the end of the SAME stretch —
 so it never crosses an awake gap — and it holds at least 5 counted samples (`minimumSamples`); its value is the mean
 of the samples whose start lies in it. The night's value is the LOWEST valid window's mean (`lowestWindowMean`,
-`nightValue`); no valid window, or no sleep tracked → no reading (nil, never 0). `history` dates each night at the
+`nightValue`); no valid window, or no sleep tracked → no reading (nil, never 0). A stretch's samples are found as the
+night values' are (`DateOrderedSamples`), in the same shared nights. `history` dates each night at the
 waking day's start, as `nightHistory` does; today's point is "last night". It feeds the `.restingHeartRate` signal,
 which keeps its case, its record code and every use — the row, the rubric's bpm tiers (HK15), resting heart rate
 rising, signs of strain (HK16) and the record — with its own 60-day usual under the same baseline rules (HK6), the
@@ -1004,9 +1013,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`testPolarity_everySignal`, `testConstants_bandAndMADFactor`).
 - **A refresh's calculation runs off the main thread, once** →
   `SpeedReadinessEngineTests.testResults_runOnceOffTheMainThread` (RED if `ReadinessEngine.results` loses its
-  `@concurrent`). That `ReadinessEngine.heartRateReadSpans` runs off it too, and that `performRefresh` leaves every figure
-  to the engine and sets the results together → NO GUARD; keep both functions `@concurrent`, and the five assignments
-  last, with no `await` between them.
+  `@concurrent`). That `ReadinessEngine.nights` runs off it too, and that `performRefresh` leaves every figure to the
+  engine and sets the results together → NO GUARD; keep both functions `@concurrent`, and the five assignments last, with
+  no `await` between them.
+- **Shared nights, the same night figures: sleep, HRV, respiratory rate, blood oxygen and resting heart rate worked out
+  in a refresh's shared nights equal the figures worked out by hand, `sleepHistory`, `nightHistory` and
+  `ReadinessNightHeartRate.history` called alone, and the single-day functions, day for day — for samples in any order, a
+  sample exactly at a stretch's start or end, overlapping sources, a nap across 6 PM, a night cut short by now, a night
+  with no sample and the history's oldest day** → `SpeedReadinessEngineTests`
+  (`testNights_awkwardNights_equalTheLogicAndTheHandFigures`, `testResults_awkwardNights_lastNightsValues`). The logic
+  functions and the engine share their helpers, so only the hand figures catch a wrong helper: keep them written out.
+  That each night's stretches are built once in a refresh → NO GUARD; take every night figure from
+  `ReadinessReads.nights`.
 - **The engine gives each signal the history of its own reads, fills `deviations` from the same history as `signals`, on
   each display state, and picks every current reading with `currentReading`** →
   `SpeedReadinessEngineTests.testResults_everySignal_equalTheStepByStepLogic`. That `performRefresh` hands each read to
@@ -1032,10 +1050,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   61 history sleep days, today's clipped to now; a reading in an awake gap inside a span read but never counted; heart
   rate in the read set directly, Apple's resting heart rate not read** → `ReadinessNightHeartRateTests`
   (`testReadIntervals_onePerSleepDay_theSixtyOneDayWindow`, `testSampleInAnAwakeGap_isInsideTheReadSpan_butNeverCounts`,
-  `testReadTypes_holdHeartRate_notApplesRestingHeartRate`); the engine's spans are `readIntervals`' →
-  `SpeedReadinessEngineTests.testHeartRateReadSpans_equalReadIntervals`. That `fetchHeartRateSamples` ORs one
+  `testReadTypes_holdHeartRate_notApplesRestingHeartRate`); the spans of the engine's nights are `readIntervals`', and the
+  ones worked out by hand → `SpeedReadinessEngineTests` (`testHeartRateReadSpans_equalReadIntervals`,
+  `testNights_heartRateReadSpans_equalReadIntervalsAndTheHandSpans`). That `fetchHeartRateSamples` ORs one
   `.strictStartDate` predicate per span and never runs unbounded or falls back → NO GUARD (no test reaches a live Health
-  store); keep the read built from `ReadinessEngine.heartRateReadSpans`.
+  store); keep the read built from the `heartRateReadSpans` of `ReadinessEngine.nights`.
 - **The heart-rate permission flag: set only with the asked bit AND iOS's `.shouldRequest`; once the primer is
   dismissed, clear for the rest of the session, back on a fresh launch while the status is still `.shouldRequest`** →
   `ReadinessNightHeartRateTests` (`testPermissionFlag_onlyWithTheAskedBit_andShouldRequest`,
