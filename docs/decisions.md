@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost](#2027-01-01--the-trust-fixes-a-failed-action-never-looks-done-and-no-voice-note-is-lost)
 - [2026-12-31 — The roadmap clean-up, pass 2: 325 notes closed, 145 merged, the open notes in 30 topic groups](#2026-12-31--the-roadmap-clean-up-pass-2-325-notes-closed-145-merged-the-open-notes-in-30-topic-groups)
 - [2026-12-31 — The roadmap holds open work; a clean-up moves done work to the archive](#2026-12-31--the-roadmap-holds-open-work-a-clean-up-moves-done-work-to-the-archive)
 - [2026-12-31 — The proof tools and rule texts say what is true today: one gate, one gated commit; /split-concerns removed; no personal data in a public repo](#2026-12-31--the-proof-tools-and-rule-texts-say-what-is-true-today-one-gate-one-gated-commit-split-concerns-removed-no-personal-data-in-a-public-repo)
@@ -485,7 +486,48 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 464 entries -->
+<!-- index: 465 entries -->
+
+---
+
+## 2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost
+STATUS: the operator's decisions for the WHOLE feature "trust-fixes", eight slices (run 20270101-1428-trust-fixes). Slice 1, the words of the failure messages, is built in 00d9d9e. Everything else below is DECIDED, NOT YET BUILT: the later slices build it, and each records its own facts in an entry of its own.
+WHY: the operator's rule — an action of the user either completes, or the user is told that it did not. The audits of 2026-12-29 and 2026-12-30 found places that break it:
+- the failure message is gone after 3 seconds, and is dropped when the app is not in front;
+- Save Workout closes its screen after a failed save;
+- a rest starts after a failed Log Set;
+- a gray button gives no reason;
+- there are three ways to lose a voice recording.
+DECISIONS (operator, 2027-01-01; each answers a question that was put to him with a recommended answer). None of these is built by slice 1, except that the message names the action:
+- (1) The failure message stays until it is tapped or until the same action succeeds. It waits while the user is away from the app. Messages stack. Each names the action that failed. They sit at the top of the screen, because at the bottom they would cover the buttons for the second try.
+- (2) A failed Start, a failed Finish and a failed RIR change are undone.
+- (3) A voice recording is stored at Stop, stays with its exercise, and is kept when the user leaves.
+- (4) A debug switch makes one save fail, so that a failure can be tried on a phone. It is the one exception to the rule of 2026-10-04 that test machinery has no effect on a real phone.
+BUILT — SLICE 1 (00d9d9e), words only:
+- (1) The twenty failure texts have one home, `Utilities/FailureText.swift`, one constant per text: "Couldn't <do> <the thing> — please try again". The three generic texts ("Couldn't save / delete / discard — please try again") are gone from the app's code.
+- (2) Each place reports its own action's text, and each Coach card reports the same text as the screens, chosen from the card's payload by `CoachModel.failureText(for:)` (`Agent/CoachModelFailureText.swift`). So a failed delete through Coach now reads "Couldn't delete …"; before, only the weigh-in delete card did, and every other card said "Couldn't save". The card still stays pending.
+- (3) Removing exercises from a routine now reads "Couldn't save the routine — please try again": it is a change of the routine, not its delete.
+- (4) The alert "Database Recovery" says what happened and what the user can do: the app couldn't open its data and started with an empty history; the original files are kept on the device; a backup can be restored in Settings, under Backup and Restore; support can help with the original files. The old text said "on the previous launch", which was wrong. Nothing of how the store is opened or set aside changed.
+- (5) Amended with the operator's approved wording: CLAUDE.md's line "CRUD-failure surfacing" (LOCKED; the previous wording is below) and SE2 in `docs/features/settings-export.md` (its original stands there, under the amended text).
+- How the message behaves — how long it stays, where it sits, which touches it takes — is unchanged in this slice.
+ALTERNATIVES REJECTED:
+- A message that still goes by itself, only after a longer time.
+- A question "Keep the recording?".
+- A second recogniser for the text of a voice note: a feature of its own, place 10 of the priorities (`docs/roadmap.md`, "NEXT — in order").
+- A fix, in this feature, of how the data store is set aside: a feature of its own, roadmap (f924).
+PREVIOUS WORDING of CLAUDE.md's line "CRUD-failure surfacing" (Conventions), whole and verbatim:
+````text
+- **CRUD-failure surfacing (LOCKED):** a create/save/rename/delete/reorder that throws is NEVER silently `try?`-swallowed. Classify per site: **USER DATA** (sets, notes, session start/finish/delete/discard, bodyweight) → `catch` it and `ErrorReporter.shared.report("Couldn't save — please try again")` (or "Couldn't delete/discard …" for deletes) — the app-wide passive toast — while keeping the `[FitLog] ⚠️` log for the raw error. **TRANSIENT/recomputable** (e.g. rest-timer `restEndsAt`) → stay QUIET: `do/catch` that LOGS only (no toast). User-ACTIONABLE failures (import/restore) stay as blocking `.alert`s. The passive toast is hosted in a UIWindow-level passthrough overlay (`ToastWindowManager`) — the app's standard top-level transient surface — so it renders over sheets/covers; it self-gates off the Face ID lock/privacy cover. See docs/features/settings-export.md "Error surfacing".
+````
+THE TESTS: new unit tests `FailureTextTests` and `CoachCardFailureTextTests`; the new UI test `TrustFixesDatabaseRecoveryUITests` and its picture `trust-fixes-01-database-recovery-alert-dark`. Per the commit: the gate PASS (with warnings), twelve plants RED. No schema change.
+REVIEW: two findings, both below 8, so the code was left alone; they are (f925) and (f926) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) `FailureText.recordingStart` ("Couldn't start the recording — please try again") has no call site yet.
+- (2) That every screen passes the constant of its OWN action is held by review, not by a test (`docs/features/settings-export.md`, the invariants).
+ALSO RECORDED:
+- (1) Roadmap follow-up (dq) is closed. (fg) stays open, with a note: it is work for the manual loop, not built by the trust fixes. (f852), (er), (wn), (f910) and (cx) stay open for the later slices.
+- (2) New roadmap follow-ups: (f924), the set-aside of the data store; (f925) and (f926), from this slice's reviews. (f927) to (f930) stay free.
+- (3) No phone check from this slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 

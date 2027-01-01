@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f923)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f926)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f924)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f927)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -93,7 +93,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   (decision 8, P14). Any new wording of the message needs his approval. (merged in: (uw), 2026-12-31) (found 2026-11-29)
 - (fg) MEDIUM — an interrupted UNDO leaves recordings unreachable: its newer safety copy becomes the one Undo picks,
   and a second Undo then prunes the source snapshot that still holds them (`BackupService.restoreFromLatestPreRestoreSnapshot`,
-  `pruneOldPreRestoreSnapshots`). Owner: `docs/features/settings-export.md`. (found 2026-10-18)
+  `pruneOldPreRestoreSnapshots`). Owner: `docs/features/settings-export.md`.
+  Noted 2027-01-01: it stays open. It lives wholly in `Repository/BackupService.swift` and is work for the manual
+  loop; the trust fixes do not build it (`docs/decisions.md` 2027-01-01). (found 2026-10-18)
 - (qm) The live reading may not show the copy's state on another iPhone or after a reinstall (decision 4). With an old-style `.FitLogBackup.fitlogbackup.icloud` placeholder, the presence check is true but the resource values are read on the real URL, which does not exist. That read throws, the reading becomes unavailable, and the status line disappears. Separately, before iCloud has synced the folder's metadata, a copy that is only in iCloud may not be listed on the phone yet and reads as "Not backed up yet". Only a real device can answer it; the doc records the live reading as NO GUARD (`FitLog/FitLog/Repository/ICloudBackup.swift` `liveCopyState(percentUploaded:)`; review round 1, R1-F3, scored 6). Since 2026-11-28 (d9a8ddb, settings-backup-row-always-value, slice 2) the first case also shows on the main Settings screen: while the reading is unavailable, the Back Up to iCloud row's status line disappears and the main screen's Backup and Restore row reads "Unavailable" (in grey), until the next backup replaces the copy — see (tq). What this follow-up asks is unchanged; it stays open. Owner: `docs/features/settings-export.md`.
   On a new iPhone or after a reinstall the row can so read "Unavailable" for a long time although iCloud backup works,
   and the user can think that it does not; before that change the row showed nothing there. The word is the approved
@@ -185,10 +187,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 ### Voice notes and the database
 
 #### 3. Voice notes and the database: tests, logs and small faults
-
-**Before we go live**
-- (dq) The "Database Recovery" alert says "on the previous launch", but it appears on the SAME launch the recovery
-  happened (`ContentView` ~:87–90). Owner: CLAUDE.md "Data safety" (the store-recovery rule). (found 2026-10-16)
 
 **Later**
 - (fw) A recovery's recordings list and its temporary file don't get `.complete` protection — they hold only recording
@@ -1294,6 +1292,13 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 #### New — not yet in a group
 
+- (f924) The data store is set aside at the first opening error, whatever the error, with no second try, and nothing in
+  the app brings a set-aside store back (the audit's decision 18, read in `FitLogApp.swift` `openStore`). Its own
+  feature, not part of the trust fixes. Unscored, for the operator. Owner: CLAUDE.md "Data safety" (the store-recovery
+  rule). (found 2027-01-01)
+- (f925) docs/features/voice-notes.md — The new sentences on failure texts directly follow the sentence about the finish sheet's session recording: "A failed save of the attached recording says the same; a failed save of its transcript, or of 'Replace' in 'Replace note text?', says 'Couldn't save the note'". That is true of the logger only. On the finish sheet the recording, the transcript and Replace are held in local state and stored by Save Workout, whose failure says "Couldn't save the workout — please try again". A reader takes the sentences as describing the finish sheet. Docs only; the code is right. (score 2) (found 2027-01-01)
+- (f926) FitLog/FitLogTests/RoutineWeekdaysTests.swift — Stale comments about the old generic text. This test comment still says the screen shows "Couldn't save — please try again"; it now shows "Couldn't save the routine — please try again". Two app comments still speak of the generic "Couldn't save" toast, which no longer exists: ConfirmedAgentWrite.swift:1049 and ConfirmedAgentWriteResolveError.swift:33. Comments only, no effect on behaviour. (score 1) (found 2027-01-01)
+
 ## Known limitations, features, deferred work and candidates
 
 - **KNOWN ISSUE — the wrist-temperature read (Phase 2 item c).** Wrist temperature now READS on the operator's
@@ -1429,3 +1434,5 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 ## Closed follow-up labels
 
 Closed — detail in the archive and `docs/decisions.md`; never reused. Closed up to 2026-12-31: see [`archive/roadmap-closed.md`](archive/roadmap-closed.md).
+
+- (dq) (closed 2027-01-01, 00d9d9e, trust-fixes slice 1 — the "Database Recovery" alert now says what happened and what the user can do, and no longer says "on the previous launch" (`docs/decisions.md` 2027-01-01); proven by the UI test `TrustFixesDatabaseRecoveryUITests`; no device check applies; the entry, word for word: The "Database Recovery" alert says "on the previous launch", but it appears on the SAME launch the recovery happened (`ContentView` ~:87–90). Owner: CLAUDE.md "Data safety" (the store-recovery rule). (found 2026-10-16))
