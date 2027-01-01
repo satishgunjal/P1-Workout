@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — speed-health-coach-tabs, slice 4: a streamed piece or a typed character runs no settled exchange's code, and Coach follows the newest text only while the user is at the bottom](#2027-01-02--speed-health-coach-tabs-slice-4-a-streamed-piece-or-a-typed-character-runs-no-settled-exchanges-code-and-coach-follows-the-newest-text-only-while-the-user-is-at-the-bottom)
 - [2027-01-02 — speed-health-coach-tabs, slice 3: a Health reading less than five minutes old, or a read still running, serves Today, the Readiness detail and Settings](#2027-01-02--speed-health-coach-tabs-slice-3-a-health-reading-less-than-five-minutes-old-or-a-read-still-running-serves-today-the-readiness-detail-and-settings)
 - [2027-01-01 — speed-health-coach-tabs, slice 2: each night's asleep stretches are built once per refresh, and a night's value is found in that night's samples](#2027-01-01--speed-health-coach-tabs-slice-2-each-nights-asleep-stretches-are-built-once-per-refresh-and-a-nights-value-is-found-in-that-nights-samples)
 - [2027-01-01 — Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again](#2027-01-01--speed-the-health-calculation-off-the-main-thread-coach-builds-the-newest-20-exchanges-the-tabs-are-not-set-up-again)
@@ -496,7 +497,38 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 475 entries -->
+<!-- index: 476 entries -->
+
+---
+
+## 2027-01-02 — speed-health-coach-tabs, slice 4: a streamed piece or a typed character runs no settled exchange's code, and Coach follows the newest text only while the user is at the bottom
+WHY: slice 4 of 6 of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs). The operator's decisions are in the 2027-01-01 entry "Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again", below. That entry and those of slices 2 and 3 are not changed: this log is append-only, so slice 4's facts stand here. This slice builds that entry's DECISION (3): Coach keeps the user's place while an answer streams. It also takes the settled exchanges out of the work of every streamed piece and every typed character. Built in acee324.
+BUILT — SLICE 4 (acee324): Coach's settled exchanges, the turn in flight and the input row are view types of their own, so a streamed piece or a typed character runs no settled row; Coach follows the newest text only while the user is at the bottom; three UI-test helpers.
+- (1) The view types: `CoachSettledList` and `CoachSettledRow`, `CoachTurnInFlight`, `CoachExchangePair` and `CoachInputRow`, taken out of `CoachView`. No text, look or identifier changed.
+- (2) The follow rule: `CoachScrollFollow`, with `CoachScrollReports` telling it who scrolled.
+- (3) The UI-test helpers, in debug simulator builds only: the redraw probe (`-uitestRedrawProbe`), a conversation of 45 exchanges (`-uitestSeedCoachLongThread`) and an answer in eight pieces (`-uitestCoachSlowStream`). `docs/features/coach.md` follows.
+CHOSEN IN THE BUILD, and why:
+- (1) The rows are separate view types because every streamed piece and every typed character ran the row code of every exchange. The screen reads the empty state's condition only while the conversation is empty, since that condition reads the typed text: read in a conversation, it would run the screen for every character.
+- (2) The follow rule is one pure type, with its 40 points in one place. The app's own moves are sent through it too and change nothing, so which move counts is decided by the rule and not by the view.
+- (3) The move for a streamed piece is made after the layout and is not animated, so it does not end one piece behind.
+- (4) The slow stream stays open 8 seconds after the eighth piece, so that a UI test can look and scroll while the turn is still in flight. The approved text orders only the eight pieces, 0.3 seconds apart.
+THE TESTS: the new unit test class `SpeedCoachScrollFollowTests` (5 tests, the rule) and the new UI test class `SpeedCoachUITests` (4 tests). No picture. The gate PASS (with warnings). Eight plants RED; one more, PL10, NOT RED. No schema change. What the scrolled-up test proves, and what not:
+- (1) Proved: the settle does not pull a scrolled-up user back. A Coach that always follows turned the test RED.
+- (2) NOT proved: the same for a later streamed piece alone. XCUITest performs the gesture only once the app is quiet, after the last piece, so no piece arrives while the user is scrolled up. PL10 was the plant for exactly that, and it was NOT RED.
+- (3) Tried and taken out again: proving it from the answer's place on the screen. Measured, that was unsound: the fast drag glides further than the finger's path, 715 points against 530.
+REVIEW: nothing blocking, no finding of 8 or more, the code left alone. Its twelve findings stand in `docs/roadmap.md`, word for word, as (f964) to (f975). Several say the same thing:
+- (1) (f964), (f968) and (f971), score 4 each: a scroll the user makes without a finger on the list, such as a tap on the status bar, would be taken for the app's own move, so Coach keeps following. Read in the code, not tried.
+- (2) (f966), (f970) and (f972): the slow stream's extra time; (f972) also names the gap of (2) above.
+- (3) (f967) and (f975): the screen reads the typed text while the conversation is empty.
+- (4) (f965), (f969), (f973) and (f974): comments and one sentence of `docs/features/coach.md`, no behaviour.
+KNOWN:
+- (1) A later streamed piece pulling a scrolled-up user back is NO GUARD in `docs/features/coach.md`. The screen asks the same `CoachScrollFollow` for a piece and for the settle. It is roadmap (f976), a check for the phone.
+- (2) Also NO GUARD there: Allow on the consent prompt as a send, and a piece that arrives under a finger.
+ALSO RECORDED:
+- (1) Slices 1 to 4 of 6 are done; slices 5 and 6 follow. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked built only at the last slice.
+- (2) New roadmap follow-ups: (f964) to (f975), from this slice's review; (f976), what no automatic test shows. (f977) to (f980) stay free.
+- (3) Roadmap follow-up (be) has a note from this slice: scroll anchoring has its guards now. It stays open for the rest.
+- (4) Nothing is added to `docs/device-signoff.md`: the feature's phone items come with the last slice.
 
 ---
 
