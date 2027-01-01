@@ -28,6 +28,8 @@ struct CoachView: View {
     @FocusState private var inputFocused: Bool
     /// Whether the list keeps the newest text in view (the follow rule). View state, so each opening of Coach follows.
     @State private var follow = CoachScrollFollow()
+    /// Which settled exchanges are built. View state, so each opening of Coach starts with the newest 20 again.
+    @State private var window = CoachThreadWindow()
 
     init(model: CoachModel) {
         _model = Bindable(model)
@@ -55,6 +57,7 @@ struct CoachView: View {
                     .modifier(CoachScrollReports(
                         byUser: { distance in tellFollow { $0.userScrolled(distanceFromEnd: distance) } },
                         byApp: { distance in tellFollow { $0.appScrolled(distanceFromEnd: distance) } }))
+                    .modifier(CoachEarlierExchanges(onMove: { distance in tellWindow(distanceFromTop: distance) }))
                     .onAppear {
                         // At once, so that Coach does not open at its oldest exchange, and again after the layout.
                         moveToEnd(proxy, animated: false)
@@ -114,7 +117,12 @@ struct CoachView: View {
         }
         .redrawProbeElement()   // UI tests only (`-uitestRedrawProbe`); otherwise the screen unchanged
         // Each time the cover appears: a cutoff set since the thread was loaded reloads it (decision 36).
-        .onAppear { model.screenAppeared() }
+        // Only then the first built exchange is fixed: the reload may have left a shorter thread. Asked here and not in
+        // `init`, which runs inside the shell's body and would make the shell observe the thread.
+        .onAppear {
+            model.screenAppeared()
+            window.opened(count: model.thread.count)
+        }
     }
 
     // MARK: - Empty state
@@ -200,18 +208,30 @@ struct CoachView: View {
         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
     }
 
+    // MARK: - Earlier exchanges (`CoachThreadWindow`)
+
+    /// One move of the list for the window rule; returns whether earlier exchanges are added for it. Written only when the
+    /// window really changes, like `tellFollow`.
+    private func tellWindow(distanceFromTop: CGFloat) -> Bool {
+        var next = window
+        let added = next.listMoved(distanceFromTop: distanceFromTop)
+        if next != window { window = next }
+        return added
+    }
+
     // MARK: - The conversation thread (L8) + the in-flight turn
 
-    /// The whole conversation: every settled exchange oldest-first, then the turn in flight. ONE
+    /// The conversation: the built settled exchanges oldest-first, then the turn in flight. ONE
     /// permanent thread (L8) — no selection, no per-conversation header. A plain stack, never a lazy one; its two parts
     /// have no stack of their own, so its spacing holds between all their rows.
     ///
     /// The user can scroll back FURTHER than the model receives: the prompt carries the last 10
-    /// exchanges (L10a) while this shows all of them. That asymmetry is deliberate — the window is a
+    /// exchanges (L10a), while this opens with the newest 20 and adds the earlier ones, 20 at a time, as the user
+    /// arrives at the top — back to the first. That asymmetry is deliberate — the prompt's window is a
     /// cost bound, not a reason to hide the user's own history from them.
     private func conversation(onAnswerGrew: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            CoachSettledList(model: model)
+            CoachSettledList(model: model, window: window)
             CoachTurnInFlight(model: model, onAnswerGrew: onAnswerGrew)
         }
         .padding(.horizontal, 20)

@@ -2,7 +2,8 @@ import XCTest
 
 /// Coach's conversation on screen (docs/features/coach.md "The thread"): a streamed piece and a typed character run no
 /// settled row's code; the list follows a streamed answer at the bottom, and leaves a user who scrolled up where they are
-/// when the turn settles. What a later piece does to a scrolled-up user is NOT shown here (see that test).
+/// when the turn settles; only the newest 20 exchanges are built at opening, and the earlier ones come at the top of the
+/// list with the place kept. What a later piece does to a scrolled-up user is NOT shown here (see that test).
 ///
 /// `-uitestCoachSlowStream` answers every question in eight pieces 0.3 s apart and then keeps the turn in flight for
 /// 8 s more; `-uitestRedrawProbe` gives the number of times a settled row's body ran; `-uitestSeedCoachThread` stores
@@ -10,8 +11,8 @@ import XCTest
 ///
 /// READ FROM ONE SNAPSHOT. Everything that belongs together while the answer streams is read from one `app.snapshot()`
 /// (`Picture`): single elements are read too slowly for pieces 0.3 s apart. The conversation is a plain stack, so an
-/// element off screen is in the tree all the same: "on screen" here always means its frame, never `exists`. "In flight"
-/// means that the send button reads "Stop" in that same picture.
+/// element of a BUILT exchange is in the tree also when it is off screen: "exists" here means a frame in the tree, "on
+/// screen" a frame inside the visible part. "In flight" means that the send button reads "Stop" in that same picture.
 final class SpeedCoachUITests: XCTestCase {
 
     let app = XCUIApplication()
@@ -24,6 +25,10 @@ final class SpeedCoachUITests: XCTestCase {
     private let turnWait: TimeInterval = 20
     /// How many tries the scrolled-up test has to scroll before the turn settles, the first try included.
     private let scrollTries = 3
+    /// The most drags one way to the top of the list may take. Twenty seeded exchanges are about eight.
+    private let dragLimit = 16
+    /// How far, in points, a text may stand from where an ordinary drag would have left it, and still have kept its place.
+    private let placeAllowance: CGFloat = 30
 
     /// The last picture taken, for the failure texts.
     private var lastPicture = Picture()
@@ -113,7 +118,7 @@ final class SpeedCoachUITests: XCTestCase {
         let picture = try XCTUnwrap(settled, "the settled answer's last line and its rating control are in view — line at "
                                     + "\(describe(lastPicture.frame(of: "Slow stream piece 8."))), control at "
                                     + "\(describe(lastPicture.rateUps.last)); \(lastPicture.summary)")
-        XCTAssertEqual(picture.rateUps.count, 46, "45 seeded exchanges and the new one")
+        XCTAssertEqual(picture.rateUps.count, 21, "the newest 20 exchanges and the new one")
         let rateUp = app.buttons.matching(identifier: "coachRateUp").element(boundBy: picture.rateUps.count - 1)
         XCTAssertTrue(waitUntilHittable(rateUp, timeout: UITestWait.element), "the last answer's thumbs up can be tapped")
         rateUp.tap()
@@ -151,6 +156,51 @@ final class SpeedCoachUITests: XCTestCase {
         // The figures first: a failure text is cut after about 300 characters.
         XCTFail(tries.joined(separator: "; ") + " — from the send to the return of the scroll; the turn had settled by then, "
                 + "so nothing was proved about the settle")
+    }
+
+    // MARK: - Which exchanges are built
+
+    /// P11 — ONLY THE NEWEST 20 ARE BUILT, THE EARLIER ONES COME AT THE TOP, AND THE PLACE IS KEPT. Of 45 exchanges, 26 to 45
+    /// are in the tree when Coach opens; the way to the top brings 6 to 25, the next one 1 to 5; a new opening starts again
+    /// with 26 to 45. THE PLACE: over the drag that brings the earlier ones, the exchange that was the first built one moves
+    /// as far as over an ordinary drag of the same length — every drag is the same one and is held at its end, so that
+    /// nothing glides. PLANTS, each → RED: a Coach that builds every exchange at opening; one that never adds the earlier
+    /// ones, or adds another number of them; one that loses the place when they appear, or is off by the height of the
+    /// navigation bar; a window that outlives the cover.
+    @MainActor func testOpensWithTheNewest20_earlierOnesComeAtTheTop() throws {
+        openCoach(["-uitestSeedCoachLongThread"])
+        try assertNewest20Built("when Coach opens")
+
+        // An ordinary drag, far from the top: how far it really moves the text (a little less than the finger's way).
+        let opened = try pictureAtRest(watching: "Seed question 26")
+        let area = try XCTUnwrap(opened.visibleArea, "the visible part of the list — \(opened.summary)")
+        let fingerWay = area.height * 0.7
+        let afterOne = try pictureAfterDrag(in: area, by: fingerWay, watching: "Seed question 26")
+        let ordinary = try moved("Seed question 26", from: opened, to: afterOne)
+        XCTAssertNil(afterOne.frame(of: "Seed question 25"), "one drag from the end does not reach the top — \(afterOne.standing)")
+        XCTAssertGreaterThan(ordinary, fingerWay / 2, "a drag of \(fingerWay) points moves the list — it moved \(ordinary); "
+                             + afterOne.standing)
+
+        // The first way to the top: 6 to 25 come, and 26 keeps its place.
+        let second = try dragToTheTop(from: afterOne, in: area, by: fingerWay, ordinary: ordinary,
+                                      keeping: "Seed question 26", untilExists: "Seed question 25")
+        XCTAssertNotNil(second.frame(of: "Seed question 25"), "'Seed question 25' was added — \(second.standing)")
+        XCTAssertNotNil(second.frame(of: "Seed question 6"), "'Seed question 6' was added — \(second.standing)")
+        XCTAssertNil(second.frame(of: "Seed question 5"), "'Seed question 5' was not — \(second.standing)")
+
+        // The second way: 1 to 5 come, and 6 keeps its place.
+        let third = try dragToTheTop(from: second, in: area, by: fingerWay, ordinary: ordinary,
+                                     keeping: "Seed question 6", untilExists: "Seed question 5")
+        XCTAssertNotNil(third.frame(of: "Seed question 1"), "'Seed question 1' was added — \(third.standing)")
+
+        // A new opening starts again with the newest 20.
+        app.buttons["coachCloseButton"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].disappears(within: UITestWait.nav), "Coach closes")
+        let slot = app.tabBars.buttons["Coach"]
+        XCTAssertTrue(waitUntilHittable(slot, timeout: UITestWait.nav), "the Coach slot can be tapped again")
+        slot.tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].appears(within: UITestWait.nav), "the Coach cover is presented again")
+        try assertNewest20Built("when Coach is opened again")
     }
 
     // MARK: - One picture of the screen
@@ -213,6 +263,16 @@ final class SpeedCoachUITests: XCTestCase {
             guard pieces == 8, let text = streamedText else { return nil }
             let line = min(text.height, 16)
             return CGRect(x: text.minX, y: text.maxY - line, width: text.width, height: line)
+        }
+
+        /// Which seeded questions are in the tree, and the topmost seeded text in view: where the list stands.
+        var standing: String {
+            let numbers = texts.compactMap { text -> Int? in
+                guard text.label.hasPrefix("Seed question ") else { return nil }
+                return Int(text.label.dropFirst("Seed question ".count))
+            }
+            let questions = numbers.isEmpty ? "none" : "\(numbers.min() ?? 0) to \(numbers.max() ?? 0) (\(numbers.count))"
+            return "questions in the tree: \(questions); topmost in view: \(topmostSeedText ?? "none")"
         }
 
         var summary: String {
@@ -333,6 +393,83 @@ final class SpeedCoachUITests: XCTestCase {
         }
         return try XCTUnwrap(rest?.topmostSeedText, "the list came to rest after the scroll, with a seeded text wholly in view — "
                              + lastPicture.summary)
+    }
+
+    /// Coach stands at its newest exchange with 26 to 45 in the tree, and nothing earlier.
+    @MainActor private func assertNewest20Built(_ moment: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let opened = try firstPicture(within: UITestWait.element) { $0.shows($0.frame(of: "Seed question 45")) }
+        let picture = try XCTUnwrap(opened, "'Seed question 45' is on screen \(moment) — at "
+                                    + "\(describe(lastPicture.frame(of: "Seed question 45"))); \(lastPicture.standing)",
+                                    file: file, line: line)
+        XCTAssertNotNil(picture.frame(of: "Seed question 26"), "'Seed question 26' exists \(moment) — \(picture.standing)",
+                        file: file, line: line)
+        XCTAssertNil(picture.frame(of: "Seed question 25"), "'Seed question 25' does not exist \(moment) — \(picture.standing)",
+                     file: file, line: line)
+    }
+
+    /// Drags toward the top until `earlier` is in the tree, `dragLimit` drags at most. Over the drag that brought it, `first`
+    /// — the first built exchange until then — must have moved by `ordinary`. Then `first` is brought into view, with two
+    /// more drags at most. Returns the last picture, at rest.
+    @MainActor private func dragToTheTop(from start: Picture, in area: CGRect, by fingerWay: CGFloat, ordinary: CGFloat,
+                                         keeping first: String, untilExists earlier: String,
+                                         file: StaticString = #filePath, line: UInt = #line) throws -> Picture {
+        var picture = start
+        var drags = 0
+        while picture.frame(of: earlier) == nil {
+            guard drags < dragLimit else {
+                XCTFail("'\(earlier)' did not come within \(dragLimit) drags of \(fingerWay) points — '\(first)' at "
+                        + "\(describe(picture.frame(of: first))); \(picture.standing)", file: file, line: line)
+                return picture
+            }
+            let before = picture
+            picture = try pictureAfterDrag(in: area, by: fingerWay, watching: first)
+            drags += 1
+            guard picture.frame(of: earlier) != nil else { continue }
+            let way = try moved(first, from: before, to: picture)
+            XCTAssertEqual(way, ordinary, accuracy: placeAllowance, "'\(first)' kept its place: it moved \(way) points over the "
+                           + "drag that brought '\(earlier)', \(ordinary) over an ordinary one — \(picture.standing)",
+                           file: file, line: line)
+        }
+
+        // It stands above the visible part by less than one drag, or in view already.
+        var extra = 0
+        while !picture.shows(picture.frame(of: first)), extra < 2 {
+            picture = try pictureAfterDrag(in: area, by: fingerWay, watching: first)
+            extra += 1
+        }
+        XCTAssertTrue(picture.shows(picture.frame(of: first)), "'\(first)' is on screen after \(extra) more drags — at "
+                      + "\(describe(picture.frame(of: first))); \(picture.standing)", file: file, line: line)
+        return picture
+    }
+
+    /// One drag down the list by `fingerWay` points, inside `area`, slow and held at its end so that nothing glides; then
+    /// the picture at rest. Every call makes the same drag.
+    @MainActor private func pictureAfterDrag(in area: CGRect, by fingerWay: CGFloat, watching label: String) throws -> Picture {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let top = area.minY + (area.height - fingerWay) / 2
+        let from = origin.withOffset(CGVector(dx: area.midX, dy: top))
+        let to = origin.withOffset(CGVector(dx: area.midX, dy: top + fingerWay))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        return try pictureAtRest(watching: label)
+    }
+
+    /// The list at rest: `label` at the same height in two pictures in a row.
+    @MainActor private func pictureAtRest(watching label: String) throws -> Picture {
+        var previous: CGFloat?
+        let rest = try firstPicture(within: UITestWait.element) { picture in
+            defer { previous = picture.frame(of: label)?.minY }
+            guard let now = picture.frame(of: label)?.minY else { return false }
+            return now == previous
+        }
+        return try XCTUnwrap(rest, "the list came to rest with '\(label)' in the tree — at "
+                             + "\(describe(lastPicture.frame(of: label))); \(lastPicture.standing)")
+    }
+
+    /// How far down `label` moved on screen between two pictures.
+    private func moved(_ label: String, from before: Picture, to after: Picture) throws -> CGFloat {
+        let start = try XCTUnwrap(before.frame(of: label), "'\(label)' is in the tree before the drag — \(before.standing)")
+        let end = try XCTUnwrap(after.frame(of: label), "'\(label)' is in the tree after the drag — \(after.standing)")
+        return end.minY - start.minY
     }
 
     /// Three settled exchanges, and the probe has counted each of them at least once: it really counts.

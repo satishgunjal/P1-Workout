@@ -369,9 +369,16 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `-uitestReadinessHoldRefresh` (every later refresh stays running), `coach-21-health-checking-dark` ("Checking Apple
   Health again…").
 - `answer` is only the in-flight buffer and `pendingUserText` the question above it; on settle both clear.
-- The screen shows every exchange, while the model receives only the last 10: the window is a cost bound, not a
-  reason to hide the user's own conversation. Turns pruned by retention (agent-layer A44) leave the thread.
-- **The conversation's view types.** `CoachSettledList` lists the settled exchanges and reads only the thread;
+- **Which exchanges are built** (`CoachThreadWindow`, a pure value; one per opening of Coach). `CoachModel.thread` holds
+  every visible exchange; the screen opens with the newest 20 of them built. Each time the user comes within 300 points of
+  the top of the list, the 20 before the first built one are added above it, back to the first exchange; the next 20 come
+  only once the list has been more than 300 points from the top again. The exchange that was the first built one keeps its
+  place on screen (`CoachEarlierExchanges`: the list moves by exactly the height added). None is hidden for good, and none
+  leaves while Coach is open: an exchange that settles joins at the end. Each opening starts again with the newest 20. No
+  button and no loading line.
+- The model still receives only the last 10 exchanges: that window is a cost bound, not a reason to hide the user's own
+  conversation. Turns pruned by retention (agent-layer A44) leave the thread.
+- **The conversation's view types.** `CoachSettledList` lists the built settled exchanges and reads only the thread;
   `CoachSettledRow` draws one of them, with its rating control, cards and lines, from the exchange's value;
   `CoachTurnInFlight` draws the turn in flight and the lines under it, and is the only view that reads the streamed
   answer; `CoachInputRow` is the only one whose body reads the field's text in a conversation. So a streamed piece or a
@@ -384,11 +391,13 @@ All code paths are under `FitLog/FitLog/` unless stated.
   itself changes nothing, and neither does the content growing under a resting finger.
 - **What scrolls.** While following, the list goes to its end when Coach opens (not animated), when the thread changes and
   when the phase changes (0.2 s ease-out), and when the streamed answer grows (not animated) — each after the new text
-  has its layout. While not following, nothing scrolls.
+  has its layout. While not following, only the move that keeps the place when earlier exchanges appear is made; it leaves
+  the distance from the end, and so the follow rule, as they were.
 - Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`, `Views/CoachSettledList.swift`, `Views/CoachSettledRow.swift`,
   `Views/CoachTurnInFlight.swift`, `Views/CoachExchangePair.swift` (the question-and-answer pair both share),
-  `Views/CoachScrollFollow.swift`, `Views/CoachScrollReports.swift` (who scrolled, and how far from the end); the re-read
-  line: `Agent/CoachModelHealthRecheck.swift`, `Views/CoachHealthRecheckLine.swift`.
+  `Views/CoachThreadWindow.swift` (which exchanges are built), `Views/CoachEarlierExchanges.swift` (how far from the top,
+  and the place kept), `Views/CoachScrollFollow.swift`, `Views/CoachScrollReports.swift` (who scrolled, and how far from
+  the end); the re-read line: `Agent/CoachModelHealthRecheck.swift`, `Views/CoachHealthRecheckLine.swift`.
 
 ### Clear Conversation
 
@@ -948,8 +957,9 @@ separately, and reuses an exercise's only variation in the current workout. The 
   second. Only `coachSettledRow`, one per run of a settled row's body, is counted; the others read 0. Without the
   argument nothing is counted and the element does not exist; on a device and in a Release build `count` is empty.
 - `SpeedCoachUITests` uses these three (and `-uitestSeedCoachThread`), and reads what belongs together from one
-  `app.snapshot()`. The conversation is a plain stack, so an element off screen is in the tree: "on screen" is its frame.
-  No picture.
+  `app.snapshot()`. The conversation is a plain stack, so an element of a built exchange is in the tree also when it is off
+  screen: "exists" is a frame in the tree, "on screen" a frame in the visible part. An exchange not built is not in the
+  tree. Its way to the top of the list is made of equal drags, each held at its end, so that nothing glides. No picture.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
   `Agent/CoachUITestStateRoutineCard.swift`, `Agent/CoachUITestStateSetsCard.swift`,
   `Agent/CoachUITestStateDeleteCards.swift`, `Agent/CoachUITestStateWeighInDeleteCard.swift`,
@@ -985,6 +995,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Plain while running, markdown on settle.** → NO GUARD. Tables → `MarkdownRenderingTests`; UI `testWideTableWraps`.
 - **Scrollback exceeds the window, oldest first.** → `CoachTurnTests.testThreadShowsMoreThanTheModelReceives`,
   `testThreadRendersOldestFirst`.
+- **Which exchanges are built: the newest 20 at opening, the 20 before the first built one at each arrival at the top (from
+  more than 300 points away to 300 or less, whoever moved the list), back to the first; one that settles while Coach is
+  open joins and none leaves; a new opening starts again with the newest 20.** → `SpeedCoachThreadWindowTests` (the rule);
+  UI `SpeedCoachUITests.testOpensWithTheNewest20_earlierOnesComeAtTheTop` (on screen, and that the first built exchange
+  keeps its place under a drag). That the text does not visibly jump for a moment while the earlier ones appear, and that
+  a glide goes on → NO GUARD (a check for the phone). That rows already built do not run again when earlier ones are
+  added → NO GUARD.
 - **Coach opens at the newest exchange and follows the newest text only while the user is at the bottom: within 40
   points of the end, or after they sent a question; a move of the app's own changes nothing, and a user who scrolled up
   stays where they are, through the pieces and the settle.** → `SpeedCoachScrollFollowTests` (the rule); UI
