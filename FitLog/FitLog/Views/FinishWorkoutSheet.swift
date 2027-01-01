@@ -5,7 +5,8 @@ struct FinishWorkoutSheet: View {
     let session: WorkoutSession
     /// Explicit "workout ended" signal — invoked by BOTH save and discard so the host
     /// (`ActiveWorkoutView`) can dismiss itself without inspecting `session.status` on a
-    /// possibly-deleted model. Fired BEFORE any delete.
+    /// possibly-deleted model. Fired only AFTER the write succeeded, before `dismiss()`; a failed save or
+    /// discard never fires it (LG18).
     let onEnded: () -> Void
 
     @Query private var allSets: [WorkoutSet]
@@ -57,6 +58,7 @@ struct FinishWorkoutSheet: View {
                         TextField("How did it go?", text: $note, axis: .vertical)
                             .lineLimit(3...6)
                             .focused($noteFocused)
+                            .accessibilityIdentifier("finishNoteField")
                             .padding(10)
                             .background(Color(.secondarySystemBackground))
                             .cornerRadius(10)
@@ -247,14 +249,19 @@ struct FinishWorkoutSheet: View {
         // mirror of the ExerciseNote rule: the audio persists even when the text is empty (a
         // voice-only session note); an empty text with no audio simply stores nil note.
         do {
-            try WriteCommandExecutor(context: modelContext).finishSession(
+            try WorkoutSessionWriteExecutor.make(modelContext, for: .finish).finishSession(
                 session, note: note.isEmpty ? nil : note,
                 audioPath: sessionAudioFilename, durationSec: sessionAudioDuration, origin: .userUI)
             ErrorReporter.shared.succeeded(FailureText.workoutSave)
         } catch {
+            // A failed save changes nothing (the executor puts the workout's fields back), so the workout goes on: no
+            // end signal, and the sheet stays open with the typed note, the recording and the failure message, so a
+            // second tap on Save Workout saves them.
             print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutSave)
+            return
         }
+        // Signal end only once the finish is saved — still BEFORE dismiss() (LG18).
         // Both alerts are cancelled by the executor's finishSession after a successful save (follow-up aw).
         onEnded()
         dismiss()

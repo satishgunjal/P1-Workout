@@ -1813,7 +1813,7 @@ private struct LoggedSetRow: View {
                     ForEach(0..<5) { value in
                         Button {
                             do {
-                                try WriteCommandExecutor(context: modelContext).updateSetRIR(set, to: (set.rir == value) ? nil : value, origin: .userUI)
+                                try WorkoutSessionWriteExecutor.make(modelContext, for: .rirChange).updateSetRIR(set, to: (set.rir == value) ? nil : value, origin: .userUI)
                                 ErrorReporter.shared.succeeded(FailureText.rirSave)
                             } catch {
                                 print("[FitLog] ⚠️ RIR save failed: \(error)")

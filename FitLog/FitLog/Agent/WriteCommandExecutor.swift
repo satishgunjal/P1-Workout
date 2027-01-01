@@ -14,8 +14,9 @@ import SwiftData
 ///   1:1 to `WorkoutRepository` (which stays the SwiftData boundary, unchanged).
 /// - **Inline (Slice 2):** set / session / note / bodyweight writes that used to live inline in views — the
 ///   command performs the `ModelContext` operation the view did (same insert/delete/property-set + `save`, same
-///   order); a set log, edit or delete, and a weigh-in delete, also undo their own change when the save fails, and a
-///   set delete or a weigh-in delete first saves the context's other pending changes (see "Sets", "Bodyweight"). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
+///   order); a set log, edit or delete, an RIR change, a workout's start or finish, and a weigh-in delete, also undo
+///   their own change when the save fails, and a set delete or a weigh-in delete first saves the context's other pending
+///   changes (see "Sets", "Session lifecycle", "Bodyweight"). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
 ///   view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
 ///
 /// **Workout notifications live here (follow-up aw, 2026-10-06).** A start, finish, discard, set log and set edit
@@ -53,6 +54,11 @@ struct WriteCommandExecutor {
     /// `deleteBodyweightEntries` (a real SwiftData save error can't be forced). nil → the context's own `save()`. Unit
     /// tests pass a throwing one; Coach passes `batchConfirmSaveFault`.
     private let saveBatchWrite: (() throws -> Void)?
+    /// The save `startSession`, both `finishSession` overloads and `updateSetRIR` — and only they — run (a real SwiftData
+    /// save error can't be forced). nil → the context's own `save()`. Unit tests pass a throwing one; Coach passes
+    /// `sessionConfirmSaveFault`; the simulator-only UI-test seam (`WorkoutSessionWriteExecutor`,
+    /// `Views/ActiveWorkoutSessionWrites.swift`) passes one that fails once.
+    private let saveSessionWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
         repository.audioDirectoryOverride = audioDirectoryOverride
@@ -60,16 +66,19 @@ struct WriteCommandExecutor {
     }
 
     /// `notifier` defaults to the live `NotificationService` calls; only a test passes another — or an
-    /// `audioDirectoryOverride`, or a `saveSetWrite`, or a `saveCopyWrite`, or a `saveBatchWrite`.
+    /// `audioDirectoryOverride`, or a `saveSetWrite`, or a `saveCopyWrite`, or a `saveBatchWrite`, or a
+    /// `saveSessionWrite`.
     init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier(),
          audioDirectoryOverride: URL? = nil, saveSetWrite: (() throws -> Void)? = nil,
-         saveCopyWrite: (() throws -> Void)? = nil, saveBatchWrite: (() throws -> Void)? = nil) {
+         saveCopyWrite: (() throws -> Void)? = nil, saveBatchWrite: (() throws -> Void)? = nil,
+         saveSessionWrite: (() throws -> Void)? = nil) {
         self.context = context
         self.notifier = notifier
         self.audioDirectoryOverride = audioDirectoryOverride
         self.saveSetWrite = saveSetWrite
         self.saveCopyWrite = saveCopyWrite
         self.saveBatchWrite = saveBatchWrite
+        self.saveSessionWrite = saveSessionWrite
     }
 
     /// The save of a set write: the injected one, else the context's own.
@@ -81,6 +90,11 @@ struct WriteCommandExecutor {
     /// context's own.
     private func saveBatch() throws {
         if let saveBatchWrite { try saveBatchWrite() } else { try context.save() }
+    }
+
+    /// The save of a workout's start, a workout's finish or an RIR change: the injected one, else the context's own.
+    private func saveSession() throws {
+        if let saveSessionWrite { try saveSessionWrite() } else { try context.save() }
     }
 
     /// Follow-up (aw): an ACTIVE workout ended (finish or discard) → cancel both of its alerts. Called only after
@@ -425,56 +439,96 @@ struct WriteCommandExecutor {
     /// Toggle/clear a logged set's RIR (the post-log pill). Sets `rir` and saves. `confirmed` is honored ONLY
     /// on the `.agent` path (see `run`); `.userUI` callers omit it (default nil) and are unchanged. The
     /// change_set_rir agent tool (Slice 3b-1a) passes a token minted in `ConfirmedAgentWrite.confirmSetRIR`.
+    /// A failed save (`saveSessionWrite`) puts the RIR from before the call back, by hand — never a rollback — and
+    /// rethrows, so no later save stores the failed change.
     func updateSetRIR(_ set: WorkoutSet, to rir: Int?, origin: WriteOrigin,
                       confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.updateSetRIR, origin: origin, confirmed: confirmed) {
+            let previous = set.rir
             set.rir = rir
-            try context.save()
+            do {
+                try saveSession()
+            } catch {
+                set.rir = previous
+                throw error
+            }
         }
     }
 
     // MARK: - Session lifecycle (Slice 2 — inline view-writes)
+    //
+    // A FAILED START OR FINISH IS UNDONE, for every origin (Today's and the finish sheet's taps and Coach's confirms
+    // alike): when the save (`saveSessionWrite`) throws, each method undoes its OWN change by hand — never a rollback, so
+    // every other pending change of the context survives — and rethrows, so no later save stores what the user was told
+    // did not save, and a second try starts from the same state. No notifier call follows a failed save.
 
-    /// Start a session. After the save (follow-up aw): ask for notification permission — at WORKOUT START, from
-    /// Today or Coach alike (iOS prompts once; repeat calls are no-ops) — and schedule the stale-workout alert.
+    /// Start a session: insert it and save. A failed save takes the new session back out (a new, unsaved model is
+    /// discarded by `delete`, as in `logSet`) and rethrows, so no workout is stored, then or by a later save. After a
+    /// save that worked (follow-up aw): ask for notification permission — at WORKOUT START, from Today or Coach alike
+    /// (iOS prompts once; repeat calls are no-ops) — and schedule the stale-workout alert.
     func startSession(_ session: WorkoutSession, origin: WriteOrigin,
                       confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.startSession, origin: origin, confirmed: confirmed) {
             context.insert(session)
-            try context.save()
+            do {
+                try saveSession()
+            } catch {
+                context.delete(session)
+                throw error
+            }
         }
         notifier.requestPermission()
         notifier.scheduleStaleWorkoutAlert()
     }
 
-    /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save. `confirmed`
-    /// is honored ONLY on the `.agent` path (finish_session, Build 2b); `.userUI` callers omit it and are
-    /// unchanged. The note/audio sheet overload below is NOT the agent path (Family 3).
+    /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save. A failed save puts
+    /// both back to what they were before the call and rethrows, so the workout goes on. `confirmed` is honored ONLY on
+    /// the `.agent` path (finish_session, Build 2b); `.userUI` callers omit it and are unchanged. A finish with a note or
+    /// a recording is the overload below.
     func finishSession(_ session: WorkoutSession, origin: WriteOrigin,
                        confirmed: ConfirmedAgentWrite? = nil) throws {
         let wasActive = session.status == "active"
         try run(.finishSession, origin: origin, confirmed: confirmed) {
+            let before = (status: session.status, finishedAt: session.finishedAt)
             session.status = "finished"
             session.finishedAt = Date()
-            try context.save()
+            do {
+                try saveSession()
+            } catch {
+                session.status = before.status
+                session.finishedAt = before.finishedAt
+                throw error
+            }
         }
         cancelWorkoutAlerts(ifWasActive: wasActive)
     }
 
     /// Finish a session from the finish sheet, persisting the session note + session voice-note fields the
-    /// sheet already computed. Mirrors `saveWorkout`'s assignments and order exactly. `confirmed` is honored ONLY
-    /// on the `.agent` path (finish_session-with-note, shape (b)); the `.userUI` sheet caller omits it (default
-    /// nil) and is unchanged.
+    /// sheet already computed. A failed save puts all five fields — `status`, `finishedAt`, `note`, `audioPath` and
+    /// `durationSec` — back to what they were before the call and rethrows; the sheet keeps what the user typed and
+    /// recorded, so a second Save stores it. `confirmed` is honored ONLY on the `.agent` path (finish_session-with-note,
+    /// shape (b)); the `.userUI` sheet caller omits it (default nil) and is unchanged.
     func finishSession(_ session: WorkoutSession, note: String?, audioPath: String?, durationSec: Double?,
                        origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
         let wasActive = session.status == "active"
         try run(.finishSession, origin: origin, confirmed: confirmed) {
+            let before = (status: session.status, finishedAt: session.finishedAt, note: session.note,
+                          audioPath: session.audioPath, durationSec: session.durationSec)
             session.finishedAt = Date()
             session.status = "finished"
             session.note = note
             session.audioPath = audioPath
             session.durationSec = durationSec
-            try context.save()
+            do {
+                try saveSession()
+            } catch {
+                session.status = before.status
+                session.finishedAt = before.finishedAt
+                session.note = before.note
+                session.audioPath = before.audioPath
+                session.durationSec = before.durationSec
+                throw error
+            }
         }
         cancelWorkoutAlerts(ifWasActive: wasActive)
     }

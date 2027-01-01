@@ -141,6 +141,9 @@ final class CoachModel {
     /// TEST SEAM for the routine cards', the sets card's and the weigh-in delete card's Confirm: a fault handed to
     /// `WriteCommandExecutor(…, saveBatchWrite:)`. Production: nil.
     @ObservationIgnored var batchConfirmSaveFault: (() throws -> Void)? = nil
+    /// TEST SEAM for the Start, Finish and RIR cards' Confirm: a fault handed to
+    /// `WriteCommandExecutor(…, saveSessionWrite:)`. Production: nil.
+    @ObservationIgnored var sessionConfirmSaveFault: (() throws -> Void)? = nil
     private var runTask: Task<Void, Never>?
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
     private var pendingSink: WriteProposalSink?
@@ -384,7 +387,8 @@ final class CoachModel {
         let proposal = thread[ei].proposals[pi]
         do {
             let executor = WriteCommandExecutor(context: context, audioDirectoryOverride: audioDirectoryOverride,
-                                                saveBatchWrite: batchConfirmSaveFault)
+                                                saveBatchWrite: batchConfirmSaveFault,
+                                                saveSessionWrite: sessionConfirmSaveFault)
             switch proposal.payload {
             case .logSet(let args):
                 // Each refusal throws a `WriteResolveError` BEFORE any write; the catch below maps it to `.rejected`.

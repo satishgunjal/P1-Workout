@@ -1332,7 +1332,7 @@ nothing was changed." (`WriteResolveError.unknownExercise`'s `confirmRejectionMe
 toast (all five lines: coach.md "Confirmation cards"). What the model hears at propose for an unknown exercise is
 unchanged (`unknownExercise`'s `description`, an `"unavailable"` result — "Refusals" below). Any other
 thrown error logs, toasts the text that names the card's own action and leaves the card pending; when it is a failed save
-of a set write, nothing is stored (below), so a second Confirm writes once. **Each card's text comes from
+of a set write, an RIR change, a start or a finish, nothing is stored (below), so a second Confirm writes once. **Each card's text comes from
 `CoachModel.failureText(for:)`** (`CoachModelFailureText.swift`), a pure, exhaustive switch over the card's PAYLOAD —
 never its command, since the workout delete card shares `deleteSession` with a discard — onto the constants of
 `FailureText` (`docs/features/settings-export.md` SE2), the same text the screens use for that action; each reads
@@ -1606,6 +1606,20 @@ change of the context survives each of the three, and no later save — another 
 failed change. The three methods save through an injectable `saveSetWrite` (default nil → the context's own
 `save()`); no other method uses it. At a failed `log_set`, `edit_set` or `delete_set` confirm the card stays pending
 and nothing is stored. The screens' side is owned by `docs/features/logger.md` ("Failures").
+
+**A failed start, finish or RIR change is undone.** When the save of `WriteCommandExecutor.startSession`, of either
+`finishSession` or of `updateSetRIR` throws, the method undoes its OWN change by hand before rethrowing the same error,
+for every origin — the screens' taps and Coach's `start_session`, `finish_session` and `change_set_rir` confirms alike:
+a start takes the new workout back out (`context.delete` of the unsaved session); the plain finish puts `status` and
+`finishedAt` back to what they were before the call; the finish with a note and a recording also `note`, `audioPath` and
+`durationSec`; an RIR change puts the set's `rir` back. None of them rolls back, so every other pending change of the
+context survives, and no later save stores the failed change; no notifier call follows a failed save. The four methods —
+and no other — save through one injectable save, `saveSessionWrite` (an executor init parameter, default nil → the
+context's own `save()`). `CoachModel` hands it its production-neutral seam `sessionConfirmSaveFault` (production: nil);
+the screens' simulator-only fail-once seam is owned by `docs/features/logger.md` ("Failures"). At a failed
+`start_session` or `finish_session` confirm the card stays pending, and because nothing is left behind — no workout in
+progress after a failed start, no finished one after a failed finish — the re-check of a second Confirm passes and it
+starts or finishes the workout once, never `.rejected`.
 
 **Notification side effects come with the write.** A confirmed `start_session`, `finish_session`,
 `discard_session`, `log_set` or `edit_set` goes through the same `WriteCommandExecutor` method the screens
@@ -2230,6 +2244,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   failed delete are proven also when the context processed its pending changes before the save threw. →
   `WriteCommandExecutorFailedSaveTests`. Coach's `edit_set` confirm → NO GUARD of its own (it calls the same
   `updateSet`).
+- **A failed start, finish or RIR change is undone, by hand and never by a rollback: a failed start stores no workout
+  (also after a later save, and when the context processed its pending changes before the save threw) and a second start
+  stores one; a failed finish, either overload, puts back every field it changed; a failed RIR change puts the old RIR
+  back; no notifier call; the context's other pending changes survive each.** →
+  `WriteCommandExecutorSessionFailedSaveTests`. **Coach's Start and Finish cards stay pending after a failed save, and a
+  second Confirm starts or finishes the workout once, never `.rejected`.** → `CoachCardFailureRetryTests`. Coach's
+  `change_set_rir` confirm → NO GUARD of its own (it calls the same `updateSetRIR`).
 - **Coach's start, finish, discard, log_set and edit_set carry the screens' notification side effects, after
   the save, through the executor.** → `WorkoutNotificationSideEffectsTests` (every case for `.userUI` and
   `.agent`). Delivery → device only.
@@ -2287,7 +2308,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   fetch that fails in the tap's check → NO GUARD (it throws to the same catch).
 - **A card whose confirm throws names its own action, for every payload kind; a failed Remember says "Couldn't save the
   memory — please try again" and leaves the offer.** → `CoachCardFailureTextTests`. Through `CoachModel` with a failing
-  save → the routine cards `AgentRoutineCardConfirmTests`, the sets card `AgentSetsCardConfirmTests`, the copy card
+  save → the Start and Finish cards `CoachCardFailureRetryTests`, the routine cards `AgentRoutineCardConfirmTests`, the
+  sets card `AgentSetsCardConfirmTests`, the copy card
   `AgentWorkoutCopyConfirmTests`, the weigh-in delete card `AgentWeighInDeleteTests`.
 - **The weigh-in delete card: `delete_weigh_in` for a stored weigh-in records ONE pending red card ("Delete this
   weigh-in?", command `deleteBodyweightEntries`), its two lines exact in the display unit with the year for another

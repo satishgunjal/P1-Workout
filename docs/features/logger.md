@@ -83,9 +83,10 @@ becomes lean index + rules.
   *formerly "Weight-entry hint (LOCKED)" · decisions.md: 2026-07-25 — REVERTED: per-side plate-math hint requirement (Option A)*
 
 ### Ending a workout
-- **LG18** — **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard, only **after** a successful `deleteSession`, still before `dismiss()`; a failed discard calls neither. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover. *(Amended 2026-10-17, operator-approved; original kept below.)*
+- **LG18** — **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — each only **after** its write succeeded (`finishSession` for Save, `deleteSession` for Discard), still before `dismiss()`; a failed save and a failed discard call neither, and the sheet stays open. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover. *(Amended 2026-10-17 and 2027-01-01, operator-approved; the previous wording and the original kept below.)*
+  Previous wording (as amended 2026-10-17), verbatim: “**Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard, only **after** a successful `deleteSession`, still before `dismiss()`; a failed discard calls neither. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover.”
   Original, verbatim: “**Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard, **before** `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover.”
-  *formerly "Session dismissal — finish/discard (LOCKED — do not regress)", bullet 1 · decisions.md: 2026-07-27 — Bug fix: black screen after discarding a workout · amended 2026-10-17 by operator decision (wording approved)*
+  *formerly "Session dismissal — finish/discard (LOCKED — do not regress)", bullet 1 · decisions.md: 2026-07-27 — Bug fix: black screen after discarding a workout · amended 2026-10-17 by operator decision (wording approved) · amended 2027-01-01 by operator decision (wording approved): a failed Save Workout keeps the finish sheet open, as a failed discard does — decisions.md: 2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost*
 - **LG19** — **TodayView safety reset.** `.onChange(of: activeSessions.isEmpty)` forces `showActiveWorkout = false` whenever the active session disappears — a belt-and-suspenders guard so the cover can never be left presenting a nil session (covers any future session-ending path). WHY (LOCKED): a 2026-07-27 bug left a **black, control-less screen** after discard (force-kill required) because the cover stayed presented with `activeSessions.first == nil`. See docs/decisions.md 2026-07-27.
   *formerly "Session dismissal — finish/discard (LOCKED — do not regress)", bullet 2 · decisions.md: 2026-07-27 — Bug fix: black screen after discarding a workout*
 - **LG20** — **Empty-workout-finish rule (2026-09-16).** An EMPTY (zero-set) finish never completes silently. BOTH UI finish entries gate on the shared `WorkoutRepository.isSessionEmpty(_:)`: `TodayView`'s one-tap **Finish** (`finishTapped()`) and `FinishWorkoutSheet`'s **Save** (`saveTapped()`). On an empty session each opens a `confirmationDialog` **"This workout is empty"** — *Nothing was logged. Finish it anyway, or discard it?* — with **Finish anyway** (the existing `finishSession()`/`saveWorkout()`), **Discard** (the existing `discardSession()`/ `discardWorkout()`), and **Cancel**. A non-empty finish is unchanged. The rule only interposes the choice — no new write. Empty-workout discard skips the second "cannot be undone" confirm (nothing to lose); non-empty discard keeps its destructive confirm. The agent's `finish_session` mirrors this with a two-card offer. *(Amended 2026-10-12, operator-approved; original kept below.)*
@@ -132,10 +133,13 @@ on Log Set stores the set ONCE and takes the message away. After a failed Log th
 as after a saved one; the view reads the set kind for the rest and the re-seed before the write, never from the
 taken-out set. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
 (LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
-(LG6, path 2).
+(LG6, path 2); tapping a choice saves it and closes the row, and the choice already set clears it. A failed RIR change
+shows "Couldn't save the RIR — please try again", the row closes as after a saved one and the pill shows the old value
+again; with the row opened again, a second tap on the same choice sets it rather than clearing it.
 Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`),
 `Views/ActiveWorkoutRIRTag.swift` (the row's RIR pill),
-`Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteExecutor`, the executor each set write is built with).
+`Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteExecutor`, the executor each set write is built with),
+`Views/ActiveWorkoutSessionWrites.swift` (`WorkoutSessionWriteExecutor`, the executor an RIR change is built with).
 
 ### Editing and deleting a set
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
@@ -252,11 +256,20 @@ set", "2 warmup sets", "2 sets · 1 warmup" — counted from that exercise's set
 chips stand left to right in the order each exercise was first logged — its first set of any kind, warm-up or working,
 by `orderIndex`. Save finishes through
 `WriteCommandExecutor.finishSession`; Discard asks once, then deletes through `deleteSession` (owned by
-`docs/features/history.md` HI2). Both call `onEnded` (LG18). Today's card also has a one-tap Finish. An empty
+`docs/features/history.md` HI2). Each calls `onEnded`, then closes, only after its write succeeded (LG18). Today's card
+of a workout that has gone stale also has a one-tap Finish. An empty
 workout gets the LG20 choice from either entry. Today closes the cover when the active session disappears (LG19).
+- **A failed Save Workout** ("Finish anyway" included) shows "Couldn't save the workout — please try again" and the
+  finish screen stays open with the typed note and the recording as they were; the workout goes on, and a second tap on
+  Save Workout saves it with them and closes the screen.
+- **A failed Finish on Today** shows the same message and the workout's card stays; a second tap finishes it.
+- **A failed Start on Today** — from the "+", its menu or the routine row — shows "Couldn't start the workout — please try
+  again", stores no workout, opens no logger and drops the routine queue; Today stays as it was, and a second tap starts
+  the workout and opens the logger.
 Files: `Views/FinishWorkoutSheet.swift`, `Views/FinishWorkoutChips.swift`, `Views/ActiveWorkoutView.swift`,
 `Views/TodayView.swift`
-(`finishTapped`, the `activeSessions.isEmpty` reset).
+(`startSession`, `finishTapped`, `finishSession`, the `activeSessions.isEmpty` reset),
+`Views/ActiveWorkoutSessionWrites.swift` (the executor a start and a finish are built with).
 
 ### Failures
 Each failure shows the toast that names its action, a constant of `FailureText` (`docs/features/settings-export.md`
@@ -269,16 +282,22 @@ SE2), each ending "— please try again"; it stays until it is tapped or until t
 - the workout's start (Today) — "Couldn't start the workout …"; its finish (the finish sheet, Today) — "Couldn't save
   the workout …"; its discard (either) — "Couldn't discard the workout …".
 
-A failed `restEndsAt` save is logged only. A failed set log, edit or delete is also UNDONE by `WriteCommandExecutor`
+A failed `restEndsAt` save is logged only. A failed set log, edit or delete, a failed RIR change and a failed start or
+finish are also UNDONE by `WriteCommandExecutor`
 (owned by `docs/features/agent-layer.md`, "Write tools and the command layer"): the new set is taken back out, the edited set's
-values are put back, the deleted set is kept — only that write's own change, never the context's other pending changes —
-so "Couldn't save the set" means nothing was saved, a retry saves once, and no later save stores the failed change. What the screen then shows is in "Logging, RIR and
-rest" and "Editing and deleting a set".
+values are put back, the deleted set is kept, the set's RIR is put back, the new workout is taken back out, the
+workout's status, finish time, note and recording are put back — only that write's own change, never the context's other pending changes —
+so "Couldn't save …" means nothing was saved, a retry saves once, and no later save stores the failed change. What the screen then shows is in "Logging, RIR and
+rest", "Editing and deleting a set" and "Finishing and discarding".
 The executor's save for the three set writes is injectable. A simulator-only seam,
 `Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteFailOnce`, inside `#if DEBUG && targetEnvironment(simulator)`),
 makes the FIRST save of one kind of logger set write in a launch fail — log, Update or delete, one launch argument
 each — for `LoggerFailedSaveUITests` (and, for Update, History's Edit Set sheet's `SessionDetailEditSetUITests`); a
 release or device build builds the plain `WriteCommandExecutor(context:)`.
+The save for a start, a finish and an RIR change is injectable too, with a seam of its own built the same way,
+`Views/ActiveWorkoutSessionWrites.swift` (`WorkoutSessionWriteFailOnce`, inside the same condition): the FIRST save of
+one kind in a launch fails — `-uitestFailFirstStart`, `-uitestFailFirstFinish` (Today's Finish and the finish screen's
+Save Workout are one kind) or `-uitestFailFirstRIRChange` — for `TrustFixesSessionUITests`.
 
 ## Rules for changing it
 
@@ -317,6 +336,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   no row 1; the typed 180, 8 and Working kept and the block still on set 1; the second Log stores one set, 180 × 8,
   the block moves to set 2 and the inputs re-seed to 175 and 6). A failed delete from the row trash button of the set
   being edited, and of a set with no edit open → NO GUARD (the same `deleteSet` path as the edit card's Delete).
+- **A failed start, finish or RIR change is undone** — the executor half (a failed start stores no workout, also after a
+  later save, and a second start stores one; a failed finish, either overload, puts back the status, the finish time, the
+  note, the recording and its length; a failed RIR change puts the old RIR back; no notifier call; the context's other
+  pending changes survive each) → `WriteCommandExecutorSessionFailedSaveTests`.
+- **After a failed start, finish or RIR change the screen stays and a second tap does it**, each with the
+  simulator-only fail-once seam → UI `TrustFixesSessionUITests`:
+  `testFailedSaveWorkout_finishScreenStaysWithTheNote_thenRetryClosesIt` (the finish screen still there with the typed
+  note), `testFailedStart_opensNoLogger_thenRetryOpensIt`, `testFailedFinishOnToday_cardStays_thenRetryFinishes` and
+  `testFailedRIRChange_pillShowsTheOldValue_thenTheSameChoiceSetsIt`. That a recording held by the finish screen is
+  saved by the second Save Workout, and that a failed start from a routine drops its queue → NO GUARD (read in review).
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
   the heading's middle dots in an injected calendar, clock and locale, the VoiceOver label and the line breaks →
@@ -361,10 +390,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
 - **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save the set
   — please try again" and the failed set delete's "Couldn't delete the set — please try again" → UI
-  `LoggerFailedSaveUITests`; the texts themselves, and that no site passes a text of its own → `FailureTextTests`;
+  `LoggerFailedSaveUITests`; the failed start's, finish's and RIR change's own texts → UI `TrustFixesSessionUITests`; the
+  texts themselves, and that no site passes a text of its own → `FailureTextTests`;
   every other site's toast → NO GUARD (device-verified with the CRUD-UX gate).
-- **The fail-once seam exists only in a DEBUG simulator build; a release or device build builds the plain executor**
-  (`Views/ActiveWorkoutSetWrites.swift`) → NO GUARD (the `#if DEBUG && targetEnvironment(simulator)` condition is
+- **The fail-once seams exist only in a DEBUG simulator build; a release or device build builds the plain executor**
+  (`Views/ActiveWorkoutSetWrites.swift`, `Views/ActiveWorkoutSessionWrites.swift`) → NO GUARD (the `#if DEBUG && targetEnvironment(simulator)` condition is
   read in review).
 
 ## Known issues

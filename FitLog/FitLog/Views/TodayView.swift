@@ -728,11 +728,15 @@ struct TodayView: View {
         // Shared factory (Family 2, Build 2a) — the SAME construction the agent's start_session tool uses.
         let session = SessionFactory.newSession(in: modelContext)
         do {
-            try WriteCommandExecutor(context: modelContext).startSession(session, origin: .userUI)
+            try WorkoutSessionWriteExecutor.make(modelContext, for: .start).startSession(session, origin: .userUI)
             ErrorReporter.shared.succeeded(FailureText.workoutStart)
         } catch {
+            // The executor took the new workout back out: nothing was started, so no logger opens and the start order
+            // is dropped. A second tap on Start tries again.
             print("[FitLog] ⚠️ Start-session save failed: \(error)")
             ErrorReporter.shared.report(FailureText.workoutStart)
+            pendingRoutineQueue = []
+            return
         }
         // Notification permission (at WORKOUT START) and the stale-workout alert are now side effects of the
         // executor's startSession, run only after a successful save — the same for Today and Coach (follow-up aw).
@@ -755,7 +759,7 @@ struct TodayView: View {
     private func finishSession() {
         guard let session = activeSessions.first else { return }
         do {
-            try WriteCommandExecutor(context: modelContext).finishSession(session, origin: .userUI)
+            try WorkoutSessionWriteExecutor.make(modelContext, for: .finish).finishSession(session, origin: .userUI)
             ErrorReporter.shared.succeeded(FailureText.workoutSave)
         } catch {
             print("[FitLog] ⚠️ Finish-session save failed: \(error)")

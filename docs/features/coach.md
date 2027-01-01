@@ -631,7 +631,10 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     (`SessionFormatting.startTimeLabel`): the time of day when it was today ("started 6:42 PM"), or the date in
     `<date>`'s style plus the time for an earlier day ("started Mon · Oct 5 · 6:42 PM"), following the device's
     12/24-hour setting · "That workout is no longer available." ·
-    "That workout is already finished."
+    "That workout is already finished." A failed save toasts "Couldn't start the workout — please try again" (the Start
+    card) or "Couldn't save the workout — please try again" (the Finish card) and leaves the card pending; nothing is
+    stored — no workout after a failed start; after a failed finish the workout is still in progress with the note it
+    had — and a second Confirm starts or finishes the workout once.
   - notes: "That workout is no longer available." · "There is no note to clear." · "You have more than one <name>
     variation logged in this workout — which one? <label>, <label>" · "No <name> is logged in this workout yet —
     log a set first, then I can add the note."
@@ -692,7 +695,8 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
     takes no variation choices." (an unknown exercise gets the problem line alone).
 - A save that throws for any other reason toasts the text that names the card's own action — the same one the screens
   show for it, e.g. "Couldn't save the RIR — please try again", "Couldn't discard the workout — please try again" —
-  and leaves the card pending. Which card gives which text: `CoachModel.failureText(for:)`, listed in
+  and leaves the card pending. After a failed RIR change the set's RIR is what it was. Which card gives which text:
+  `CoachModel.failureText(for:)`, listed in
   `docs/features/agent-layer.md` ("Write tools and the command layer").
 
 **A routine card refused before any card:** a name already taken, an exercise left without an option for one of its
@@ -1056,6 +1060,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The stuck card: a "Log this set?" card whose exercise left the library ends rejected with "That exercise no
   longer exists, so nothing was changed.", no set, no toast.** → `CoachCardStuckCardTests`.
 - **A card whose confirm throws names its own action, whichever kind it is.** → `CoachCardFailureTextTests`.
+- **A Start or Finish card whose save fails stays pending with its own message and nothing is stored; a second Confirm
+  starts or finishes the workout once, and never ends rejected.** → `CoachCardFailureRetryTests` (a Finish card with a
+  note included). A failed RIR card's undo → `WriteCommandExecutorSessionFailedSaveTests` (the same `updateSetRIR`);
+  through the card itself → NO GUARD of its own.
 - **Every card kind keeps its title, from one function.** → `CoachCardTitleTests`. The routine cards' two titles →
   `AgentRoutineCardProposeTests` (P12a, P16b). The sets card's title and verb →
   `AgentSetsCardProposeTests.testLogSetsCard_titleIsLogTheseSets_verbIsLogged`.
