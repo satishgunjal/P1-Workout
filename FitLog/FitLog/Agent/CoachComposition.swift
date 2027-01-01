@@ -24,7 +24,8 @@ enum CoachComposition {
         // The scripted path exists only in DEBUG SIMULATOR builds (data safety, 2026-10-04): on a physical device
         // or in Release, `CoachUITestState` is compiled out and Coach always gets the production wiring below.
         #if DEBUG && targetEnvironment(simulator)
-        if let script = CoachUITestState.fromLaunchArguments() ?? CoachUITestState.healthStateFromLaunchArguments() {
+        if let script = CoachUITestState.fromLaunchArguments() ?? CoachUITestState.healthStateFromLaunchArguments()
+            ?? CoachUITestState.slowStreamStateFromLaunchArguments() {
             let consent = AgentHealthConsentSource.live
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
             if script.healthGranted { consent.setDecision(granted: true, scope: .health) }

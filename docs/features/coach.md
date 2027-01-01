@@ -222,7 +222,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   and on a resting state; in memory only. The texts are fixed literals; a Release build holds neither them nor the
   view (`CoachModel.stopCauseDebugLine` and `Views/CoachStopCauseDebugLine.swift` are wholly `#if DEBUG`).
 - Files: `Agent/CoachModel.swift`, `Agent/CoachModelStopped.swift`, `Agent/StreamingTapProvider.swift`,
-  `Views/MarkdownText.swift`, `Views/CoachView.swift`, `Views/CoachStopCauseDebugLine.swift`.
+  `Views/MarkdownText.swift`, `Views/CoachView.swift`, `Views/CoachTurnInFlight.swift` (the turn in flight and the lines
+  under it), `Views/CoachExchangePair.swift` (plain or markdown), `Views/CoachStopCauseDebugLine.swift`.
 
 ### Sending, stopping and input focus
 
@@ -241,7 +242,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   phase, which is what the view keys on. A failed turn restores its question but does not re-focus (the
   keyboard would cover the error line); neither does an empty stop (above), which keeps the keyboard down — one that
   started and settled before the screen redrew (so the view never saw `running`) resigns it on its settle instead.
-- Files: `Agent/CoachModel.swift`, `Agent/CoachModelStopped.swift`, `Views/CoachView.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelStopped.swift`, `Views/CoachInputRow.swift` (the field and the
+  button), `Views/CoachView.swift` (the focus).
 
 ### The empty state and starters
 
@@ -336,7 +338,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `coach-18-health-card-dark` (the card), `coach-19-health-allowed-dark` (the allowed line and the new answer),
   `coach-20-health-declined-dark` (the declined line).
 - Files: `Agent/CoachModelHealth.swift`, `Agent/CoachModel.swift`, `Views/CoachHealthCard.swift`,
-  `Views/CoachView.swift`, `Agent/AgentConsent.swift`.
+  `Views/CoachSettledRow.swift`, `Agent/AgentConsent.swift`.
 
 ### The thread
 
@@ -369,9 +371,24 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - `answer` is only the in-flight buffer and `pendingUserText` the question above it; on settle both clear.
 - The screen shows every exchange, while the model receives only the last 10: the window is a cost bound, not a
   reason to hide the user's own conversation. Turns pruned by retention (agent-layer A44) leave the thread.
-- A `ScrollViewReader` keeps the newest content in view on open and on every thread, answer or phase change.
-- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`; the re-read line: `Agent/CoachModelHealthRecheck.swift`,
-  `Views/CoachHealthRecheckLine.swift`.
+- **The conversation's view types.** `CoachSettledList` lists the settled exchanges and reads only the thread;
+  `CoachSettledRow` draws one of them, with its rating control, cards and lines, from the exchange's value;
+  `CoachTurnInFlight` draws the turn in flight and the lines under it, and is the only view that reads the streamed
+  answer; `CoachInputRow` is the only one whose body reads the field's text in a conversation. So a streamed piece or a
+  typed character runs no settled row's code. The list and the turn in flight have no stack of their own: they flatten
+  into the conversation's one plain `VStack` (spacing 20, never lazy), held by `CoachView`.
+- **Coach follows the newest text only while the user is at the bottom** (`CoachScrollFollow`, a pure value; one per
+  opening of Coach). It follows when Coach opens. When the user scrolls so that the end of the conversation lies more
+  than 40 points below the list's lower edge, it stops; at 40 points or less it follows again. Sending a question — the
+  send button, or Allow on the consent prompt — makes it follow; an automatic follow-up does not. A move the app made
+  itself changes nothing, and neither does the content growing under a resting finger.
+- **What scrolls.** While following, the list goes to its end when Coach opens (not animated), when the thread changes and
+  when the phase changes (0.2 s ease-out), and when the streamed answer grows (not animated) — each after the new text
+  has its layout. While not following, nothing scrolls.
+- Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`, `Views/CoachSettledList.swift`, `Views/CoachSettledRow.swift`,
+  `Views/CoachTurnInFlight.swift`, `Views/CoachExchangePair.swift` (the question-and-answer pair both share),
+  `Views/CoachScrollFollow.swift`, `Views/CoachScrollReports.swift` (who scrolled, and how far from the end); the re-read
+  line: `Agent/CoachModelHealthRecheck.swift`, `Views/CoachHealthRecheckLine.swift`.
 
 ### Clear Conversation
 
@@ -403,7 +420,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - The write goes to the row first and the screen follows only on success. A failed save restores the in-memory
   value (never `rollback()`), logs, and toasts "Couldn't save your rating — please try again". An injected
   UI-test exchange has no row, so a tap there toasts the same.
-- File: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
+- File: `Agent/CoachModel.swift`, `Views/CoachSettledRow.swift`.
 
 ### The memory card
 
@@ -417,7 +434,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - The offer is transient: it exists only on the live settle, so reopening Coach never brings it back.
 - No card on an answer whose turn read Health — called `get_readiness` or `get_readiness_history` (agent-layer A49,
   "Memory"): the marker is still hidden, but nothing is offered, so no Health figure can reach Coach Memory.
-- Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`.
+- Files: `Views/CoachSettledRow.swift`, `Agent/CoachModel.swift`.
 
 ### The spend cap in Coach
 
@@ -454,7 +471,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - conversationTooLong points to Settings → Coach → Clear Conversation because Coach has no new-conversation control
   (C7).
 - The classifier is agent-layer "Failures"; the retry rules are agent-layer "The loop" (its Retries part).
-- Files: `Agent/AgentFailure.swift`, `Agent/CoachModel.swift`, `Views/CoachView.swift`.
+- Files: `Agent/AgentFailure.swift`, `Agent/CoachModel.swift`, `Views/CoachTurnInFlight.swift`.
 
 ### Confirmation cards
 
@@ -744,7 +761,7 @@ Barbell: 135 lbs × 8", with the log summary's own " · warmup" and " · RIR <n>
 progress has none and reads exactly as above. After the tap a dated card's line puts the date between the verb and
 the summary, with the leading imperative stripped as above — "Updated — <date> — <label>: <old set> → <new set>" ·
 "Updated — <date> — <label>: <set> · RIR <old> → <new>" · "Deleted — <date> — <label>: <set> · set <position>" ·
-"Logged — <date> — <label>: <load> × <reps>" (`CoachView`'s confirmed note passes the proposal's date to
+"Logged — <date> — <label>: <load> × <reps>" (`CoachSettledRow`'s confirmed note passes the proposal's date to
 `AgentPastWorkoutWords.confirmedLine`); with no date the line is exactly the confirmed line above. A dated card
 whose set is gone at the tap reads "That set no longer exists — nothing was changed."; a dated add card whose
 workout is gone reads "That workout no longer exists, so nothing was changed."; a failed save toasts its card's
@@ -772,7 +789,7 @@ empty — nothing was logged. Finish it anyway, or discard it?"
 
 Cards and confirmed lines are transient: they are never stored, so a relaunched Coach shows none (known issue).
 
-Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/CoachWriteCardIcon.swift`,
+Files: `Views/CoachSettledRow.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/CoachWriteCardIcon.swift`,
 `Agent/CoachModel.swift`, `Agent/CoachCardTitle.swift`, `Agent/CoachCardLook.swift`,
 `Agent/CoachModelConfirmedVerb.swift`, `Agent/CoachModelFailureText.swift`, `Agent/CoachModelCardCancel.swift`,
 `Agent/CoachModelOlderIdenticalCards.swift`, `Agent/ConfirmedAgentWrite.swift`, `Agent/ConfirmedAgentWriteResolveError.swift`, `Agent/ConfirmedAgentWriteExerciseGone.swift`,
@@ -831,7 +848,7 @@ Files: `Views/CoachView.swift`, `Views/CoachWriteCardCancelled.swift`, `Views/Co
   out of date — it stays in the thread with "This card is out of date — nothing was changed." and no buttons.
 - Starting a workout never copies one: "Start a workout?" always starts an empty workout for today.
 - The tool, its plan and its Confirm checks are agent-layer "Write tools and the command layer".
-- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCopyCard.swift`, `Views/CoachView.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelCopyCard.swift`, `Views/CoachSettledRow.swift`.
 
 ### Variation questions
 
@@ -919,11 +936,26 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `coachWriteCancel` and reads the cancelled card: the title, `coachWriteSummary` with its text unchanged, and the line
   `coachWriteCancelled` under it, with no `coachWriteConfirm` or `coachWriteCancel` left. Picture:
   `coach-26-card-cancelled-dark`.
+- `-uitestCoachSlowStream`: idle, granted, and a provider of its own (`SlowStreamAgentProvider`) that answers every
+  question of the launch with eight pieces 0.3 seconds apart, "Slow stream piece 1." to "Slow stream piece 8.", an empty
+  line between two. After the last piece the stream stays open for 8 seconds, so a UI test can look at the whole answer,
+  or finish a scroll, while the turn is still in flight; then the turn completes. Stopping it ends the pieces.
+- `-uitestSeedCoachLongThread`: 45 settled, completed exchanges as `AgentTurn` rows, two minutes apart, the newest two
+  minutes before launch — "Seed question 1", answered "Seed answer 1" and two bullets, to "Seed question 45".
+- `-uitestRedrawProbe`: counts how often named places run (`RedrawProbe.count`, in memory no view observes). The clear
+  element `redrawProbe`, on the tab screen and on Coach's screen, gives the counts as its accessibility value —
+  `coachSettledRow=3 todayBody=0 todayRoot=0 historyRoot=0 progressRoot=0 statsRoot=0` — and refreshes itself twice a
+  second. Only `coachSettledRow`, one per run of a settled row's body, is counted; the others read 0. Without the
+  argument nothing is counted and the element does not exist; on a device and in a Release build `count` is empty.
+- `SpeedCoachUITests` uses these three (and `-uitestSeedCoachThread`), and reads what belongs together from one
+  `app.snapshot()`. The conversation is a plain stack, so an element off screen is in the tree: "on screen" is its frame.
+  No picture.
 - Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Agent/CoachUITestStateCopyCard.swift`,
   `Agent/CoachUITestStateRoutineCard.swift`, `Agent/CoachUITestStateSetsCard.swift`,
   `Agent/CoachUITestStateDeleteCards.swift`, `Agent/CoachUITestStateWeighInDeleteCard.swift`,
-  `Utilities/UITestSeed.swift`, `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`,
-  `FitLogUITests/CoachWeighInDeleteCardUITests.swift`; screenshots in
+  `Agent/CoachUITestStateSlowStream.swift`, `Utilities/UITestSeed.swift`, `Utilities/UITestSeed+CoachLongThread.swift`,
+  `Utilities/RedrawProbe.swift`, `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`,
+  `FitLogUITests/CoachWeighInDeleteCardUITests.swift`, `FitLogUITests/SpeedCoachUITests.swift`; screenshots in
   `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
@@ -952,7 +984,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `CoachHealthStarterUITests` (`coach-23`).
 - **Plain while running, markdown on settle.** → NO GUARD. Tables → `MarkdownRenderingTests`; UI `testWideTableWraps`.
 - **Scrollback exceeds the window, oldest first.** → `CoachTurnTests.testThreadShowsMoreThanTheModelReceives`,
-  `testThreadRendersOldestFirst`. Scroll anchoring → NO GUARD.
+  `testThreadRendersOldestFirst`.
+- **Coach opens at the newest exchange and follows the newest text only while the user is at the bottom: within 40
+  points of the end, or after they sent a question; a move of the app's own changes nothing, and a user who scrolled up
+  stays where they are, through the pieces and the settle.** → `SpeedCoachScrollFollowTests` (the rule); UI
+  `SpeedCoachUITests.testOpensAtTheNewest_andFollowsTheStream`, `testScrolledUp_staysWhereTheUserIs` (scrolled up, through
+  the settle). A pull for a later piece alone, while the user is scrolled up → NO GUARD in the UI tests: XCUITest performs
+  the scroll only after the pieces have come. The screen asks the same `CoachScrollFollow` for a piece and for the settle;
+  the piece is a check for the phone. Allow on the consent prompt as a send, and a piece arriving under a finger → NO
+  GUARD.
+- **A streamed piece and a typed character run no settled row.** `CoachSettledRow` reads the model only in button
+  actions, and `CoachView`'s body reads neither the streamed answer nor, in a conversation, the field's text. → UI
+  `SpeedCoachUITests.testStreamedPieces_runNoSettledRow`, `testTypedCharacters_runNoSettledRow` (the redraw probe).
 - **The settle rule (text, a write card or a Health ask joins the thread).** → `AgentCopyContinuationTests` (the
   settle render gap); `AgentMultiCardCarryTests`; `CoachHealthCardTests.testAskOnlyTurnWithNoText_stillJoinsTheThread`.
 - **The Health data card: only on a turn that asked; the sentence names the chosen provider; Allow records first,
@@ -1159,8 +1202,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
-- Missing tests: the markdown switch on settle, scroll anchoring, a cancel's partial text, input focus, the "Saved
-  to Coach Memory" line. → roadmap: (be)
+- Missing tests: the markdown switch on settle, a cancel's partial text, input focus, the "Saved to Coach Memory"
+  line. → roadmap: (be)
 - Lock labels in code (L1–L19, "LOCKED #12", "LOCKED #13") that the mapping table below bridges. → roadmap: (at), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
 
 ## History

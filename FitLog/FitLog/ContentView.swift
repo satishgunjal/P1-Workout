@@ -41,6 +41,7 @@ struct ContentView: View {
         // reintroduce the unmount — do NOT add one. The failure messages likewise live in their own
         // UIWindow (ToastWindowManager); nothing lock/cover/message-related renders in this tree.
         appTabs
+            .redrawProbeElement()   // UI tests only (`-uitestRedrawProbe`); otherwise the tabs unchanged
             .preferredColorScheme(preferredColorScheme)
             .onChange(of: scenePhase) { _, phase in
                 lock.handleScenePhase(phase)

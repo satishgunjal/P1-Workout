@@ -12,16 +12,22 @@ import SwiftUI
 /// Two controls total (L8/L16): CLOSE, and a single send/stop button. There is deliberately NO
 /// new-conversation button, NO microphone (L18 — the keyboard's dictation key covers it), and NO
 /// attachments (L19). Owner doc: docs/features/coach.md.
+///
+/// The parts that change while the user reads or types are view types of their own, so that a streamed piece or a typed
+/// character runs no settled row's code: `CoachSettledList` / `CoachSettledRow`, `CoachTurnInFlight`, `CoachInputRow`.
+/// This body must read neither `answer` nor, in a conversation, `input`.
 struct CoachView: View {
     @Environment(\.dismiss) private var dismiss
     /// OBSERVED, not owned (L17). `AppShellModel` retains this, so dismissing the cover does not
     /// cancel a running turn — `@State` here would destroy the model with the view.
     ///
-    /// `@Bindable`, deliberately, NOT `@State`: the view needs a two-way binding (`$model.input`) into an
-    /// `@Observable` object it does not own. `@State` would take ownership and tie the model's lifetime to
+    /// `@Bindable`, deliberately, NOT `@State`: the input row needs a two-way binding (`$model.input`) into an
+    /// `@Observable` object no view here owns. `@State` would take ownership and tie the model's lifetime to
     /// the cover, which is exactly what L17 forbids.
     @Bindable private var model: CoachModel
     @FocusState private var inputFocused: Bool
+    /// Whether the list keeps the newest text in view (the follow rule). View state, so each opening of Coach follows.
+    @State private var follow = CoachScrollFollow()
 
     init(model: CoachModel) {
         _model = Bindable(model)
@@ -34,23 +40,32 @@ struct CoachView: View {
                     ScrollView {
                         if model.isAskingConsent {
                             consentPrompt
-                        } else if model.showsEmptyState {
+                        } else if model.thread.isEmpty && model.showsEmptyState {
+                            // The thread first: `showsEmptyState` reads `input`, so asked in a conversation it would
+                            // run this body for every typed character. Same result — it needs an empty thread anyway.
                             emptyState
                         } else {
-                            conversation
+                            conversation(onAnswerGrew: { scrollToEnd(proxy, animated: false) })
                         }
                         // Scroll anchor: the thread grows downward, so the newest content is the
                         // thing to keep in view.
                         Color.clear.frame(height: 1).id(Self.bottomAnchor)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .onAppear { scrollToBottom(proxy, animated: false) }
-                    .onChange(of: model.thread.count) { scrollToBottom(proxy) }
-                    .onChange(of: model.answer) { scrollToBottom(proxy) }
-                    .onChange(of: model.phase) { scrollToBottom(proxy) }
+                    .modifier(CoachScrollReports(
+                        byUser: { distance in tellFollow { $0.userScrolled(distanceFromEnd: distance) } },
+                        byApp: { distance in tellFollow { $0.appScrolled(distanceFromEnd: distance) } }))
+                    .onAppear {
+                        // At once, so that Coach does not open at its oldest exchange, and again after the layout.
+                        moveToEnd(proxy, animated: false)
+                        scrollToEnd(proxy, animated: false)
+                    }
+                    .onChange(of: model.thread.count) { scrollToEnd(proxy, animated: true) }
+                    .onChange(of: model.phase) { scrollToEnd(proxy, animated: true) }
                 }
 
-                inputRow
+                CoachInputRow(model: model, focus: $inputFocused,
+                              onSend: { tellFollow { $0.userSentQuestion() } })
             }
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.inline)
@@ -97,6 +112,7 @@ struct CoachView: View {
                 }
             }
         }
+        .redrawProbeElement()   // UI tests only (`-uitestRedrawProbe`); otherwise the screen unchanged
         // Each time the cover appears: a cutoff set since the thread was loaded reloads it (decision 36).
         .onAppear { model.screenAppeared() }
     }
@@ -156,70 +172,47 @@ struct CoachView: View {
         .accessibilityIdentifier("coachStarter-\(starter.id)")
     }
 
-    // MARK: - The conversation thread (L8) + the in-flight turn
+    // MARK: - Following the newest text (`CoachScrollFollow`)
 
     private static let bottomAnchor = "coachThreadBottom"
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+    /// One event for the follow rule. The state is written only when the answer really changes, so scrolling does not run
+    /// this body at every frame.
+    private func tellFollow(_ event: (inout CoachScrollFollow) -> Void) {
+        var next = follow
+        event(&next)
+        if next != follow { follow = next }
+    }
+
+    /// Brings the list to its end while Coach follows — AFTER the layout of the change that asks for it. The observers
+    /// fire inside the update that brings the new content, before the list has laid it out, so a move made right there
+    /// could end one piece behind; the task runs once that update is done.
+    private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard follow.follows else { return }
+        Task { @MainActor in moveToEnd(proxy, animated: animated) }
+    }
+
+    /// The move itself; nothing moves while Coach does not follow — asked again here, since the user may have scrolled
+    /// away in between.
+    private func moveToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard follow.follows else { return }
         guard animated else { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom); return }
         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
     }
 
+    // MARK: - The conversation thread (L8) + the in-flight turn
+
     /// The whole conversation: every settled exchange oldest-first, then the turn in flight. ONE
-    /// permanent thread (L8) — no selection, no per-conversation header.
+    /// permanent thread (L8) — no selection, no per-conversation header. A plain stack, never a lazy one; its two parts
+    /// have no stack of their own, so its spacing holds between all their rows.
     ///
     /// The user can scroll back FURTHER than the model receives: the prompt carries the last 10
     /// exchanges (L10a) while this shows all of them. That asymmetry is deliberate — the window is a
     /// cost bound, not a reason to hide the user's own history from them.
-    private var conversation: some View {
+    private func conversation(onAnswerGrew: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            ForEach(model.thread) { exchange in
-                settledExchange(exchange)
-            }
-
-            // The IN-FLIGHT turn. It renders through `exchangeView` DIRECTLY, with no rating control —
-            // structurally, not by a flag. A `showsRating` boolean here would be one edit away from
-            // putting a control under a half-streamed answer; the control lives only in
-            // `settledExchange`, which takes an `Exchange`, and an in-flight turn is not one yet.
-            // A normal turn shows its question (`pendingUserText`) above the stream; an auto-continuation
-            // (Phase 5.3c) has none, so show its streaming answer whenever a turn is running.
-            if model.pendingUserText != nil || model.phase == .running {
-                // `streamingDisplay` strips any memory-proposal marker so its characters never leak while
-                // streaming (Build 9b); the card itself appears only once the turn settles.
-                exchangeView(question: model.pendingUserText ?? "",
-                             answer: model.streamingDisplay, streaming: model.phase == .running)
-            }
-
-            if model.phase == .running {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Thinking…").font(.subheadline).foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("coachRunningIndicator")
-            }
-
-            if let reason = model.reason {
-                Text(reason)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("coachReasonLine")
-            }
-
-            // The second plain line, AFTER the reason (Slice 1): the restored-question hint. Same style — it
-            // continues the reason, it is not a new element.
-            if let followUp = model.reasonFollowUp {
-                Text(followUp)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("coachReasonFollowUpLine")
-            }
-
-            // DEBUG builds only: which limit stopped the turn just settled (`Views/CoachStopCauseDebugLine.swift`).
-            #if DEBUG
-            if let debugLine = model.stopCauseDebugLine {
-                CoachStopCauseDebugLine(text: debugLine)
-            }
-            #endif
+            CoachSettledList(model: model)
+            CoachTurnInFlight(model: model, onAnswerGrew: onAnswerGrew)
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
@@ -227,251 +220,11 @@ struct CoachView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// One SETTLED exchange: the question-and-answer pair plus its rating control.
-    ///
-    /// **Every settled exchange carries the control, not just the newest** (Build 3). The ratings worth
-    /// having are the negative ones, and a bad answer is usually several turns back by the time the user
-    /// notices it — a control on the latest answer only would collect mostly praise.
-    private func settledExchange(_ exchange: CoachModel.Exchange) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            exchangeView(question: exchange.userText, answer: exchange.answer, streaming: false)
-            ratingControl(for: exchange)
-            // The memory-proposal card (L13/Build 9b): shown only when THIS live turn offered a fact.
-            // Transient — it never returns on reopen (see CoachModel). After Remember it is replaced by a
-            // brief "saved" line; No thanks removes it silently.
-            if let fact = exchange.proposedMemory {
-                proposalCard(exchange, fact: fact)
-            } else if exchange.memoryConfirmed {
-                savedNote
-            }
-            // The write-confirmation cards (write-tools Slice 1; N-per-turn since 3b-1c): shown only when THIS
-            // live turn prepared confirmable writes. Transient (never return on reopen). ONE card per proposal,
-            // each rendering its OWN state and its own Confirm/Cancel keyed by (exchange.id, proposal.id) — so
-            // one card resolving never disturbs a sibling.
-            ForEach(exchange.proposals) { proposal in
-                switch proposal.state {
-                case .pending:              confirmCard(exchange, proposal: proposal)
-                case .confirmed(let verb):
-                    // The one-card copy, the sets card, the two workout delete cards and the weigh-in delete card show
-                    // their own line; others, the usual one.
-                    confirmedNote(AgentWorkoutCopyScreen.confirmedLine(for: proposal)
-                                  ?? AgentSetsCardWords.confirmedLine(for: proposal)
-                                  ?? AgentWorkoutDeleteWords.confirmedLine(for: proposal)
-                                  ?? AgentWeighInDeleteWords.confirmedLine(for: proposal)
-                                  ?? AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: proposal.finishedWorkoutDate,
-                                                                         summary: proposal.summary))
-                case .gone:                 setGoneNote
-                case .rejected(let reason): rejectNote(reason)
-                case .cancelled:
-                    // Cancel keeps the card, dimmed, with its title and text, no buttons and its line.
-                    CoachWriteCardCancelled(title: CoachCardTitle.title(for: proposal), summary: proposal.summary)
-                }
-            }
-            // The Health data card (feature "coach-health-readiness"): only on an exchange whose live turn asked for the
-            // Health consent. In memory only — it never returns on reopen. `Views/CoachHealthCard.swift`.
-            if let healthCard = exchange.healthCard {
-                CoachHealthCard(state: healthCard,
-                                onNotNow: { model.declineHealthTapped(exchange.id) },
-                                onAllow: { model.allowHealthTapped(exchange.id) })
-            }
-            // The re-read line (decisions 24–29): in memory only. `Views/CoachHealthRecheckLine.swift`.
-            if let recheck = exchange.healthRecheck { CoachHealthRecheckLine(text: recheck.line) }
-        }
-    }
-
-    /// "Log this set?" / "Update this set's RIR?" — the write the model prepared, summarised by SWIFT in the
-    /// user's unit (the model does not author the confirm text), with Confirm / Cancel. The title is
-    /// `CoachCardTitle.title(for:)` (one place, shared with the older-identical-card rule). Confirm re-resolves +
-    /// writes DIRECTLY (no LLM round) and only then dismisses; Cancel writes nothing and keeps the card, cancelled
-    /// (`CoachWriteCardCancelled`). Mirrors `proposalCard`. A destructive card (`CoachCardLook`) is red: the trash icon
-    /// (`CoachWriteCardIcon`) and a red Confirm; its words, its Cancel and the button order are unchanged.
-    private func confirmCard(_ exchange: CoachModel.Exchange, proposal: WriteProposal) -> some View {
-        let title = CoachCardTitle.title(for: proposal)
-        let destructive = CoachCardLook.isDestructive(title: title)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                CoachWriteCardIcon(destructive: destructive)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-            }
-            Text(proposal.summary)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("coachWriteSummary")
-            HStack(spacing: 12) {
-                Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(destructive ? Color.red : nil)
-                    .accessibilityIdentifier("coachWriteConfirm")
-                Button("Cancel") { model.cancelWrite(exchange.id, proposal.id) }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("coachWriteCancel")
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-        // Children carry the identifiers; the card container gets none (a container id propagates to and
-        // shadows the buttons' ids — the Build 9b lesson).
-    }
-
-    /// The confirmed line shown in place of the confirm card after a successful write. The verb
-    /// ("Logged"/"Updated"/"Deleted") matches what happened (Slice 3b-1b), and — follow-up (c), confirmed
-    /// half — it now KEEPS the proposal's summary inline ("Logged — Dip: BW × 7 · warmup · RIR 0") so a
-    /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks. The join +
-    /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested); a one-card copy's line is
-    /// `AgentWorkoutCopyScreen.confirmedLine`, the sets card's `AgentSetsCardWords.confirmedLine`. Same footnote/secondary
-    /// styling and checkmark for every card; the longer text wraps at the container width (no lineLimit).
-    private func confirmedNote(_ line: String) -> some View {
-        Label(line, systemImage: "checkmark.circle.fill")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("coachWriteLogged")
-    }
-
-    /// Shown in place of the confirm card when the target set was deleted between propose and tap (Slice
-    /// 3b-1a). Nothing was written — a graceful dead-end, not an error toast.
-    private var setGoneNote: some View {
-        Label("That set no longer exists — nothing was changed.", systemImage: "questionmark.circle")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("coachWriteGone")
-    }
-
-    /// Shown in place of the confirm card when an edit could not be applied without a mode change (Slice
-    /// 3b-1b cross-mode reject). Nothing was written; the reason is plain language from the write layer.
-    private func rejectNote(_ reason: String) -> some View {
-        Label(reason, systemImage: "exclamationmark.triangle")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("coachWriteRejected")
-    }
-
-    /// "Remember this?" — the fact the model offered, shown BEFORE the user confirms (it is going into
-    /// every subsequent prompt), with Remember / No thanks. Remember writes durable memory with provenance
-    /// `confirmedProposal` and only then dismisses; No thanks writes nothing. The wording is not editable
-    /// here — decline and add it in Settings if it is off (Build 9a).
-    private func proposalCard(_ exchange: CoachModel.Exchange, fact: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "brain")
-                    .foregroundStyle(Color.accentColor)
-                Text("Remember this?")
-                    .font(.subheadline.weight(.semibold))
-            }
-            Text(fact)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("coachProposalFact")
-            HStack(spacing: 12) {
-                Button("Remember") { model.confirmProposal(exchange.id) }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("coachProposalRemember")
-                Button("No thanks") { model.dismissProposal(exchange.id) }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("coachProposalDismiss")
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-        // NOTE: no identifier on this CONTAINER. In SwiftUI an `.accessibilityIdentifier` on a container
-        // PROPAGATES to its descendants, shadowing the buttons' own `coachProposalRemember`/`…Dismiss`
-        // ids — which made the two buttons unfindable by identifier (measured, Build 9b). The children
-        // carry the identifiers; the card needs none.
-    }
-
-    private var savedNote: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            Text("Saved to Coach Memory").font(.footnote).foregroundStyle(.secondary)
-        }
-        .accessibilityIdentifier("coachProposalSaved")
-    }
-
-    /// Thumbs up / thumbs down under a settled answer. Two states per button and no third "neutral"
-    /// option: an UNRATED exchange renders both buttons OFF, because nil is a distinct retention class
-    /// under agent-layer LOCKED #4, not a middle value. Tapping the active one clears it (the logger's
-    /// RIR toggle-to-clear idiom); the toggle itself lives in `CoachModel.rate`, not here.
-    private func ratingControl(for exchange: CoachModel.Exchange) -> some View {
-        HStack(spacing: 18) {
-            rateButton(exchange, value: 1, symbol: "hand.thumbsup",
-                       label: "Good answer", identifier: "coachRateUp")
-            rateButton(exchange, value: -1, symbol: "hand.thumbsdown",
-                       label: "Bad answer", identifier: "coachRateDown")
-        }
-        .padding(.leading, 2)
-    }
-
-    private func rateButton(_ exchange: CoachModel.Exchange, value: Int, symbol: String,
-                            label: String, identifier: String) -> some View {
-        let isActive = exchange.rating == value
-        return Button {
-            model.rate(exchange.id, value)
-        } label: {
-            Image(systemName: isActive ? "\(symbol).fill" : symbol)
-                .font(.footnote)
-                .foregroundStyle(isActive ? Color.accentColor : Color.secondary.opacity(0.6))
-                .frame(width: 28, height: 24)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        // The SELECTED trait is how the active state is exposed to assistive tech and to a UI test —
-        // a filled glyph is a visual cue only.
-        .accessibilityAddTraits(isActive ? [.isSelected] : [])
-        .accessibilityIdentifier(identifier)
-    }
-
-    /// One question-and-answer pair. The answer is PLAIN while streaming and rendered markdown once
-    /// settled — the Build J rule, so partial markdown never renders half-parsed. `MarkdownText` is
-    /// reused verbatim.
-    private func exchangeView(question: String, answer: String, streaming: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // An auto-continuation turn (Phase 5.3c) has NO question — it was self-driven, not asked — so
-            // the question bubble is shown only when there is one, never as an empty box.
-            if !question.isEmpty {
-                Text(question)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-            }
-
-            if !answer.isEmpty {
-                if streaming {
-                    Text(answer).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    MarkdownText(markdown: answer)
-                }
-            }
-        }
-    }
-
-    // MARK: - Input row (L16)
-
-    private var inputRow: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            TextField("Ask about your training", text: $model.input, axis: .vertical)
-                .lineLimit(1...5)
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
-                .focused($inputFocused)
-                .accessibilityIdentifier("coachInputField")
-
-            sendButton
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
-    }
+    // MARK: - The consent prompt
 
     /// The inline consent ask (L15 / component #7). Stating plainly what leaves the device; "Not now"
-    /// records the decline and makes NO provider call.
+    /// records the decline and makes NO provider call. Allow SENDS the waiting question, so it is a send for the follow
+    /// rule too.
     private var consentPrompt: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Send workout data to AI?")
@@ -483,31 +236,16 @@ struct CoachView: View {
                 Button("Not now") { model.declineConsent() }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("coachConsentDeclineButton")
-                Button("Allow") { model.grantConsentAndSend() }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("coachConsentAllowButton")
+                Button("Allow") {
+                    tellFollow { $0.userSentQuestion() }
+                    model.grantConsentAndSend()
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("coachConsentAllowButton")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .padding(.top, 16)
-    }
-
-    private var sendButton: some View {
-        // ONE control, three states — there is no separate Cancel (L16). The square STOPS the turn.
-        Button { model.sendTapped() } label: {
-            Image(systemName: model.sendButtonState == .stop ? "square.fill" : "arrow.up")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(model.sendButtonState == .disabled ? Color.secondary : Color.white)
-                .frame(width: 34, height: 34)
-                .background(
-                    Circle().fill(model.sendButtonState == .disabled
-                                  ? Color.secondary.opacity(0.22)
-                                  : Color.accentColor))
-        }
-        .buttonStyle(.plain)
-        .disabled(model.sendButtonState == .disabled)
-        .accessibilityLabel(model.sendButtonState == .stop ? "Stop" : "Send")
-        .accessibilityIdentifier("coachSendButton")
     }
 }
