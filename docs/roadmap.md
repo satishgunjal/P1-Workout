@@ -1093,8 +1093,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   and an exercise change runs `previousWorkoutSets` three times (scored 1). (merged in: (ls), 2026-12-31) (found 2026-11-04)
 - (jz) Custom exercises are looked up from the database several times per title (scored 5). Owner:
   `docs/features/exercise-catalog.md`. (found 2026-11-02)
-- (hu) Efficiency — build the per-day asleep unions once, not per signal, and run the raw fetches concurrently. Owner:
-  `docs/features/healthkit.md`. (found 2026-10-27)
+- (hu) Efficiency — run the raw fetches concurrently: a Health refresh's raw reads still run one after another. Owner:
+  `docs/features/healthkit.md`.
+  Its first half, "build the per-day asleep unions once, not per signal", is closed (2027-01-01, 0802365, slice 2 of
+  the Speed feature): the per-day asleep stretches are built once per refresh. (found 2026-10-27)
 - (hk) `loadSetRows` fetches every set in the store. Owner: `docs/metrics.md`. (found 2026-10-25)
 - (dp) LOW — if the container isn't ready at startup, the `.complete` re-protection pass now runs all the same: that
   part is fixed, it stands outside the store check (`FitLogApp.swift:303`, checked in the code 2026-12-31). Open: the

@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — speed-health-coach-tabs, slice 2: each night's asleep stretches are built once per refresh, and a night's value is found in that night's samples](#2027-01-01--speed-health-coach-tabs-slice-2-each-nights-asleep-stretches-are-built-once-per-refresh-and-a-nights-value-is-found-in-that-nights-samples)
 - [2027-01-01 — Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again](#2027-01-01--speed-the-health-calculation-off-the-main-thread-coach-builds-the-newest-20-exchanges-the-tabs-are-not-set-up-again)
 - [2027-01-01 — trust-fixes, slice 8: a debug switch fails the next save once, on purpose](#2027-01-01--trust-fixes-slice-8-a-debug-switch-fails-the-next-save-once-on-purpose)
 - [2027-01-01 — trust-fixes, slice 7: leaving keeps a running voice recording, and a failed start says the real reason](#2027-01-01--trust-fixes-slice-7-leaving-keeps-a-running-voice-recording-and-a-failed-start-says-the-real-reason)
@@ -494,7 +495,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 473 entries -->
+<!-- index: 474 entries -->
+
+---
+
+## 2027-01-01 — speed-health-coach-tabs, slice 2: each night's asleep stretches are built once per refresh, and a night's value is found in that night's samples
+WHY: slice 2 of 6 of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs). The operator's decisions are in the 2027-01-01 entry "Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again", below. That entry is not changed: this log is append-only, so slice 2's facts stand here. Slice 1 moved the Health calculation off the main thread; this slice takes repeated work out of it. Built in 0802365.
+BUILT — SLICE 2 (0802365): inside one Health refresh each sleep day's asleep stretches are built once and shared, and each night's value is found in that night's samples only.
+- (1) `ReadinessNights` (`Utilities/ReadinessNights.swift`, new) builds the asleep union of each of the 61 history sleep days once per refresh. Sleep, HRV, respiratory rate, blood oxygen, the heart-rate read's spans and the night-time resting heart rate share it. Before, each built its own. The needs-sleep-tracking check no longer builds the sleep history a second time.
+- (2) A signal's samples are sorted by date once, and a night takes its own by binary search (`DateOrderedSamples`, same file). Before, every sleep day filtered the whole list.
+- (3) No figure, text or screen changed. The refresh makes the same nine Health reads, in the same order. `docs/features/healthkit.md` follows.
+CHOSEN IN THE BUILD, and why:
+- (1) `ReadinessEngine.nights` replaces slice 1's `ReadinessEngine.heartRateReadSpans`. The spans are needed before the heart-rate read and the same nights after it, so the manager carries the nights from one call to the other instead of building them twice.
+- (2) One implementation of each rule: the night functions of `ReadinessLogic` and `ReadinessNightHeartRate` keep their names, parameters and results, and are built on the same helpers as the engine. The consequence for the tests: a comparison of the engine with those functions alone would prove nothing, so the new tests hold figures worked out by hand.
+THE TESTS: 3 new tests in `SpeedReadinessEngineTests`, on invented awkward nights: every night figure against the hand figures, the heart-rate read spans against the hand spans, and last night's values through the whole calculation. Two pieces of slice 1's own test file follow the new API, the input builder and the read-spans test; no assertion changed. The gate PASS (with warnings), with the UI test classes of the slice's change: the feature's full gate is the last slice's. Five plants RED. No schema change.
+REVIEW: no follow-up came out of this slice's review.
+KNOWN:
+- (1) Left as it was: two heart-rate samples with exactly the same start can give a resting heart rate that depends on their order, since a window starts at each of them. The window's arithmetic was not touched.
+- (2) That a refresh builds each night only once, and that `ReadinessEngine.nights` runs off the main thread, have no test: NO GUARD in `docs/features/healthkit.md`.
+ALSO RECORDED:
+- (1) Slices 1 and 2 of 6 are done; slices 3 to 6 follow. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked built only at the last slice.
+- (2) The first half of roadmap follow-up (hu) is closed: the per-day asleep stretches are built once per refresh. (hu) keeps its label and stays open, reworded to its second half: the raw reads still run one after another.
+- (3) No roadmap follow-up is new: (f958) to (f962) stay free.
+- (4) Nothing is added to `docs/device-signoff.md`: the feature's phone items come with the last slice.
 
 ---
 
