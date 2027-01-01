@@ -1,10 +1,18 @@
 import Foundation
 
-/// The ONE home of the load card's title and caption for each `LoadEntryStyle` — the logger's input card
-/// (`ActiveWorkoutView`) reads them here, and History's set sheet will share them. Pure: no SwiftUI, no
-/// UserDefaults; the caller passes the display unit ("lbs" / "kg") and the bar-weight setting in kg.
-/// Guarded character for character by `LoadEntryTextTests` (docs/features/logger.md "Load entry").
+/// The ONE home of the load card's title and caption for each `LoadEntryStyle`, and of the line that says why a band
+/// set's button is disabled — the logger's input card (`ActiveWorkoutView`) and History's set sheet
+/// (`SessionDetailSetSheet`) both read them here. Pure: no SwiftUI, no UserDefaults; the caller passes the display unit
+/// ("lbs" / "kg") and the bar-weight setting in kg. Guarded character for character by `LoadEntryTextTests` and
+/// `BandLabelReasonTests` (docs/features/logger.md "Load entry", docs/features/load-model.md "Entering a load").
 enum LoadEntryText {
+
+    /// What the button that needs the band label does: the logger's Log Set, an Update, or the Add Set sheet's Add.
+    enum BandLabelAction {
+        case log
+        case update
+        case add
+    }
 
     /// The load card's title.
     static func title(style: LoadEntryStyle, displayUnit: String) -> String {
@@ -26,6 +34,21 @@ enum LoadEntryText {
         case .barbell:    return barbellHint(displayUnit: displayUnit, barWeightKg: barWeightKg)
         case .stack:      return "Machine pin/plate position (not counted in volume)"
         case .band:       return "Name or colour (not counted in volume)"
+        }
+    }
+
+    /// Why the button is disabled: the action's text for a band set whose label is empty or spaces only, nil for a band
+    /// set with a label and for every other style. It only SAYS why — the rules that disable the buttons are
+    /// `ActiveWorkoutView.canLog` and `FinishedWorkoutEditDraft.canSave`, which trim the label the same way.
+    static func bandLabelReason(_ action: BandLabelAction, style: LoadEntryStyle, label: String) -> String? {
+        guard style == .band, label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        switch action {
+        case .log:
+            return "Enter a band label to log this set"
+        case .update:
+            return "Enter a band label to update this set"
+        case .add:
+            return "Enter a band label to add this set"
         }
     }
 

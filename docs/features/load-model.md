@@ -201,7 +201,17 @@ Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Utilities/F
 dumbbell-capable exercise has Dumbbell selected — loadType's only entry role, LM1); `externalAdded` → the BW± control;
 `stack` → a stepper (minimum 1, no upper cap; never converted); `band` → a text field with quick-pick chips of that
 exercise's earlier labels (`WorkoutRepository.distinctBandLabels`, newest first, deduplicated ignoring case; the
-typed spelling is kept). Log Set and Update stay disabled until a band label is entered. The set the inputs pre-fill
+typed spelling is kept). Log Set, Update and the Add Set sheet's Add stay disabled until a band label is entered (empty
+or spaces only is none), and one line of text directly under the button, or under the row it stands in, says why:
+- "Enter a band label to log this set" — the logger's Log Set;
+- "Enter a band label to update this set" — Update, in the logger's edit card and in History's Edit Set sheet;
+- "Enter a band label to add this set" — Add, in History's Add Set sheet.
+
+The line shows only while the button is disabled for that reason; a typed label or a tapped quick-pick chip takes it away
+at once, and then it takes no room. While it shows, the button's VoiceOver hint is the same text; otherwise the button has
+no hint. The three texts live in `LoadEntryText.bandLabelReason`; the line (`BandLabelReasonLine`) and the hint
+(`bandLabelReasonHint`) are shared by both screens. The line decides nothing: `ActiveWorkoutView.canLog` and
+`FinishedWorkoutEditDraft.canSave` disable the buttons. The set the inputs pre-fill
 (`inputSeedSet`: last time's matching set, else `lastWorkingSet` — owned by `docs/features/logger.md` "Load entry")
 seeds the stack position or band label, like kg loads. History's Edit Set sheet uses the same styles through
 `FinishedWorkoutEditDraft.entryStyle`, Dumbbell read from the set's `variationKey` (`equipment=dumbbell`), never its
@@ -209,8 +219,10 @@ attributes; its BW± control is an inline BW / Added / Assisted choice with a po
 mode (`docs/features/history.md` "Editing a finished workout"). On the custom
 exercise screen, the load-type captions read "A pin-selected weight stack — you log the pin position." (stack) and "A
 resistance band, identified by its colour or label." (band) — `Utilities/CustomExerciseInput.swift`.
-Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Utilities/FinishedWorkoutEditDraft.swift`,
-`Views/SessionDetailSetSheet.swift`, `Repository/WorkoutRepository.swift`, `Utilities/CustomExerciseInput.swift`.
+Files: `Utilities/LoadMode.swift`, `Utilities/LoadEntryText.swift`, `Views/ActiveWorkoutView.swift`,
+`Views/ActiveWorkoutBandReason.swift`, `Views/ActiveWorkoutBandQuickPicks.swift` (the logger's chips),
+`Utilities/FinishedWorkoutEditDraft.swift`, `Views/SessionDetailSetSheet.swift`, `Repository/WorkoutRepository.swift`,
+`Utilities/CustomExerciseInput.swift`.
 
 ### Notation
 `SetFormatting.notation` renders every set: `70 × 5`; `BW × 8`, `+25 × 5`, `−20 × 6` (U+2212); `Stack 7 × 10`;
@@ -261,7 +273,11 @@ Files: `Repository/BackupService.swift`.
 
 ### The hand-made screenshots
 `screenshots/load-model/` holds six PNGs (1320×2868, dark) and a README; `scripts/regen-screenshots.sh` aborts on a
-`load-model` selector because no UI suite produces them (LM8).
+`load-model` selector because no UI suite produces them (LM8). `load-model-02b` still shows the band field with Log Set
+disabled on an empty label, but it predates the line under the button ("Entering a load"). The line is in
+`screenshots/trust-fixes/`, from `TrustFixesBandReasonUITests`: `trust-fixes-04-logger-band-reason-dark.png` (Log Set),
+`trust-fixes-05-history-edit-set-band-reason-dark.png` (Update) and
+`trust-fixes-06-history-add-set-band-reason-dark.png` (Add).
 
 ## Rules for changing it
 
@@ -272,6 +288,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   by `schema-guard-clear.sh`).
 - **Load-semantics decisions key off `loadKind`** (LM1). → `LoadKindAuditTests`.
 - **Entry style, notation, band-label dedup, carry-forward** → `StackBandEntryTests`.
+- **The line under a button disabled for a missing band label**: its three texts, each whole and for its own action;
+  nothing for a band set with a label or for any other style; for History's draft, a text exactly when `canSave` is
+  false → `BandLabelReasonTests`. On screen, with `-uitestSeedBand` (`Utilities/UITestSeedBand.swift`): the line under
+  the gray button with that button's own text, gone once a label is there → UI `TrustFixesBandReasonUITests`:
+  `testLogger_logSetSaysWhy_untilALabelIsThere` (a typed label and a quick-pick chip),
+  `testLoggerEditCard_updateSaysWhy_untilALabelIsTyped`, `testHistoryEditSet_updateSaysWhy_untilALabelIsTyped` and
+  `testHistoryAddSet_addSaysWhy_untilALabelIsTyped`. That the button's VoiceOver hint equals the line → NO GUARD (read in
+  review; XCUITest cannot read a hint).
 - **Stack and band are excluded from volume; band has no heaviest; stack heaviest by position; backup round-trips
   without acquiring kg** (LM3, LM7). → `StackBandLoadKindTests`, `LoadModeMetricsTests`, `BackupLoadModeTests`.
 - **The excluded count and its singular/plural note** (LM7). → `ExcludedWorkingSetCountTests`.
@@ -291,7 +315,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   exercises. → roadmap: "Exercise-library expansion"
 - The screenshots in `screenshots/load-model/` are hand-made and partly stale (LM8); `load-model-03c` / `03d` lack the
   excluded-volume line. → roadmap: (v)
-- No test seed logs stack or band sets, so no regenerable screenshot shows them. → roadmap: (v)
+- The load-model pictures themselves still have no UI suite, though the test seeds now log such sets:
+  `-uitestSeedLastTime` stack sets, `-uitestSeedBand` band sets. → roadmap: (v)
 
 ## History
 

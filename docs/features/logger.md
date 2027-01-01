@@ -166,9 +166,11 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `deleteSet`, `endEditingAndRes
 ### Load entry
 `LoadEntryStyle.resolve` picks the control from the exercise's `loadKind` (owned by `docs/features/load-model.md`):
 a total-weight field (per hand when a dumbbell-capable exercise has Dumbbell selected), the BW± control with the
-LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the exercise's earlier labels (Log Set
-stays disabled until a band label is entered). The barbell hint reads "Enter total incl. <bar> <unit> bar" from
-`barWeightKg` in the display unit — for example "Enter total incl. 45 lbs bar" (LG17). The load card's title and
+LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the exercise's earlier labels. Log Set, and
+the edit card's Update, stay disabled until a band label is entered; while they are, a line directly under Log Set reads
+"Enter a band label to log this set", and under the row of Cancel · Delete · Update "Enter a band label to update this
+set" (the rule, the texts' home and the VoiceOver hint: `docs/features/load-model.md` "Entering a load"). The barbell
+hint reads "Enter total incl. <bar> <unit> bar" from `barWeightKg` in the display unit — for example "Enter total incl. 45 lbs bar" (LG17). The load card's title and
 caption for each entry style — "Weight (<unit>)" and that hint; "Per hand (<unit>)" and "Per hand · both arms count
 toward volume"; "Load" and "BW = bodyweight · + added · − assisted"; "Stack position" and "Machine pin/plate position
 (not counted in volume)"; "Band" and "Name or colour (not counted in volume)" — live in one place,
@@ -189,8 +191,9 @@ reps plus the stack position, band label or signed kg; RIR is never seeded (LG7)
 variation change, after a working set saves, when an edit ends by Cancel or a saved Update, and after a saved delete
 of the set being edited — never while editing, on any other delete or on the Working / Warmup toggle. Both repository queries pick "the most recent finished session" by
 `dayKey`, and two on one day by `startedAt` — the later start wins (`WorkoutRepository.isOlderSession`).
-Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/LoadEntryText.swift`,
-`Utilities/BodyweightLoadInput.swift`, `Repository/WorkoutRepository.swift`.
+Files: `Views/ActiveWorkoutView.swift`, `Views/ActiveWorkoutBandQuickPicks.swift` (the chips),
+`Views/ActiveWorkoutBandReason.swift` (the line under a disabled button), `Utilities/LoadMode.swift`,
+`Utilities/LoadEntryText.swift`, `Utilities/BodyweightLoadInput.swift`, `Repository/WorkoutRepository.swift`.
 
 ### The "Last time" block
 In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock.arrow.circlepath`) and:
@@ -376,6 +379,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and in "kg" with a 20 kg bar, each text asserted whole (the unit in the titles, the bar figure, the middle dots and
   the real minus) → `LoadEntryTextTests`. That the logger shows them through `LoadEntryText` → NO UNIT GUARD (the
   view is not unit-testable; read in review).
+- **A Log Set or Update disabled for a missing band label says why, and the line goes as soon as a label is there** → the
+  texts: `BandLabelReasonTests`; on screen, with `-uitestSeedBand`: UI
+  `TrustFixesBandReasonUITests/testLogger_logSetSaysWhy_untilALabelIsThere` (the line under Log Set; gone after a typed
+  label and after a tapped chip; saves `trust-fixes-04`) and `testLoggerEditCard_updateSaysWhy_untilALabelIsTyped` (the
+  line under the edit card's row). That the button's VoiceOver hint equals the line → NO GUARD (read in review).
 - **Stack and band carry forward; the load control follows `loadKind`** → `StackBandEntryTests`.
 - **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.
 - **The totals strip's line** (LG10) — the count names the warm-ups as `SetFormatting.setCountText` does ("N working

@@ -208,7 +208,9 @@ In edit mode, tapping a set row opens the **Edit Set** sheet (`SessionDetailSetS
 - **Reps**, − / the count / + (never below 1), and **RIR**, the chips 0, 1, 2, 3, "4+" (tapping the selected chip
   clears it, LG8);
 - **Cancel** and **Update**, two equal-width buttons on one row pinned above the keyboard (Update filled blue,
-  disabled for a band set whose label is empty or spaces only). There is no Delete in this sheet.
+  disabled for a band set whose label is empty or spaces only; while it is, a line under the row, in the same pinned
+  bar, reads "Enter a band label to update this set" — `docs/features/load-model.md` "Entering a load"). There is no
+  Delete in this sheet.
 No field is focused when it opens. A typed weight or magnitude is read as the logger reads one (a comma is a point;
 a text that is not a number ≥ 0 keeps the value before it) when its field loses focus and at Update.
 Its values are a pure draft, `FinishedWorkoutEditDraft`, built from the set (kind, reps, RIR, and its load in the
@@ -233,7 +235,8 @@ Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheet`, `SessionDet
 `docs/features/logger.md`), `Agent/WriteCommandExecutor.swift`.
 Screenshots: `screenshots/history/history-12-edit-set-sheet-barbell-dark.png` (Bench Press · Flat · Barbell set 1:
 Working, 135, 8, RIR 2, Cancel and Update) and `history-13-edit-set-sheet-bodyweight-dark.png` (the pull-up's −20 × 6:
-Assisted, 20), from `SessionDetailEditSetUITests`.
+Assisted, 20), from `SessionDetailEditSetUITests`; `screenshots/trust-fixes/trust-fixes-05-history-edit-set-band-reason-dark.png`
+(a band set with no label: Update disabled, the line under the row), from `TrustFixesBandReasonUITests`.
 
 **Adding a set.** In edit mode, a card's "Add Set" opens the **Add Set** sheet — the same `SessionDetailSetSheet`, from
 the same `.sheet(item:)`, in its add mode (`SessionDetailSetSheetMode.add`; editing is `.edit(number:)`). It is filled
@@ -243,7 +246,8 @@ the highest `orderIndex` among the session's sets, never another card's — thro
 differs from the Edit Set sheet only in its title, "Add Set"; its naming line, which has no set number —
 `FinishedWorkoutEdit.namingLine` with no number, "Bench Press · Flat · Barbell", or the bare name ("Dip"); and its right
 button, **Add** instead of Update. Every control, identifier and rule above is the same (no Delete; Add disabled for a
-band set with no label; a typed weight or magnitude read at Add).
+band set with no label, the line under the row then reading "Enter a band label to add this set"; a typed weight or
+magnitude read at Add).
 **Add** builds a NEW set on every tap with `FinishedWorkoutEdit.addedSet` from the draft's stored fields — its
 identity and `loggedAt` from the variation's last set, `orderIndex` the session's highest + 1 (HI9) — so the new row
 shows LAST in its card; the set is never kept between taps. It logs it through `WriteCommandExecutor.logSet`, origin
@@ -256,8 +260,10 @@ Add retries and stores exactly one set.
 Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheetMode`, `add()`), `Views/SessionDetailAddSetRow.swift`,
 `Views/SessionDetailView.swift`, `Utilities/FinishedWorkoutEdit.swift` (`lastSet`, `addedSet`, `namingLine`),
 `Utilities/FinishedWorkoutEditDraft.swift` (`init(addingAfter:…)`).
-Screenshot: `screenshots/history/history-15-add-set-sheet-dark.png` (Add Set for Bench Press · Flat · Barbell: 145, 6,
-Working, no RIR, Cancel and Add), from `SessionDetailAddSetUITests`.
+Screenshots: `screenshots/history/history-15-add-set-sheet-dark.png` (Add Set for Bench Press · Flat · Barbell: 145, 6,
+Working, no RIR, Cancel and Add), from `SessionDetailAddSetUITests`;
+`screenshots/trust-fixes/trust-fixes-06-history-add-set-band-reason-dark.png` (a band set with no label: Add disabled,
+the line under the row), from `TrustFixesBandReasonUITests`.
 
 **Deleting a set.** In edit mode, a set's trash button ("Delete set {n}") asks one of three questions, picked by the
 pure `FinishedWorkoutEdit.deleteQuestion(for:in:)` over the session's sets — matched by `variationKey`, never
@@ -430,8 +436,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testFailedUpdate_keepsTheSheetOpen_rowShowsStoredValues_retrySaves` (the toast, the sheet open with 9 and 135, the row
   behind it still 135 × 8, the second Update → 135 × 9) and `testFailedUpdate_thenCancel_rowKeepsTheStoredValues`. That
   the sheet writes through `LoggerSetWriteExecutor.make(_:for: .update)` and `updateSet` with origin `.userUI` → the
-  failed-save tests (the seam fails only that executor's Update) and review. The sheet's band and stack controls on
-  screen → NO UI GUARD (the seed has no stack or band set; the draft tests cover their values).
+  failed-save tests (the seam fails only that executor's Update) and review. The sheet's stack control on screen → NO UI
+  GUARD (no UI test opens the sheet on a stack set; the draft tests cover its values).
+- **The sheet's band control, and the line that says why Update or Add is disabled: with the label cleared the button is
+  disabled and the line under the row reads that button's own text; with a label typed the line is gone and the button
+  enabled.** → UI `TrustFixesBandReasonUITests`, with `-uitestSeedBand`:
+  `testHistoryEditSet_updateSaysWhy_untilALabelIsTyped` (saves `trust-fixes-05`) and
+  `testHistoryAddSet_addSaysWhy_untilALabelIsTyped` (saves `trust-fixes-06`); the texts → `BandLabelReasonTests`. The
+  sheet's quick-pick chips, and an Update or Add that stores a changed label → NO UI GUARD (the draft tests cover the
+  stored values). That the button's VoiceOver hint equals the line → NO GUARD (read in review). Keep the bar's identifier
+  `editSetActions` and its two buttons: the line is a text, never a third button.
 - **Every delete is explicit** (HI5). → NO GUARD beyond the delete tests above; a new model linked by `sessionID`
   must be added to `deleteSession` by hand.
 - **A delete is all or nothing, and the recordings go only after its one save** (DATA SAFETY). A failed save leaves

@@ -212,6 +212,7 @@ struct SessionDetailSetSheet: View {
             .font(.title3).fontWeight(.semibold)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("editSetBandField")   // UI tests only; never read aloud
     }
 
     /// The exercise's earlier band labels (`WorkoutRepository.distinctBandLabels`), as the logger offers them.
@@ -296,23 +297,32 @@ struct SessionDetailSetSheet: View {
         return false
     }
 
-    /// Cancel and Update (Add when adding), two equal-width buttons on one row, pinned above the keyboard. No Delete
-    /// here.
-    private var actions: some View {
-        HStack(spacing: 12) {
-            Button { dismiss() } label: {
-                Text("Cancel").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+    /// Why Update (Add when adding) is disabled — a band set with no label; nil otherwise (`LoadEntryText`).
+    private var bandLabelReason: String? {
+        LoadEntryText.bandLabelReason(isAdding ? .add : .update, style: draft.style, label: draft.bandLabel)
+    }
 
-            Button(action: isAdding ? add : update) {
-                Text(isAdding ? "Add" : "Update").frame(maxWidth: .infinity)
+    /// Cancel and Update (Add when adding), two equal-width buttons on one row, pinned above the keyboard; under the
+    /// row, only while a band set has no label, the line that says so. No Delete here.
+    private var actions: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+
+                Button(action: isAdding ? add : update) {
+                    Text(isAdding ? "Add" : "Update").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.blue)
+                .controlSize(.large)
+                .disabled(!draft.canSave)
+                .bandLabelReasonHint(bandLabelReason)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.blue)
-            .controlSize(.large)
-            .disabled(!draft.canSave)
+            BandLabelReasonLine(reason: bandLabelReason)
         }
         .padding()
         .background(.bar)

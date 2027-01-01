@@ -616,20 +616,7 @@ struct ActiveWorkoutView: View {
 
             // Band quick-pick chips (full width) — reuse a prior label so casing doesn't fragment.
             if loadEntryStyle == .band && !bandQuickPicks.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(bandQuickPicks, id: \.self) { label in
-                            Button { inputBandLabel = label } label: {
-                                Text(label)
-                                    .font(.caption)
-                                    .padding(.horizontal, 12).padding(.vertical, 6)
-                                    .background(Color(.tertiarySystemBackground))
-                                    .cornerRadius(14)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+                ActiveWorkoutBandQuickPicks(labels: bandQuickPicks) { inputBandLabel = $0 }
             }
 
             // RIR + action buttons wrapped in a card — shown in BOTH modes.
@@ -664,7 +651,9 @@ struct ActiveWorkoutView: View {
                         .controlSize(.large)
                         .tint(.blue)
                         .disabled(!canLog)
+                        .bandLabelReasonHint(bandLabelReason(.update))
                     }
+                    BandLabelReasonLine(reason: bandLabelReason(.update))   // under the whole row
                 } else {
                     Button(action: logSet) {
                         Text("Log Set")
@@ -673,6 +662,8 @@ struct ActiveWorkoutView: View {
                     .disabled(!canLog)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .bandLabelReasonHint(bandLabelReason(.log))
+                    BandLabelReasonLine(reason: bandLabelReason(.log))
                 }
             }
             .padding()
@@ -837,6 +828,11 @@ struct ActiveWorkoutView: View {
     /// Log/Update is blocked only when band mode has no label (empty/whitespace). kg + stack always OK.
     private var canLog: Bool {
         loadEntryStyle != .band || trimmedBandLabel != nil
+    }
+
+    /// Why Log Set / Update is disabled — a band set with no label; nil otherwise (`LoadEntryText`).
+    private func bandLabelReason(_ action: LoadEntryText.BandLabelAction) -> String? {
+        LoadEntryText.bandLabelReason(action, style: loadEntryStyle, label: inputBandLabel)
     }
 
     /// Band label trimmed; nil/empty means "not ready to log".
