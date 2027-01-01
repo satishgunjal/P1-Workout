@@ -7,9 +7,10 @@ import SwiftData
 // `ReadinessHistoryStore.record`, with its own policy (connected only; before 6 PM on the waking day). Today's refreshes
 // write — on appearing, on returning to the foreground, after the primer — and so does EVERY refresh the user starts:
 // Today's pull-to-refresh and the detail screen's Refresh button, which writes even when the detail screen was opened
-// from Settings. The passive refreshes of the detail screen (on appearing) and of Settings still don't write. Both
+// from Settings. The detail screen's refresh on appearing and Settings' refreshes still don't write. Both
 // screens go through `ReadinessRefresh.run`, so the decision lives in ONE table (`ReadinessRefreshTrigger.writesRecord`)
-// the tests read. Never the fetch layer (HK10).
+// the tests read. Never the fetch layer (HK10). A passive request (`isPassive`) served by a fresh reading or a read
+// still running starts no refresh, and so writes nothing either.
 
 /// What started a readiness refresh.
 enum ReadinessRefreshTrigger: CaseIterable, Equatable {
@@ -40,6 +41,15 @@ enum ReadinessRefreshTrigger: CaseIterable, Equatable {
         switch self {
         case .todayAppears, .todayForeground, .primerClosed, .pullToRefresh, .detailRefreshButton: return true
         case .detailAppears: return false
+        }
+    }
+
+    /// Whether the request is passive — a screen that came on screen, not something the user asked for: a fresh reading,
+    /// or a read still running, serves it, and no read starts (`ReadinessFreshness`).
+    var isPassive: Bool {
+        switch self {
+        case .todayAppears, .todayForeground, .detailAppears: return true
+        case .pullToRefresh, .detailRefreshButton, .primerClosed: return false
         }
     }
 }
@@ -90,11 +100,13 @@ enum ReadinessRefresh {
         return store.record(assessment, accessState: inputs.accessState, asOf: asOf, calendar: calendar)
     }
 
-    /// The live refresh both screens call: only once Health is available and has been asked; the record, when the
-    /// trigger writes one, goes to the app's container.
+    /// The live refresh both screens call: only once Health is available and has been asked, and never for a passive
+    /// request that a fresh reading or a read still running serves (`ReadinessFreshness`) — that one returns at once,
+    /// with no refresh and no record. The record, when the trigger writes one, goes to the app's container.
     static func run(_ trigger: ReadinessRefreshTrigger, health: HealthKitManager, container: ModelContainer,
                     trainingLoad: TrainingLoadSummary?) async {
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
+        guard health.freshnessAnswer(isPassive: trigger.isPassive) == .read else { return }
         await run(trigger, refresh: { await health.refresh() }, inputs: { health.cardInputs },
                   trainingLoad: trainingLoad, store: ReadinessHistoryStore(container: container), calendar: .current)
     }

@@ -11,8 +11,9 @@ import SwiftData
 ///
 /// Reads the `@Observable` manager's in-memory `signals` and the stored daily records. Its toolbar Refresh button (F3)
 /// is a refresh the user starts, so it writes the day's record through the shared step (`ReadinessRefresh`) and the
-/// one writer, `ReadinessHistoryStore` — even when this screen was opened from Settings; its refresh on appearing
-/// writes nothing. Under the verdict, "Read at <time>": the last completed refresh. While any readiness refresh runs
+/// one writer, `ReadinessHistoryStore` — even when this screen was opened from Settings; its refresh on appearing,
+/// skipped while a fresh reading or a read still running serves it (`ReadinessFreshness`), writes nothing. Under the
+/// verdict, "Read at <time>": the last completed refresh. While any readiness refresh runs
 /// (`HealthKitManager.isRefreshing`, the gate's own running state — whichever screen started it), the toolbar shows the
 /// small spinner, read by VoiceOver as "Refreshing", in the Refresh button's place; the button comes back when it ends.
 struct ReadinessDetailView: View {
@@ -173,8 +174,9 @@ struct ReadinessDetailView: View {
 
     // MARK: - Refresh
 
-    /// On appearing, a passive refresh (no record); the Refresh button's, a user-started one that writes the day's
-    /// record (`ReadinessRefreshTrigger.writesRecord`).
+    /// On appearing, a passive request (no record; no read while a fresh reading or a read still running serves it); the
+    /// Refresh button's, a user-started one that always reads and writes the day's record
+    /// (`ReadinessRefreshTrigger.isPassive`, `.writesRecord`).
     private func refresh(_ trigger: ReadinessRefreshTrigger) async {
         await ReadinessRefresh.run(trigger, health: health, container: modelContext.container,
                                    trainingLoad: trainingLoad)

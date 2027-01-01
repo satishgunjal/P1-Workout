@@ -201,6 +201,7 @@ final class ReadinessScreenshotTests: XCTestCase {
     /// While a refresh runs, the detail screen's toolbar shows the small spinner, read as "Refreshing", in the Refresh
     /// button's place, and no button. `-uitestReadinessHoldRefresh` lets the launch's first refresh (Today's) complete,
     /// then keeps every later one running, so the green fixture's verdict and "Read at 8:00 AM" stay beneath the spinner.
+    /// Opening the screen starts no refresh — Today's reading is fresh — so the test taps Refresh to start one.
     @MainActor func testDetailRefreshing_spinnerInPlaceOfTheArrow() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uitestReadinessFixture", "-uitestReadinessVariantGreen", "-uitestReadinessHoldRefresh",
@@ -208,6 +209,9 @@ final class ReadinessScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
         openDetail(app)
+        let refresh = app.buttons["Refresh"]
+        XCTAssertTrue(refresh.appears(within: UITestWait.element), "the Refresh button")
+        refresh.tap()
         XCTAssertTrue(refreshing(app).waitForExistence(timeout: UITestWait.element), "the spinner, read as Refreshing")
         XCTAssertFalse(app.buttons["Refresh"].exists, "no Refresh button while a refresh runs")
         XCTAssertTrue(app.staticTexts["Ready to train"].waitForExistence(timeout: UITestWait.element),

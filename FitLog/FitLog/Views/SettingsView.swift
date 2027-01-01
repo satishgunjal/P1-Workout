@@ -71,10 +71,10 @@ struct SettingsView: View {
             } message: {
                 Text(AppLockCopy.passcodeRequiredMessage)
             }
-            .task { await refreshHealth() }
+            .task { await refreshHealth(isPassive: true) }
             .onChange(of: showHealthPrimer) { _, presented in
-                // The user may have just connected in the primer → refresh the state.
-                if !presented { Task { await refreshHealth() } }
+                // The user may have just connected in the primer → refresh the state, always.
+                if !presented { Task { await refreshHealth(isPassive: false) } }
             }
             // A unit change re-shows the bar from kilograms (saved, or a typed number converted once); saves nothing.
             .onChange(of: displayUnit) { _, new in barWeight.unitChanged(to: new); bodyWeight.unitChanged(to: new) }
@@ -307,9 +307,11 @@ struct SettingsView: View {
     }
 
     /// Recompute readiness state if connected (reuses the existing refresh — no new
-    /// query logic) so the Apple Health row reflects the current access state when Settings opens.
-    private func refreshHealth() async {
+    /// query logic) so the Apple Health row reflects the current access state when Settings opens. On appearing the
+    /// request is passive: a fresh reading, or a read still running, serves it (`ReadinessFreshness`).
+    private func refreshHealth(isPassive: Bool) async {
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
+        guard health.freshnessAnswer(isPassive: isPassive) == .read else { return }
         await health.refresh()
     }
 }

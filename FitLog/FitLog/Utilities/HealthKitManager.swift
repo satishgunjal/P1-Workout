@@ -82,6 +82,11 @@ final class HealthKitManager {
     /// A refresh is running through the gate, from its start until no queued re-run is left — observable, via the gate.
     var isRefreshing: Bool { refreshGate.isRunning }
 
+    /// The clock (the gate's `asOf`) of the read now running, nil when none runs; and the last read that ended, in real
+    /// time — the fixture's reads too. What the freshness rule reads (`freshnessAnswer`). In memory only.
+    @ObservationIgnored private(set) var runningReadClock: Date?
+    @ObservationIgnored private(set) var lastFinishedRead: ReadinessFreshness.FinishedRead?
+
     /// Whether we have ever presented the Health authorization sheet. APP UI STATE
     /// (not a Health reading) — it decides whether the Today card shows the "Connect"
     /// prompt or the readiness triad. Persisted because iOS does not expose read-auth
@@ -232,9 +237,15 @@ final class HealthKitManager {
     /// This persists nothing (the daily readiness history is written after a refresh by the shared
     /// record-writing step, `ReadinessRefresh`, through `ReadinessHistoryStore` — HK10). The clock is the gate's
     /// (`RefreshGate`, `Date()`): a call made while another is still running returns at once, and its refresh runs
-    /// once that one ends, as of THEN.
+    /// once that one ends, as of THEN. It always reads: whether a screen needs a read at all is asked before it
+    /// (`freshnessAnswer`), from the two clocks set here around every read.
     func refresh(calendar: Calendar = .current) async {
-        await refreshGate.run { asOf in await self.performRefresh(asOf: asOf, calendar: calendar) }
+        await refreshGate.run { asOf in
+            self.runningReadClock = asOf
+            await self.performRefresh(asOf: asOf, calendar: calendar)
+            self.lastFinishedRead = ReadinessFreshness.FinishedRead(clock: asOf, finished: Date())
+            self.runningReadClock = nil
+        }
     }
 
     private func performRefresh(asOf: Date, calendar: Calendar) async {

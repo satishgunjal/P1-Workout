@@ -34,7 +34,7 @@ struct TodayView: View {
     @State private var showReadinessDetail = false
     @State private var elapsedSeconds: Int = 0
     /// Training load from FitLog's own finished sets, for the readiness verdict's training context (Phase 5.4 slice
-    /// 2b). Recomputed with readiness and when a workout finishes — never per render, as the 1-second ticker
+    /// 2b). Recomputed on every readiness request and when a workout finishes — never per render, as the 1-second ticker
     /// re-renders this view. It never changes the verdict (HK15).
     @State private var trainingLoad: TrainingLoadSummary?
     /// The DUE routine among today's (routines.md RT15) — recomputed on appearing, on returning to the foreground and
@@ -42,8 +42,9 @@ struct TodayView: View {
     @State private var dueRoutineID: UUID?
 
     @Environment(\.modelContext) private var modelContext
-    /// Readiness re-reads Health when the app returns to the foreground ((bz)): an app left in memory overnight
-    /// would otherwise keep showing yesterday's figures.
+    /// Readiness re-reads Health when the app returns to the foreground ((bz)), unless a reading less than five minutes
+    /// old serves it (`ReadinessFreshness`): an app left in memory overnight would otherwise keep showing yesterday's
+    /// figures.
     @Environment(\.scenePhase) private var scenePhase
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
@@ -368,7 +369,9 @@ struct TodayView: View {
     /// Recompute readiness signals if the user has connected Health, then record what the card shows as the current
     /// sleep day's record in the daily readiness history — through the shared step (`ReadinessRefresh.run`) and the
     /// ONE writer (`ReadinessHistoryStore`; never the fetch layer, HK10). Every one of Today's refreshes writes; the
-    /// store writes only while connected and before 6 PM on the waking day; a failed write is logged only.
+    /// store writes only while connected and before 6 PM on the waking day; a failed write is logged only. On appearing
+    /// and on returning to the foreground, a fresh reading or a read still running serves Today (`ReadinessFreshness`):
+    /// then nothing is read or recorded, and only the training load is.
     private func refreshReadiness(_ trigger: ReadinessRefreshTrigger) async {
         refreshTrainingLoad()
         await ReadinessRefresh.run(trigger, health: health, container: modelContext.container,
