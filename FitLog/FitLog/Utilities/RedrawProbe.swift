@@ -7,7 +7,8 @@ import SwiftUI
 /// SIMULATOR-ONLY, like every `-uitest…` argument (data safety, 2026-10-04): on a device and in a Release build
 /// `count(_:)` is an empty function and the element below does not exist, so callers need no `#if`.
 enum RedrawProbe {
-    /// The places, in the order the element lists them. Only `coachSettledRow` is counted so far; the others read 0.
+    /// The places, in the order the element lists them. All six are counted: a settled row's body, Today's body, and the
+    /// body of each tab's root (`Views/TabRoot….swift`), which creates that tab's screen.
     enum Place: String, CaseIterable {
         case coachSettledRow, todayBody, todayRoot, historyRoot, progressRoot, statsRoot
     }

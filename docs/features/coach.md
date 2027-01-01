@@ -953,9 +953,13 @@ separately, and reuses an exercise's only variation in the current workout. The 
   minutes before launch — "Seed question 1", answered "Seed answer 1" and two bullets, to "Seed question 45".
 - `-uitestRedrawProbe`: counts how often named places run (`RedrawProbe.count`, in memory no view observes). The clear
   element `redrawProbe`, on the tab screen and on Coach's screen, gives the counts as its accessibility value —
-  `coachSettledRow=3 todayBody=0 todayRoot=0 historyRoot=0 progressRoot=0 statsRoot=0` — and refreshes itself twice a
-  second. Only `coachSettledRow`, one per run of a settled row's body, is counted; the others read 0. Without the
-  argument nothing is counted and the element does not exist; on a device and in a Release build `count` is empty.
+  `coachSettledRow=3 todayBody=3 todayRoot=1 historyRoot=0 progressRoot=0 statsRoot=0` — and refreshes itself twice a
+  second. All six are counted: `coachSettledRow`, one per run of a settled row's body; `todayBody`, one per run of
+  Today's body; and the four roots, one per run of the view that creates that tab's screen (`Views/TabRoot….swift`).
+  A new calendar day runs the History, Progress and Stats roots once (`Views/TabRootDay.swift`); the Stats root also
+  runs when a saved workout changed — at once on screen, else when Stats next appears (`Views/TabRootStatsChanges.swift`).
+  `SpeedCoachUITests` and `SpeedTabsUITests` read it. Without the argument nothing is counted and the element does not
+  exist; on a device and in a Release build `count` is empty.
 - `SpeedCoachUITests` uses these three (and `-uitestSeedCoachThread`), and reads what belongs together from one
   `app.snapshot()`. The conversation is a plain stack, so an element of a built exchange is in the tree also when it is off
   screen: "exists" is a frame in the tree, "on screen" a frame in the visible part. An exchange not built is not in the
@@ -965,8 +969,8 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `Agent/CoachUITestStateDeleteCards.swift`, `Agent/CoachUITestStateWeighInDeleteCard.swift`,
   `Agent/CoachUITestStateSlowStream.swift`, `Utilities/UITestSeed.swift`, `Utilities/UITestSeed+CoachLongThread.swift`,
   `Utilities/RedrawProbe.swift`, `FitLogUITests/CoachScreenshotTests.swift`, `FitLogUITests/CoachCardsUITests.swift`,
-  `FitLogUITests/CoachWeighInDeleteCardUITests.swift`, `FitLogUITests/SpeedCoachUITests.swift`; screenshots in
-  `screenshots/coach/` and `screenshots/coach-*`.
+  `FitLogUITests/CoachWeighInDeleteCardUITests.swift`, `FitLogUITests/SpeedCoachUITests.swift`,
+  `FitLogUITests/SpeedTabsUITests.swift`; screenshots in `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
 

@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Combine
 import UIKit
 
 struct TodayView: View {
@@ -32,13 +31,12 @@ struct TodayView: View {
     @State private var showEmptyFinishDialog = false
     @State private var showHealthPrimer = false
     @State private var showReadinessDetail = false
-    @State private var elapsedSeconds: Int = 0
     /// Training load from FitLog's own finished sets, for the readiness verdict's training context (Phase 5.4 slice
-    /// 2b). Recomputed on every readiness request and when a workout finishes — never per render, as the 1-second ticker
-    /// re-renders this view. It never changes the verdict (HK15).
+    /// 2b). Recomputed on every readiness request and when a workout finishes — never per render. It never changes the
+    /// verdict (HK15).
     @State private var trainingLoad: TrainingLoadSummary?
     /// The DUE routine among today's (routines.md RT15) — recomputed on appearing, on returning to the foreground and
-    /// when the sessions or routines change (`refreshDueRoutine`), never per render: the 1-second ticker re-renders.
+    /// when the sessions or routines change (`refreshDueRoutine`), never per render.
     @State private var dueRoutineID: UUID?
 
     @Environment(\.modelContext) private var modelContext
@@ -48,8 +46,6 @@ struct TodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
-    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     /// Shared readiness source (Stage 2/3). Reads Health only; the card's daily summary is recorded by
     /// `refreshReadiness` (the daily readiness history, `ReadinessRefresh`), never a raw reading.
     private let health = HealthKitManager.shared
@@ -57,6 +53,7 @@ struct TodayView: View {
     private let router = AppRouter.shared
 
     var body: some View {
+        let _ = RedrawProbe.count(.todayBody)   // once per run of this body; counts only under its launch argument
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
@@ -145,11 +142,6 @@ struct TodayView: View {
                 // The user may have just granted access in the primer → refresh.
                 Task { await refreshReadiness(.primerClosed) }
             }
-            .onReceive(ticker) { _ in
-                if let session = activeSessions.first {
-                    elapsedSeconds = Int(Date().timeIntervalSince(session.startedAt))
-                }
-            }
             .onChange(of: activeSessions.isEmpty) { _, isEmpty in
                 // Safety reset: never leave the fullScreenCover stranded presenting a nil
                 // session (e.g. after discard deletes the active session). Guards every
@@ -207,12 +199,12 @@ struct TodayView: View {
     /// (`TodayActiveSessionSets`), so the card is up to date when the logger closes (`TodayActiveCard`).
     private func activeSessionCard(session: WorkoutSession) -> some View {
         TodayActiveSessionSets(sessionID: session.id) { sets in
-            activeSessionCardBody(countText: TodayActiveCard.countText(for: sets),
+            activeSessionCardBody(session: session, countText: TodayActiveCard.countText(for: sets),
                                   entries: TodayActiveCard.entries(for: sets))
         }
     }
 
-    private func activeSessionCardBody(countText: String, entries: [String]) -> some View {
+    private func activeSessionCardBody(session: WorkoutSession, countText: String, entries: [String]) -> some View {
         Button { showActiveWorkout = true } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -228,7 +220,7 @@ struct TodayView: View {
                         .font(.subheadline)
                         .foregroundStyle(.primary)
                 }
-                Text(formattedElapsed + " elapsed")
+                TodayElapsedText(startedAt: session.startedAt)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -270,7 +262,7 @@ struct TodayView: View {
                     .clipShape(Capsule())
                 Spacer()
             }
-            Text("Started \(startedAgoText(session: session))")
+            TodayStartedAgoText(startedAt: session.startedAt)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if !entries.isEmpty {
@@ -586,21 +578,6 @@ struct TodayView: View {
     private var trainedDaysThisWeek: Set<String> {
         _ = finishedSessions
         return (try? repo.trainedDaysThisWeek()) ?? []
-    }
-
-    private var formattedElapsed: String {
-        let h = elapsedSeconds / 3600
-        let m = (elapsedSeconds % 3600) / 60
-        let s = elapsedSeconds % 60
-        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
-        return String(format: "%d:%02d", m, s)
-    }
-
-    private func startedAgoText(session: WorkoutSession) -> String {
-        let secs = Int(Date().timeIntervalSince(session.startedAt))
-        let h = secs / 3600; let m = (secs % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m ago" }
-        return "\(m) min ago"
     }
 
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {

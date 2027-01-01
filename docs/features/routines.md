@@ -281,8 +281,8 @@ inside), in two steps:
   last-done; equal finish times keep the order (`RoutineDue.dueRoutine`). Sessions are scanned newest first, and the
   scan stops once every candidate has a last-done.
 Today computes it when it appears, when the app returns to the foreground, and when the sessions, their working sets
-or the routines change (`TodayView.refreshDueRoutine`, through a change of `dueRoutineInputs`) — never per render or
-in the 1-second ticker. Nothing starts, reminds or notifies on its own.
+or the routines change (`TodayView.refreshDueRoutine`, through a change of `dueRoutineInputs`) — never per render.
+Nothing starts, reminds or notifies on its own.
 Files: `Views/TodayView.swift` (`startableRoutines`, `todaysRoutineOffer`, `dueRoutineInputs`, `refreshDueRoutine`,
 `todaysRoutineRows`, the + menu in `fabButton`, `startFromRoutine`, `startSession(routineQueue:)`),
 `Utilities/RoutineWeekdays.swift`, `Utilities/RoutineDue.swift`,

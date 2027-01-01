@@ -28,7 +28,7 @@ struct SettingsView: View {
     /// (the tap, or the schedule) shows in every Settings sheet opened during it — and the flag for a running iCloud
     /// restore, which stays THIS sheet's: leaving the Backup and Restore screen and coming back while a restore runs
     /// still shows it and keeps its row disabled. Both are handed to the screen (the flag as a binding). The model is
-    /// held in a `@State` so a rebuild of this view (TodayView can rebuild it every second during a workout) keeps it.
+    /// held in a `@State` so a rebuild of this view (TodayView can rebuild it) keeps it.
     @State private var iCloudBackupRow = ICloudBackupRowModel.shared
     @State private var iCloudRestoreInFlight = false
     /// The results of the Backup and Restore screen's restores and the iCloud backup's alert — held here, beside the

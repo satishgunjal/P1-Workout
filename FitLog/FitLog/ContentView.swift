@@ -71,19 +71,21 @@ struct ContentView: View {
     }
 
     private var appTabs: some View {
+        // Each tab's screen is created by a root view WITHOUT input (`Views/TabRoot….swift`), so a run of this body does
+        // not create the screens again. Do not create a screen here, or hand a root anything.
         TabView(selection: tabSelection) {
-            TodayView()
+            TabRootToday()
                 .tabItem { Label(AppTab.today.label, systemImage: AppTab.today.systemImage) }
                 .tag(AppTab.today)
-            HistoryView()
+            TabRootHistory()
                 .tabItem { Label(AppTab.history.label, systemImage: AppTab.history.systemImage) }
                 .tag(AppTab.history)
-            ProgressChartView()
+            TabRootProgress()
                 .tabItem { Label(AppTab.progress.label, systemImage: AppTab.progress.systemImage) }
                 .tag(AppTab.progress)
             // DISPLAYED as "Stats" (L2). The view, its file, its screenshots, and its owner doc all keep
             // the Analytics name — this is a display string, not a rename of the feature.
-            AnalyticsView()
+            TabRootStats()
                 .tabItem { Label(AppTab.stats.label, systemImage: AppTab.stats.systemImage) }
                 .tag(AppTab.stats)
             // The Coach SLOT. Its content is never displayed — selecting the tag is intercepted before
