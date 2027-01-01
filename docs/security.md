@@ -21,6 +21,9 @@ pointer and roadmap.md carries any deferred hardening items.
   test states, and the `-uitestNoLock` Face ID force-off — has effect only under
   `#if DEBUG && targetEnvironment(simulator)`, so a DEBUG build installed on a real phone cannot run test
   machinery against real training data or skip the lock. See `.claude/agents/README.md` (UI-test seeds).
+  The one deliberate exception (operator, 2027-01-01) is the "Fail the next save" switch on Developer Tools, which works
+  in a DEBUG build on a real phone too, so that the operator can see a failed save on his own phone; it is off unless he
+  turns it on, acts once, writes nothing, is held in memory only, is not a launch argument and is in no Release build.
 
 **iCloud backup — first off-device data flow (Backup gate iCloud Build A, 2026-08-07).** This SUPERSEDES the
 former "no network until Phase 3 / off-device flow out of scope" note. "Back up to iCloud" writes the 4.0

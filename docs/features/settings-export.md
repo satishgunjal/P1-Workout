@@ -547,9 +547,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     (above).
 - **The Developer Tools screen** (`Views/SettingsDeveloperToolsView.swift`), debug builds only: the whole file, the
   Developer group and its row are `#if DEBUG`, so none of them exists in a Release build (App Store, TestFlight).
-  Titled "Developer Tools", five groups in order (header identifiers `developerHeaderAIProvider`,
-  `developerHeaderAPIKey`, `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`),
-  each holding one tool:
+  Titled "Developer Tools", six groups in order (header identifiers `developerHeaderAIProvider`,
+  `developerHeaderAPIKey`, `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`,
+  `developerHeaderFailedSave`), each holding one tool:
   - **AI Provider** — the choice of AI provider and model (`Agent/AIProviderChoiceModel.swift`, `#if DEBUG`), three
     list rows: the **Provider** menu row (`aiProviderPicker`), offering "OpenAI" then "Anthropic"; the **Model** menu
     row (`aiModelPicker`), offering the chosen provider's model ids as they are — `gpt-5.6-terra` for OpenAI;
@@ -585,11 +585,25 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - **Golden Set** — "Run the golden set" with "N known-good questions · measures a prompt/model change", opening the
     golden-set screen. The screen runs on the provider and model chosen in the AI Provider group and shows its "~$…"
     estimate at that model's list price (its words stay the same; only the figure follows the choice).
+  - **Test a Failed Save** (`Views/SettingsDeveloperFailedSaveSection.swift`) — the switch "Fail the next save"
+    (`failNextSaveSwitch`), off by default, and under it the footnote (`failNextSaveFootnote`), exactly "Debug builds
+    only. The next save of a set, an RIR change, a workout start or finish, or a voice recording fails once, on purpose,
+    and this switch turns itself off. Nothing is written by the failed save." Turned on, it makes the next save of one of
+    these kinds fail, by a tap or by a Coach card: a set's log, update or delete (Coach's sets card included); an RIR
+    change on a logged set; a workout's start; a workout's finish, from Today or the finish screen; the save that
+    attaches a recording to its note in the logger. The fault (`DebugSaveFault`, `Utilities/DebugSaveFault.swift`) stands
+    in for the store's save, so the write's own undo runs and the failure message shows, as after a real failed save
+    (a recording's file is already in place by then and stays there — `docs/features/voice-notes.md`, "Putting the file
+    in place"). No other save is failed, and the switch stays on through one. It turns itself off at the moment it fires, before the
+    save throws, so the same action made again is saved; it is held in memory only, so it is off after a relaunch. It is
+    DEBUG only, and it works on a real phone too: the one exception named in `docs/security.md` ("UI-test launch
+    arguments are simulator-only").
 
 Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsCoachView.swift`,
 `Views/SettingsBackupView.swift`, `Views/SettingsBackupAlerts.swift`, `Views/SettingsICloudBackUpRow.swift`,
 `Views/SettingsBackupRowLabel.swift`,
-`Views/SettingsDeveloperToolsView.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/ICloudBackupRow.swift`,
+`Views/SettingsDeveloperToolsView.swift`, `Views/SettingsDeveloperFailedSaveSection.swift`,
+`Utilities/DebugSaveFault.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`,
 `Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
 `Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`, `Utilities/AutoBackupSettings.swift`,
@@ -1403,7 +1417,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   the screen stays open** → `SettingsMainScreenUITests.testBodyWeightScreen_logUpdatesTheFootnote_andTheScreenStaysOpen`.
 - **Developer Tools holds AI Provider, API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool
   under its header, and the main screen holds none of them** →
-  `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`.
+  `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`. **The sixth and last
+  group, Test a Failed Save, stands under the Golden Set row, its switch off, with its footnote word for word** →
+  `TrustFixesDeveloperFailedSaveUITests.testDeveloperTools_failedSaveGroup_isLast_switchOff_withItsFootnote`
+  (`trust-fixes-07-developer-tools-failed-save-dark`).
+- **"Fail the next save" fails one save and turns itself off: armed, a set's log, update or delete, Coach's sets card,
+  an RIR change, a start, either finish and the save of a recording's note each throw once, store nothing — also after a
+  later save — and leave the switch off, and the same write made again is stored; a routine, a routine card and a weigh-in
+  are stored and leave it on; a fresh one is off** → `DebugSaveFaultTests`. On screen, with the switch on, Start Workout
+  shows "Couldn't start the workout — please try again" and opens no logger, the switch is then off, and the next Start
+  opens the logger → `TrustFixesDeveloperFailedSaveUITests.testSwitchOn_startFailsOnce_opensNoLogger_andTheSwitchIsOffAgain`.
 - **The AI Provider group comes first, above the API Key header, and the main screen holds none of it; at launch,
   nothing picked, the Provider row reads "Anthropic" and the Model row `claude-sonnet-5-6`; the Provider menu offers
   exactly "OpenAI" then "Anthropic"; after picking "OpenAI" the Model row reads `gpt-5.6-terra`, and after "Anthropic"
@@ -1654,7 +1677,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `settings-29-main-backup-icloud-full-dark`, `settings-26-main-backup-icloud-off-dark`,
   `settings-27-main-backup-checking-dark` and `settings-28-main-backup-unavailable-dark` show them).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
-  builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
+  builds Debug); keep `SettingsDeveloperToolsView.swift`, `SettingsDeveloperFailedSaveSection.swift` and
+  `DebugSaveFault.swift` wholly inside `#if DEBUG`, and the Developer group too; each use of `DebugSaveFault` outside
+  them (`WriteCommandExecutor`, `VoiceNoteCapture`) sits in its own `#if DEBUG`.
 - **Coach spend reads at each turn's own model's list price on every surface — with `-uitestSeedAgentSpend` the
   Coach row shows "$0.26 of $10" (never the placeholder's "$0.19") and the Usage headline reads exactly "About $0.26
   of $10 used this month"; Coach Spend's "Last turn" is that turn's own price, its month total reads 69,400 tokens

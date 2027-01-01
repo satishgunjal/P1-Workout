@@ -5,10 +5,11 @@ import UIKit
 
 /// Settings → Developer Tools (docs/features/settings-export.md, "The Settings screen"). The WHOLE file is `#if DEBUG`:
 /// the screen, and the Settings row and group that open it, do not exist in a Release build (App Store, TestFlight).
-/// Five groups — AI Provider, API Key, Coach Spend, Coach Feedback, Golden Set. The AI Provider group shows and stores
-/// the choice of provider and model (`AIProviderChoiceModel`); nothing sends on it yet. The other four each hold the
-/// developer tool that was a debug card on the Settings screen. The API Key group holds one key block per provider
-/// (OpenAI, then Anthropic); the OpenAI block keeps the original strings and accessibility identifiers.
+/// Six groups — AI Provider, API Key, Coach Spend, Coach Feedback, Golden Set, Test a Failed Save. The AI Provider group
+/// shows and stores the choice of provider and model (`AIProviderChoiceModel`); nothing sends on it yet. The next four
+/// each hold the developer tool that was a debug card on the Settings screen. The API Key group holds one key block per
+/// provider (OpenAI, then Anthropic); the OpenAI block keeps the original strings and accessibility identifiers. The last
+/// group, the switch "Fail the next save", is its own view (`SettingsDeveloperFailedSaveSection`).
 struct SettingsDeveloperToolsView: View {
     @Environment(\.modelContext) private var modelContext
 
@@ -52,6 +53,7 @@ struct SettingsDeveloperToolsView: View {
             } header: {
                 Text("Golden Set").accessibilityIdentifier("developerHeaderGoldenSet")
             }
+            SettingsDeveloperFailedSaveSection()
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Developer Tools")

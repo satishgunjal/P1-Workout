@@ -81,8 +81,15 @@ struct WriteCommandExecutor {
         self.saveSessionWrite = saveSessionWrite
     }
 
+    // In a debug build, `saveSet`, `saveSetsCard` and `saveSession` — and no other save here — first ask Developer Tools'
+    // switch "Fail the next save" (`DebugSaveFault`): armed, it throws in place of the save, once, and the write's own undo
+    // runs. Nothing of it is in a Release build.
+
     /// The save of a set write: the injected one, else the context's own.
     private func saveSet() throws {
+        #if DEBUG
+        try DebugSaveFault.shared.throwIfArmed()
+        #endif
         if let saveSetWrite { try saveSetWrite() } else { try context.save() }
     }
 
@@ -92,8 +99,20 @@ struct WriteCommandExecutor {
         if let saveBatchWrite { try saveBatchWrite() } else { try context.save() }
     }
 
+    /// The save of the sets card's write (`logSets`): `saveBatch()`, asking the debug switch first — which the routine
+    /// cards and the weigh-in delete, saving through `saveBatch()` itself, never do.
+    private func saveSetsCard() throws {
+        #if DEBUG
+        try DebugSaveFault.shared.throwIfArmed()
+        #endif
+        try saveBatch()
+    }
+
     /// The save of a workout's start, a workout's finish or an RIR change: the injected one, else the context's own.
     private func saveSession() throws {
+        #if DEBUG
+        try DebugSaveFault.shared.throwIfArmed()
+        #endif
         if let saveSessionWrite { try saveSessionWrite() } else { try context.save() }
     }
 
@@ -368,13 +387,14 @@ struct WriteCommandExecutor {
 
     /// The sets card (`log_sets` with two sets or more; the sets built in `ConfirmedAgentWrite.confirmLogSets`): insert
     /// every set, stamp the session's interaction time ONCE (an ACTIVE session only, as `logSet`), and save ONCE through
-    /// the routine cards' injectable save (`saveBatchWrite`). A failed save takes every set back out, puts the time back
-    /// and rethrows, so no set of the card is stored, then or by a later save — and no notifier call is made. After the
-    /// save, the stale-workout alert is rescheduled ONCE (aw). No rest timer. `confirmed` is honored ONLY on `.agent`.
+    /// `saveSetsCard()`, which runs the routine cards' injectable save (`saveBatchWrite`). A failed save takes every set
+    /// back out, puts the time back and rethrows, so no set of the card is stored, then or by a later save — and no
+    /// notifier call is made. After the save, the stale-workout alert is rescheduled ONCE (aw). No rest timer.
+    /// `confirmed` is honored ONLY on `.agent`.
     func logSets(_ sets: [WorkoutSet], in session: WorkoutSession, origin: WriteOrigin,
                  confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.logSets, origin: origin, confirmed: confirmed) {
-            try WriteCommandExecutorSetsCard.logSets(sets, in: session, context: context, save: saveBatch)
+            try WriteCommandExecutorSetsCard.logSets(sets, in: session, context: context, save: saveSetsCard)
         }
         if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }

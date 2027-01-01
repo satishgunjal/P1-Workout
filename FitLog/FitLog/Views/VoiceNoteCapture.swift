@@ -47,7 +47,8 @@ final class VoiceNoteCapture {
     @ObservationIgnored private(set) var transcription: Task<Void, Never>?
 
     private let shared: VoiceNoteCaptureShared
-    /// The save that attaches a recording to its note; nil → the context's own `save()`.
+    /// The save that attaches a recording to its note; nil → the context's own `save()`. In a debug build Developer Tools'
+    /// "Fail the next save" (`DebugSaveFault`) is asked before it.
     private let saveRecording: VoiceNoteCaptureShared.Save?
     private let onScreen: VoiceNoteLoggerOnScreen
 
@@ -161,6 +162,9 @@ final class VoiceNoteCapture {
         note.audioPath = filename
         note.durationSec = recording.duration
         do {
+            #if DEBUG
+            try DebugSaveFault.shared.throwIfArmed()
+            #endif
             if let saveRecording { try saveRecording() } else { try context.save() }
         } catch {
             if existing == nil {
