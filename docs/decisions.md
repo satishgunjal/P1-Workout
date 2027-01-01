@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — speed-health-coach-tabs, slice 5: Coach opens with its newest 20 exchanges built, and earlier ones come as the user scrolls up](#2027-01-02--speed-health-coach-tabs-slice-5-coach-opens-with-its-newest-20-exchanges-built-and-earlier-ones-come-as-the-user-scrolls-up)
 - [2027-01-02 — speed-health-coach-tabs, slice 4: a streamed piece or a typed character runs no settled exchange's code, and Coach follows the newest text only while the user is at the bottom](#2027-01-02--speed-health-coach-tabs-slice-4-a-streamed-piece-or-a-typed-character-runs-no-settled-exchanges-code-and-coach-follows-the-newest-text-only-while-the-user-is-at-the-bottom)
 - [2027-01-02 — speed-health-coach-tabs, slice 3: a Health reading less than five minutes old, or a read still running, serves Today, the Readiness detail and Settings](#2027-01-02--speed-health-coach-tabs-slice-3-a-health-reading-less-than-five-minutes-old-or-a-read-still-running-serves-today-the-readiness-detail-and-settings)
 - [2027-01-01 — speed-health-coach-tabs, slice 2: each night's asleep stretches are built once per refresh, and a night's value is found in that night's samples](#2027-01-01--speed-health-coach-tabs-slice-2-each-nights-asleep-stretches-are-built-once-per-refresh-and-a-nights-value-is-found-in-that-nights-samples)
@@ -497,7 +498,33 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 476 entries -->
+<!-- index: 477 entries -->
+
+---
+
+## 2027-01-02 — speed-health-coach-tabs, slice 5: Coach opens with its newest 20 exchanges built, and earlier ones come as the user scrolls up
+WHY: slice 5 of 6 of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs). The operator's decisions are in the 2027-01-01 entry "Speed: the Health calculation off the main thread, Coach builds the newest 20 exchanges, the tabs are not set up again", below. That entry and those of slices 2 to 4 are not changed: this log is append-only, so slice 5's facts stand here. This slice builds that entry's DECISION (4): Coach builds the newest 20 exchanges, and adds earlier ones as he scrolls up. A long conversation cost time at every opening, because every exchange was built. Built in 3c4fb76.
+BUILT — SLICE 5 (3c4fb76): Coach opens with its newest 20 settled exchanges built; the 20 before the first built one are added each time the user arrives at the top, back to the first; the place on screen is kept.
+- (1) `CoachThreadWindow` (`Views/CoachThreadWindow.swift`, new) is the one pure rule of which exchanges are built. The 20 exchanges and the 300 points each stand once, in `CoachThreadWindow.batch` and `CoachThreadWindow.atTheTopDistance`.
+- (2) `CoachEarlierExchanges` (`Views/CoachEarlierExchanges.swift`, new) reports how far the list stands from its top, and moves it by exactly the height the earlier exchanges added.
+- (3) `CoachSettledList` lists the built part. `CoachModel`, the loading, Clear Conversation, retention and the 10 exchanges the model receives are unchanged. No text, control or look changed. `docs/features/coach.md` follows.
+CHOSEN IN THE BUILD, and why:
+- (1) The window fixes its FIRST built position at opening instead of being "the last 20", so an exchange that settles while Coach is open joins and none leaves.
+- (2) An arrival is the change from more than 300 points from the top to 300 or less. So the first layout, at the top before Coach has moved to its end, is no arrival, and one arrival cannot bring in the whole conversation. It counts whoever moved the list, so a tap on the status bar or a VoiceOver scroll should bring the earlier ones too; that was not tried.
+- (3) The place is kept with SwiftUI's `ScrollPosition`, by exactly the growth of the content, not animated, and asking SwiftUI to keep a glide's speed.
+- (4) A thread that became shorter still shows at least its newest 20, or all of it when it holds fewer.
+- (5) The first position is fixed when Coach appears and not in the view's `init`, so that the shell does not observe the conversation.
+THE TESTS: the new unit test class `SpeedCoachThreadWindowTests` (9 tests, the rule) and the new UI test `SpeedCoachUITests.testOpensWithTheNewest20_earlierOnesComeAtTheTop`. One number changed in the existing `testOpensAtTheNewest_andFollowsTheStream`: 46 rating controls became 21, the newest 20 and the new one. No picture. Gate 6 PASS, with the UI test classes of what the slice changed: the feature's full gate comes with the last slice. Five plants RED (P10a, P10b, P11a, P11b, P11c). No schema change, and no Locked decision changed.
+REVIEW: one round, nothing blocking, no finding of 8 or more, the code left alone. Its two findings stand in `docs/roadmap.md`, word for word:
+- (1) (f977), score 2: the consent prompt takes the conversation's place in the same list, and the window rule takes that for an arrival at the top, so 20 earlier exchanges are added although the user scrolled nowhere. Read in the code, not tried.
+- (2) (f978), score 1: the comment on `CoachModel.thread` still says that the screen shows everything. No behaviour.
+KNOWN, each NO GUARD in `docs/features/coach.md`:
+- (1) That the text does not visibly jump for a moment when the earlier exchanges appear, and that a glide goes on. Both are in the feature's phone check of Coach's scrolling.
+- (2) That rows already built do not run again when earlier ones are added.
+ALSO RECORDED:
+- (1) Slices 1 to 5 of 6 are done; slice 6 follows. Item 2 of "NEXT — in order" in `docs/roadmap.md` is marked built only at the last slice.
+- (2) New roadmap follow-ups: (f977) and (f978), from this slice's review; (f979), that Coach still loads every visible turn into memory, ordered by the feature file at this slice. (f980) to (f983) stay free.
+- (3) Nothing is added to `docs/device-signoff.md`: the feature's phone items come with the last slice.
 
 ---
 

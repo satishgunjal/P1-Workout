@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f976)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f979)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f977)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f980)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -1399,6 +1399,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f974) docs/features/coach.md — The doc says the list goes to its end 'when the thread changes'. The code scrolls only when the NUMBER of exchanges changes. A rating, a confirmed or cancelled card, or a re-read line changes the thread and moves nothing by itself. Decision 13 says 'when the thread gains an exchange', so the code is right and the doc's words are too wide. (score 1) Owner: `docs/features/coach.md`. (found 2027-01-02)
 - (f975) FitLog/FitLog/Views/CoachInputRow.swift — Decision 12(d) says only the input row reads `input`, and this file's comment says so without exception. `CoachView`'s body still reads `input`, through `model.showsEmptyState`, while the thread is empty and the phase is idle. The effect decision 12 wants holds: with an empty thread there is no settled row to run, and the empty state must vanish on the first character as before. CoachView's own comment and coach.md state the exception ('in a conversation'); this comment does not. (score 1) The same matter as (f967). Owner: `docs/features/coach.md`. (found 2027-01-02)
 - (f976) Coach: no automatic test shows that a later streamed piece leaves a scrolled-up user where he is; the same CoachScrollFollow is asked for a piece and for the settle, and only the settle is proved (slice 4, plant PL10 NOT RED). Check on the phone: scroll up while a long answer is being written; the text being read stays where it is. HOW OFTEN 3 × HOW BAD 2. (score 6) Owner: `docs/features/coach.md`. (found 2027-01-02)
+- (f977) FitLog/FitLog/Views/CoachView.swift — The consent prompt replaces the conversation inside the same ScrollView, and the window rule takes that swap for an arrival at the top. In a conversation of more than 20 exchanges, a send without the workout consent shrinks the content to the short prompt. The distance from the top falls from over 300 points to 0, so 20 earlier exchanges are added although the user scrolled nowhere. CoachEarlierExchanges then also holds a pending wait, and 'keeps the place' when the conversation comes back, beside the follow rule's own scroll to the end. Decision 17 adds earlier exchanges only when the user has scrolled up. Effect from reading the code: 40 exchanges built instead of 20 for the rest of that opening. The list should still end at its end, because the send set the follow rule on. No data is touched. (score 2) Owner: `docs/features/coach.md`. (found 2027-01-02)
+- (f978) FitLog/FitLog/Agent/CoachModel.swift — The comment on CoachModel.thread still says 'the screen shows everything'. Since this slice the screen opens with the newest 20 exchanges and adds the earlier ones as the user scrolls up. coach.md and CoachView's own comment were brought in line, this one was not. Comment only, no effect on behaviour. (score 1) Owner: `docs/features/coach.md`. (found 2027-01-02)
+- (f979) Coach still loads every visible turn into memory at launch (`loadThread`); the audit measured its cost as almost nothing; HOW OFTEN 2 × HOW BAD 1 = 2. (score 2) Owner: `docs/features/coach.md`. (found 2027-01-02)
 
 ## Known limitations, features, deferred work and candidates
 
