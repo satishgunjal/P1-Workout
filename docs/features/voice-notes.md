@@ -7,7 +7,8 @@ finish sheet, transcribed on the device into the note's text, played back inline
 
 **Owns:** the audio fields on `ExerciseNote` and `WorkoutSession`; `VoiceNoteStore` (storage, filename guard, file
 protection, the delete funnel, the orphan sweep); a store recovery's recordings list (`RecoveryRecordingsList`); `VoiceNoteRecorder` (permissions, recording, transcription);
-`VoiceNotePlayer`; the shared `VoiceNoteControlRow`; the session note's recording in `FinishWorkoutSheet`;
+the capture types — `VoiceNoteCapture` (the logger's) and `VoiceNoteSessionCapture` (the finish screen's): which note a
+recording belongs to, storing it at Stop, and where its text goes; `VoiceNotePlayer`; the shared `VoiceNoteControlRow`;
 `NotePlaybackControl` (listen-only playback in session detail); the audio-aware empty-note rule; and the recording-temp
 lifecycle.
 
@@ -245,14 +246,23 @@ Original, verbatim:
 
 *formerly "Session-level voice note (v7)" — Shared classes, own instances (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
 
-**VN17**
+**VN17** *(Amended 2027-01-01, operator-approved; original kept below.)*
 
 **Save on finish (LOCKED):** the session note saves ON-FINISH only (`saveWorkout`), exactly like
-  the note text. A recording is held in local state (`sessionAudioFilename`/`sessionAudioDuration`),
-  written to `session.audioPath`/`durationSec` in `saveWorkout` alongside `note`. Cancel does not
+  the note text. A recording is stored in `VoiceNotes/` the moment Stop is tapped and held in local state
+  (`sessionAudioFilename`/`sessionAudioDuration`), written to `session.audioPath`/`durationSec` in
+  `saveWorkout` alongside `note`. ONE write may follow the finish: a transcript that arrives after Save
+  is written into the workout's note, and only when that note is still empty. Cancel does not
   persist (the stray file is swept). Discard deletes the file via the funnel.
 
-*formerly "Session-level voice note (v7)" — Save on finish (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+Original, verbatim:
+
+> **Save on finish (LOCKED):** the session note saves ON-FINISH only (`saveWorkout`), exactly like
+>   the note text. A recording is held in local state (`sessionAudioFilename`/`sessionAudioDuration`),
+>   written to `session.audioPath`/`durationSec` in `saveWorkout` alongside `note`. Cancel does not
+>   persist (the stray file is swept). Discard deletes the file via the funnel.
+
+*formerly "Session-level voice note (v7)" — Save on finish (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2027-01-01 by operator decision (wording approved)*
 
 **VN18** *(Amended 2026-10-17, operator-approved; original kept below.)*
 
@@ -305,10 +315,34 @@ recording, **Stop** with a running timer and a red dot; "Transcribing…"; with 
 **Re-record**; with the file missing, "Audio unavailable" and **Re-record** (VN13). Other cards' Record is disabled while
 one card records. The first Record asks for the microphone, then speech recognition (VN7); with the microphone denied
 nothing records and "Microphone access needed" appears. `VoiceNoteRecorder` records AAC `.m4a`, mono, 44.1 kHz, medium
-quality, to `tmp/<UUID>.m4a` (VN9), with a 0.2 s timer. On Stop it transcribes the file on the device
-(`makeRecognitionRequest`: `requiresOnDeviceRecognition = true`, `shouldReportPartialResults = false`, VN8); it returns no
-transcript when speech is not authorized or on-device recognition is unsupported. `attachRecording` then creates a
-voice-only note if none exists and puts the file at `VoiceNotes/<note.id>.m4a` with `VoiceNoteStore.store(tempURL:as:)`
+quality, to `tmp/<UUID>.m4a` (VN9), with a 0.2 s timer.
+
+**Whose recording it is.** `VoiceNoteCapture` takes the card whose Record was tapped — the workout, the exercise and the
+variation key, fixed at the tap — and keeps it for that recording. The exercise shown at Stop or later never decides the
+note. A start the recorder refuses leaves the card of a running recording alone.
+
+**At Stop**, in ONE synchronous call, before anything is transcribed: (1) the recorder stops and hands over the temp file
+and the duration, and holds no file any more; (2) `attachRecording` looks the card's note up in the context (a note not
+saved yet is found too) or builds a new one with empty text; (3) the file is put in place; (4) a new note is inserted,
+`audioPath`/`durationSec` are set and the note is saved; (5) only then the STORED file is transcribed on the device
+(`VoiceNoteRecorder.transcribe`, `makeRecognitionRequest`: `requiresOnDeviceRecognition = true`,
+`shouldReportPartialResults = false`, VN8), while the card says "Transcribing…". So switching the exercise, closing the
+logger or leaving the app after Stop can't lose the recording. There is no transcript when speech is not authorized or
+on-device recognition is unsupported, and none counts when it is only spaces: the recording and the note's text then stay
+as they are.
+
+**Where the text goes** when the transcript arrives. The note is looked up again by its id; if it is gone (deleted, or its
+workout discarded) the transcript is dropped.
+- **Still there** — a logger on screen shows that workout AND that exercise: what the note's field shows counts, or the
+  stored text while the field is not loaded. Empty: the transcript is saved as the note's text and shown in the field. Not
+  empty: nothing changes and "Replace note text?" asks. This goes for ANY logger on screen: one closed and opened again on
+  the same exercise has loaded an empty field for that note and would later save it over the transcript, so the words go
+  through the capture of the logger now on screen (`VoiceNoteLoggerOnScreen`, a weak reference; the view says when it
+  appears, which exercise it shows and when it goes away).
+- **Moved on** — another exercise is shown, or the logger is closed: the transcript is saved only if the stored text is
+  empty; a note with text is left alone, with no question.
+
+**Putting the file in place.** The file goes to `VoiceNotes/<note.id>.m4a` with `VoiceNoteStore.store(tempURL:as:)`
 — through `placeRecording`, the one helper that also places a restore's audio. A re-record REPLACES the earlier take in
 ONE step (`replaceItemAt`), only once the new recording is in place: the earlier take is never deleted first, so a
 cancelled re-record keeps it, and a failed replace keeps it too. A first take is a plain move. `.complete` protection
@@ -316,21 +350,27 @@ then goes on the placed file. `placeRecording` CONSUMES its source — it moves 
 once the destination holds a recording again — so callers pass a throwaway copy and never delete it themselves.
 **When placing fails**, "Couldn't save the recording — please try again" appears and `attachRecording` stops there:
 nothing about the note changes — no `audioPath`/`durationSec`, no save, no transcript, no "Replace note text?" — so the note keeps its old
-take under its old text, and a note that didn't exist yet is never created. If the rare failure Apple documents happens
+take under its old text, and a note that didn't exist yet is never created. **When the note's save fails** after the file
+was put in place, the same message appears, nothing is transcribed and no half-made change stays: a note made for this
+recording is taken back out of the context, and an existing one gets its `audioPath` and `durationSec` back, by hand, never
+a rollback — so no later save stores what the user was told did not save. The file itself stays where it was put: for a new
+note it has no owner and the next launch's sweep removes it; for a re-record it has already replaced the earlier take, so
+the note plays the new take under the old duration. If the rare failure Apple documents happens
 — `replaceItemAt` failing AFTER moving the original aside, reporting where in `NSFileOriginalItemLocationKey` —
 `placeRecording` moves the original BACK; if it can't (or no location is reported) it puts the NEW take in instead, so
 one take survives, and returns as a success; only if neither can be put in place does it fail, and then the new take is
 KEPT in `tmp/` (logged with its path) as possibly the only copy — the launch temp sweep removes it at the next start. A
 first take whose move fails is kept the same way. The session note's recording in the finish sheet
 (`attachSessionRecording`) is placed the same way, at `VoiceNotes/<session.id>.m4a`, and also stops on a failure, with
-the same message, leaving the temp file to the helper. A failed save of the attached recording says the same; a failed
-save of its transcript, or of "Replace" in "Replace note text?", says "Couldn't save the note — please try again". The
+the same message, leaving the temp file to the helper. A failed save of a transcript, or of "Replace" in "Replace note
+text?", says "Couldn't save the note — please try again", puts the note's old text back and leaves the field as it was. The
 texts are constants of `FailureText` (`docs/features/settings-export.md` SE2).
-On success it sets `audioPath`/`durationSec`, and fills empty note text with the transcript — or asks "Replace note text?" when there is
-text. Transcription is best-effort: a recording with pauses can come back truncated or empty (the recognizer finalizes
+Transcription is best-effort: a recording with pauses can come back truncated or empty (the recognizer finalizes
 only the file's last segment); the audio is the reliable record. Diagnostics: `[FitLog] 🎤` (counts and text length,
 never the words) and a `[FitLog] ⚠️` error line.
-Files: `Views/ActiveWorkoutView.swift` (`VoiceNoteControlRow`, `attachRecording`), `Views/VoiceNoteRecorder.swift`,
+Files: `Views/VoiceNoteCapture.swift` (`VoiceNoteCapture`, `attachRecording`, `VoiceNoteLoggerOnScreen`),
+`Views/VoiceNoteCaptureShared.swift` (what both captures do alike), `Views/VoiceNoteRecorder.swift` (with the protocol
+`VoiceNoteRecording`), `Views/ActiveWorkoutView.swift` (`VoiceNoteControlRow`, `voiceNoteScreen`),
 `Repository/VoiceNoteStore.swift`.
 
 ### Playback and stopping
@@ -522,21 +562,36 @@ a deleted note.
 Files: `Agent/WriteCommandExecutor.swift`, `Views/ActiveWorkoutView.swift`.
 
 ### The recording temp
-A temp is created by `startRecording`; on Stop it is moved into `VoiceNotes/`, or deleted if the move fails; `cancel()`
-deletes it. So a temp left in `tmp/` is an orphan only if the app died while recording or transcribing; the launch temp
+A temp is created by `startRecording`. At Stop the recorder hands it over and it is moved into `VoiceNotes/` at once, before
+the transcription, which reads the stored file. `cancel()` deletes the temp of a recording IN PROGRESS; after Stop the
+recorder holds no file, so `cancel()` deletes nothing and "Transcribing…" goes on. So a temp left in `tmp/` is an orphan
+only if the app died while recording, or if placing it failed and it was kept as possibly the only copy; the launch temp
 sweep (`TempFileSweeper`) deletes it, and only if it was last modified before launch, so a live recording is never
 touched.
-Files: `Views/VoiceNoteRecorder.swift`, `Utilities/TempFileSweeper.swift`.
+Files: `Views/VoiceNoteRecorder.swift`, `Repository/VoiceNoteStore.swift`, `Utilities/TempFileSweeper.swift`.
 
 ### The session note
-`FinishWorkoutSheet` has its own recorder and player (VN16) and the same control row, keyed by `session.id.uuidString`.
-A recording is moved straight into `VoiceNotes/<session.id>.m4a` and held in the sheet's state; Save persists `audioPath`
-and `durationSec` with the note through `finishSession` (VN17). Cancel persists nothing, so the moved file has no owner
+`FinishWorkoutSheet` has its own capture (`VoiceNoteSessionCapture`, with its own recorder) and player (VN16) and the same
+control row, keyed by `session.id.uuidString`. At Stop, before any transcription, `attachSessionRecording` puts the
+recording at `VoiceNotes/<session.id>.m4a` and the capture holds its name and duration from that moment; nothing is written
+to the workout yet. Save persists `audioPath` and `durationSec` with the note through `finishSession` (VN17) — also while
+the card still says "Transcribing…". When the file can't be stored, the earlier take, its name and its duration stay.
+Where the transcript goes:
+- **The screen is open** (also after a Save Workout that failed): an empty field is filled, a field with text gets "Replace
+  note text?"; nothing is stored until Save.
+- **After a saved Save Workout:** the workout is looked up by its id, and the transcript is saved as its note only if that
+  note is still empty; a typed note is left alone, with no question. A failed save puts the note back and says "Couldn't
+  save the note — please try again". A workout that is gone gets nothing.
+- **After Cancel, a swipe down or Discard Workout:** it is dropped.
+
+Cancel persists nothing, so the moved file has no owner
 until the next orphan sweep. Discard deletes the session through `deleteSession`, which removes the file once its save has succeeded (VN18). The
-sheet cancels any recording and stops playback on disappearing and on leaving the foreground (VN19). The note field's
+sheet cancels a recording in progress and stops playback on disappearing and on leaving the foreground (VN19); a recording
+already stopped is stored and stays. The note field's
 keyboard dismisses by scrolling or with "Done"; a tap-outside gesture was deliberately NOT added — a full-sheet tap
 swallows the Save and Discard taps and breaks `DiscardWorkoutUITests`. A session note counts as present when it has text or audio (VN20).
-Files: `Views/FinishWorkoutSheet.swift`, `Agent/WriteCommandExecutor.swift`.
+Files: `Views/VoiceNoteCaptureSession.swift`, `Views/VoiceNoteCaptureShared.swift`, `Views/FinishWorkoutSheet.swift`,
+`Agent/WriteCommandExecutor.swift`.
 
 ### Listen-only playback in session detail
 `SessionDetailView` (History and Today's "Last Workout" card) shows `NotePlaybackControl` — play/pause and the duration —
@@ -561,8 +616,26 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `VoiceNoteStoreTests` (`testPlace_…`: a failing replace and move injected through `RecordingPlacementOps`; a stranded
   original with and without its reported location, and with each recovery move failing; and one test on the REAL
   file operations, the new take's folder read-only — the destination is never left empty). That `attachRecording` and
-  `attachSessionRecording` delete nothing first and STOP on a placement failure (no save, no transcript) → NO GUARD:
-  view code that runs only after a real microphone recording.
+  `attachSessionRecording` STOP on a placement failure — no save, no transcript, the old take, its name and duration as
+  before, the temp file not deleted by the capture → `VoiceNoteCaptureLoggerTests` (`testStoringTheFileFails_…`),
+  `VoiceNoteCaptureSessionTests` (`testStoringTheFileFails_…`).
+- **A recording is stored at Stop, before any transcription; only the STORED file is transcribed, and `cancel()` after
+  Stop deletes nothing** (VN17) → `VoiceNoteCaptureLoggerTests.testStop_storesTheFileAndTheNote_beforeTheTranscriptionAnswers`,
+  `VoiceNoteCaptureSessionTests.testStop_storesTheFileAndHoldsIt_beforeTheTranscriptionAnswers` and
+  `testSaveWorkout_whileTranscribing_savesTheRecording` (a transcription the test holds back, a stand-in recorder, a temp
+  folder). Never put an `await` between Stop and the note's save.
+- **A recording stays with the card its Record was tapped on** → `VoiceNoteCaptureLoggerTests`
+  (`testAnotherExerciseShownAfterStop_…`, `testAnotherExerciseShownBeforeStop_…`, `testARefusedStart_…`).
+- **A transcript never overwrites a text without asking, and is never lost while the note is empty** → the logger:
+  `VoiceNoteCaptureLoggerTests` (`testStillThere_…`, `testMovedOn_…`, `testReopenedLogger_…`, `testNoTranscript_…`,
+  `testNoteDeletedMeanwhile_…`); the finish screen, before and after Save and after Cancel: `VoiceNoteCaptureSessionTests`
+  (`testOpen_…`, `testAfterAFailedSaveWorkout_…`, `testAfterSave_…`, `testGoneWithoutASave_…`). A failed text save, and
+  Replace → `testTranscriptSaveFails_…`, `testReplace_…`, `testAfterSave_transcriptSaveFails_…`.
+- **A failed save of the recording leaves no half-made note**, also after a later save → `VoiceNoteCaptureLoggerTests`
+  (`testAttachSaveFails_…`, `testAttachSaveFailsAfterPendingChangesProcessed_…`).
+- **The views' own wiring of the captures** — when the logger and the finish screen say they appeared, which exercise is
+  shown, that they saved or went away; the alert; the control row — → NO GUARD (view code, read in review). That the REAL
+  recorder hands its file over at Stop and holds it no longer → NO GUARD (it needs a microphone; device-only).
 - **The recognition request is on-device with partials off** (VN8). → `VoiceNoteRecorderTests`.
 - **The empty-note rule** (VN5). → `NoteClearRuleTests`.
 - **Missing or invalid audio shows "Audio unavailable"; session audio plays like a note's** (VN13, VN21). →

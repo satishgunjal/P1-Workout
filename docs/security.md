@@ -127,7 +127,7 @@ Read-only review of voice-note capture, storage, playback, deletion, and the
 import input-vector. All six dimensions with severity + code reference:
 
 1. **Off-device leakage — OK.** `requiresOnDeviceRecognition = true`, guarded by
-   `supportsOnDeviceRecognition`, no server fallback (`VoiceNoteRecorder.swift:146,149`);
+   `supportsOnDeviceRecognition`, no server fallback (`VoiceNoteRecorder.swift:172,181`);
    audio absent from backup payload (`BackupService.swift:31-38`); no network API.
    Transcript-in-note is expected, not a leak.
 2. **Path/filename safety — Low — ✅ RESOLVED (2026-08-02).** Originally: `url(forFilename:)` did
@@ -153,7 +153,7 @@ import input-vector. All six dimensions with severity + code reference:
    device backups, folded into the Phase 3 backup-inclusion gate (`docs/roadmap.md` follow-up (jd)). A Face ID
    app-gate does not raise the FS protection class — which is why (a) was done independently.
 4. **Temp-file hygiene — Low (corrected 2026-10-10, (bt)).** Recording temp in `tmp/<UUID>.m4a`
-   (`VoiceNoteRecorder.swift:52-53`), cleaned on success/failure/cancel;
+   (`VoiceNoteRecorder.swift:65-66`), cleaned on success/failure/cancel;
    killed-mid-record leaves a temp the `VoiceNotes/` orphan sweep never sees. This review
    originally called that "self-healing" because iOS auto-purges `tmp/` — **that was wrong**:
    a device's `tmp/` was found unpurged after about 10 weeks, holding every export since July
@@ -168,7 +168,7 @@ import input-vector. All six dimensions with severity + code reference:
    unachievable.
 6. **Permission/privacy — OK.** Honest mic+speech usage strings
    (`project.pbxproj:403-404,439-440`); mic-denied returns before any recorder is
-   created (`VoiceNoteRecorder.swift:44`) — no silent capture, no recording without the
+   created (`VoiceNoteRecorder.swift:57`) — no silent capture, no recording without the
    system indicator.
 
 **Outcome.** No High. Highest = **#3 Data-at-rest (Med)**. Nothing exploitable in the

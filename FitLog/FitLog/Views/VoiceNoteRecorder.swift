@@ -3,11 +3,24 @@ import AVFoundation
 import Speech
 import Observation
 
-/// Voice-note capture engine (schema v6, Build 1 = capture only — no playback).
+/// What a capture (`VoiceNoteCapture`, `VoiceNoteSessionCapture`) and the control row need of a recorder.
+/// `VoiceNoteRecorder` is the real one; a unit test passes a stand-in, since it has no microphone.
+@MainActor
+protocol VoiceNoteRecording: AnyObject {
+    var phase: VoiceNoteRecorder.Phase { get }
+    var activeKey: String? { get }
+    var elapsed: TimeInterval { get }
+    func startRecording(for key: String) async -> Bool
+    func stopRecording() -> VoiceNoteRecorder.Recording?
+    func finishTranscribing()
+    func cancel()
+}
+
+/// Voice-note recording engine (schema v6 — no playback).
 ///
-/// One recording at a time across the whole logger. Records `.m4a` (AAC) to a temp
-/// file, then transcribes ON-DEVICE (`requiresOnDeviceRecognition = true`). The
-/// parent view moves the temp file into `VoiceNoteStore` and applies the transcript.
+/// One recording at a time per instance. Records `.m4a` (AAC) to a temp file and hands it over the moment
+/// it is stopped; the capture that owns the recorder puts the file in place, and only then has the STORED
+/// file transcribed ON-DEVICE (`transcribe(url:)`, `requiresOnDeviceRecognition = true`).
 ///
 /// Permissions: mic is requested THEN speech, both at the FIRST record tap. Mic
 /// denied → recording does not start. Mic granted but speech denied/unsupported →
@@ -17,12 +30,12 @@ import Observation
 /// docs/device-signoff.md.
 @MainActor
 @Observable
-final class VoiceNoteRecorder {
+final class VoiceNoteRecorder: VoiceNoteRecording {
 
     enum Phase: Equatable { case idle, recording, transcribing }
 
-    /// A completed recording, consumed by the parent view.
-    struct Recording { let tempURL: URL; let duration: Double; let transcript: String? }
+    /// A completed recording, consumed by the capture that stopped it.
+    struct Recording { let tempURL: URL; let duration: Double }
 
     private(set) var phase: Phase = .idle
     /// The variationKey currently recording/transcribing, so only that card shows active UI.
@@ -76,26 +89,33 @@ final class VoiceNoteRecorder {
         }
     }
 
-    /// Stop, compute duration, transcribe on-device (best-effort), return the result.
-    /// Phase → `.transcribing` during recognition, then `.idle`.
-    func stopRecording() async -> Recording? {
+    /// Stop and hand over the temp file and its duration, at once: nothing is transcribed here, and from now on the
+    /// recorder holds no file, so `cancel()` can no longer delete this recording. Phase → `.transcribing`, with
+    /// `activeKey` kept (the card shows "Transcribing…"), until `finishTranscribing()`.
+    func stopRecording() -> Recording? {
         guard phase == .recording, let rec = recorder, let url = tempURL else { return nil }
         stopTimer()
         let duration = rec.currentTime
         rec.stop()
         recorder = nil
+        tempURL = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
 
         phase = .transcribing
-        let transcript = await Self.transcribe(url: url)
-        phase = .idle
-        activeKey = nil
-        tempURL = nil
-        return Recording(tempURL: url, duration: max(duration, 0), transcript: transcript)
+        return Recording(tempURL: url, duration: max(duration, 0))
     }
 
-    /// Abandon an in-flight recording (discard the temp file). Used when the view goes away.
+    /// The handed-over recording has its answer (or gets none): `.transcribing` → `.idle`. Nothing in any other phase.
+    func finishTranscribing() {
+        guard phase == .transcribing else { return }
+        phase = .idle
+        activeKey = nil
+    }
+
+    /// Abandon a recording IN PROGRESS (discard the temp file). Used when the view goes away. After Stop there is
+    /// nothing to abandon: the file was handed over, and `finishTranscribing()` ends the `.transcribing` phase.
     func cancel() {
+        guard phase != .transcribing else { return }
         stopTimer()
         recorder?.stop()
         recorder = nil
@@ -154,7 +174,8 @@ final class VoiceNoteRecorder {
         return request
     }
 
-    private static func transcribe(url: URL) async -> String? {
+    /// The words of the recording at `url`, or nil when there are none. Called by the captures with the STORED file.
+    static func transcribe(url: URL) async -> String? {
         guard SFSpeechRecognizer.authorizationStatus() == .authorized,
               let recognizer = SFSpeechRecognizer(), recognizer.isAvailable,
               recognizer.supportsOnDeviceRecognition else { return nil }

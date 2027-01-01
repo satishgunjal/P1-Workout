@@ -250,8 +250,11 @@ Files: `Views/ActiveWorkoutView.swift` (`setChoices` and `LoggerVariationChoices
 ### Notes
 Each variation has its own note (LG15). An emptied note is deleted only when it also has no recording — the rule
 lives in `WriteCommandExecutor.applyNoteText`, shared with Coach (owned by `docs/features/voice-notes.md` VN5).
-Recording, transcription and playback are owned by `docs/features/voice-notes.md`.
-Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`).
+Recording, transcription and playback are owned by `docs/features/voice-notes.md`. A recording is stored at Stop with the
+exercise and variation its Record was tapped on; its transcript may still arrive after an exercise switch or Close, and then
+goes into the stored note if that is empty ("Recording in the logger" there).
+Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`), `Views/VoiceNoteCapture.swift` (the
+recording and its text).
 
 ### Finishing and discarding
 Finish opens `FinishWorkoutSheet` (exercise chips, session note, voice note, Save, Discard). Each chip names an
@@ -284,7 +287,8 @@ SE2), each ending "— please try again"; it stays until it is tapped or until t
 - the RIR choice on a logged set's row — "Couldn't save the RIR …";
 - a note saved, changed or emptied, a transcript's save, and "Replace" in "Replace note text?" — "Couldn't save the
   note …";
-- a recording that can't be put in place, or whose attach save fails — "Couldn't save the recording …";
+- a recording that can't be put in place, or whose attach save fails — "Couldn't save the recording …"; both it and a
+  failed transcript's save are undone (`docs/features/voice-notes.md`, "Recording in the logger");
 - the workout's start (Today) — "Couldn't start the workout …"; its finish (the finish sheet, Today) — "Couldn't save
   the workout …"; its discard (either) — "Couldn't discard the workout …".
 
@@ -408,7 +412,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (the view is not unit-testable); ui-reviewer checks each one against the screenshots and code. LG7 — the RIR kept
   after a failed Log Set, reset after the saved one — is guarded on screen by UI `TrustFixesLoggerRestUITests` (above).
 - **The per-set trash deletes immediately** (LG14) → NO GUARD.
-- **The note lifecycle** (LG15) → NO GUARD.
+- **The note lifecycle** (LG15) → NO GUARD. A recording's note and its transcript are not part of it: they are guarded by
+  `VoiceNoteCaptureLoggerTests` (`docs/features/voice-notes.md`, "Rules for changing it").
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
 - **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save the set
   — please try again" and the failed set delete's "Couldn't delete the set — please try again" → UI

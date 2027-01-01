@@ -1296,8 +1296,9 @@ and the card's exercises and keys, and never reads the source again (below). `co
 nothing: the weight was checked at propose. `origin` is required at every call site. The blocked commands have no agent tool and no
 executor body: `runBlocked` refuses an `.agent` caller with the redirect, and any other caller hits
 `BlockedWriteError.hasNoExecutorBody` — only tests call it. Two kinds of write bypass the executor: voice-note
-capture (attaching audio, inserting a voice-only note, applying a transcript) and the rest timer's `restEndsAt`,
-both written in `ActiveWorkoutView`.
+capture (attaching audio, inserting a voice-only note, applying a transcript), written in `VoiceNoteCapture` (the
+logger's) and `VoiceNoteSessionCapture` (the finish screen's transcript after Save), and the rest timer's `restEndsAt`,
+written in `ActiveWorkoutView`.
 
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.

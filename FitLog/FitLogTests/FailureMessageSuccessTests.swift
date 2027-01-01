@@ -224,18 +224,24 @@ final class FailureMessageSuccessTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(filesThatReport, 13, "the files that report were found")
     }
 
-    /// The app has at least the 43 success calls of slice 2's list, and the one of Coach's cards that is chosen by the
-    /// card. PLANT: any one of them removed → RED.
+    /// The app has all its success calls, and the one of Coach's cards that is chosen by the card. Slice 2's list was 43,
+    /// each an `ErrorReporter.shared.succeeded(`. Since the capture left the views, the voice notes' four calls are three
+    /// in `Views/VoiceNoteCapture*.swift`, made through the capture's reporter (`reporter.succeeded(`, a text that does
+    /// not occur inside the other), so the two counts together are 42. PLANT: any one of them removed → RED.
     func testAppSource_hasEverySuccessCall() throws {
         var calls = 0
+        var captureCalls = 0
         var cardCalls = 0
         for file in try appSwiftFiles() {
             let source = try String(contentsOf: file, encoding: .utf8)
             calls += source.components(separatedBy: "ErrorReporter.shared.succeeded(").count - 1
+            captureCalls += source.components(separatedBy: "reporter.succeeded(").count - 1
             cardCalls += source.components(
                 separatedBy: "ErrorReporter.shared.succeeded(Self.failureText(for: proposal.payload))").count - 1
         }
-        XCTAssertGreaterThanOrEqual(calls, 43, "every place whose save can fail removes its message on success")
+        XCTAssertGreaterThanOrEqual(calls + captureCalls, 42,
+                                    "a place whose save can fail no longer removes its message on success: \(calls) calls "
+                                    + "through ErrorReporter.shared, \(captureCalls) through a capture's reporter")
         XCTAssertEqual(cardCalls, 1, "a confirmed card, on its one success path")
     }
 

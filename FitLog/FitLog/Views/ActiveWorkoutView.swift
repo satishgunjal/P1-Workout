@@ -103,10 +103,10 @@ struct ActiveWorkoutView: View {
     /// presentation and a mid-session tap to another exercise is never overridden on a later re-appear.
     @State private var didSeedInitialExercise = false
 
-    // Voice notes (schema v6). Capture: one recording at a time. Playback: one shared player.
-    @State private var recorder = VoiceNoteRecorder()
+    // Voice notes (schema v6). Capture: one recording at a time (`VoiceNoteCapture`). Playback: one shared player.
+    @State private var voiceNotes = VoiceNoteCapture()
     @State private var player = VoiceNotePlayer()
-    @State private var pendingTranscript: (vk: String, text: String)? = nil
+    @State private var pendingTranscript: VoiceNoteCapture.ReplaceQuestion? = nil
     @State private var showReplaceConfirm = false
     @State private var showMicDeniedAlert = false
     @Environment(\.scenePhase) private var scenePhase
@@ -154,10 +154,10 @@ struct ActiveWorkoutView: View {
                                 focusedNoteKey: $focusedNoteKey,
                                 audioFilename: noteEntities[group.variationKey]?.audioPath,
                                 audioDuration: noteEntities[group.variationKey]?.durationSec,
-                                recorder: recorder,
+                                recorder: voiceNotes.recorder,
                                 player: player,
                                 onStartRecord: { startVoiceRecording(for: group.variationKey) },
-                                onStopRecord: { stopVoiceRecording() },
+                                onStopRecord: { voiceNotes.stopRecording() },
                                 onTapSet: beginEditing,
                                 // Issue 3: the per-row trash control deletes IMMEDIATELY (no confirm —
                                 // a logged set is quick to re-add). Routes to the same `deleteSet`
@@ -175,7 +175,7 @@ struct ActiveWorkoutView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { player.stop(); flushAllNotes(); dismiss() }
+                    Button("Close") { player.stop(); flushAllNotes(); voiceNotes.loggerWentAway(); dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -225,15 +225,7 @@ struct ActiveWorkoutView: View {
             }
             .alert("Replace note text?", isPresented: $showReplaceConfirm, presenting: pendingTranscript) { pending in
                 Button("Replace", role: .destructive) {
-                    noteTexts[pending.vk] = pending.text
-                    noteEntities[pending.vk]?.text = pending.text
-                    do {
-                        try modelContext.save()
-                        ErrorReporter.shared.succeeded(FailureText.noteSave)
-                    } catch {
-                        print("[FitLog] ⚠️ Note replace save failed: \(error)")
-                        ErrorReporter.shared.report(FailureText.noteSave)
-                    }
+                    voiceNotes.replaceText(pending, in: modelContext)
                     pendingTranscript = nil
                 }
                 Button("Keep current", role: .cancel) { pendingTranscript = nil }
@@ -255,6 +247,8 @@ struct ActiveWorkoutView: View {
                 if let old = oldKey { saveNote(for: old) }
             }
             .onAppear {
+                // First, before the early returns below; `selectExercise` then says which exercise is shown.
+                voiceNotes.loggerAppeared(sessionID: session.id, exerciseID: selectedExerciseID, screen: voiceNoteScreen)
                 // Seed from the routine's first entry ONLY on a fresh (no sets logged) start —
                 // so a resume after logging falls back to the normal lastExerciseID seed and never
                 // re-jumps to the routine's first exercise. Advancing/selecting always goes through
@@ -293,7 +287,7 @@ struct ActiveWorkoutView: View {
             // Stop-on-leave: playback must never outlive the screen that owns it.
             .onChange(of: currentVariationKey) { _, _ in player.stop() }   // variation/exercise switch
             .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }  // backgrounding
-            .onDisappear { player.stop() }   // view teardown
+            .onDisappear { player.stop(); voiceNotes.loggerWentAway() }   // view teardown
         }
     }
 
@@ -1094,6 +1088,7 @@ struct ActiveWorkoutView: View {
         flushAllNotes()
         focusedNoteKey = nil
         selectedExerciseID = exercise.id
+        voiceNotes.loggerShows(exerciseID: exercise.id)
         lastExerciseID = exercise.id
         setChoices([:])   // the exercise defaults (selectedExerciseID is already the new exercise)
         if clearRest { endRest() }
@@ -1417,80 +1412,24 @@ struct ActiveWorkoutView: View {
         )
     }
 
-    // MARK: - Voice notes (capture only — Build 1)
+    // MARK: - Voice notes (the capture itself is `VoiceNoteCapture`)
 
-    /// Start (or re-record) a voice note for `vk`. Mic denied → mic-needed alert.
+    /// Start (or re-record) a voice note on the card of `vk`, the exercise fixed at the tap. Mic denied → mic-needed alert.
     private func startVoiceRecording(for vk: String) {
+        let card = VoiceNoteCapture.Card(sessionID: session.id, exerciseID: selectedExerciseID, variationKey: vk)
         Task {
-            let ok = await recorder.startRecording(for: vk)
+            let ok = await voiceNotes.startRecording(on: card, in: modelContext)
             if !ok { showMicDeniedAlert = true }
         }
     }
 
-    /// Stop the active recording and attach the result to its variation's note.
-    private func stopVoiceRecording() {
-        guard let vk = recorder.activeKey else { return }
-        Task {
-            guard let result = await recorder.stopRecording() else { return }
-            attachRecording(result, to: vk)
-        }
-    }
-
-    /// Move the recorded file into `VoiceNoteStore` — replacing any prior take in one step, never
-    /// deleting it first — attach it to the (created-if-needed) note, and apply the transcript to `text`.
-    private func attachRecording(_ rec: VoiceNoteRecorder.Recording, to vk: String) {
-        // The note entity (voice-only notes have empty text). A NEW one is inserted only once its
-        // recording is in place, so a failed write leaves no empty note behind.
-        let existing = noteEntities[vk]
-        let note = existing ?? ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID,
-                                            variationKey: vk, text: "")
-
-        // Re-record: the new take REPLACES the previous one in one step, only once it is in place — the
-        // prior take is never deleted first, so a failed write keeps it (VN4, (dc)). The replace/move +
-        // `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
-        let filename = VoiceNoteStore.filename(for: note.id)
-        do {
-            try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
-        } catch {
-            // Nothing about the note changes: no audioPath/duration, no save, no transcript, no "Replace
-            // note text?" — the note keeps playing its OLD take under its OLD text. The temp file is the
-            // helper's to keep or remove (it keeps it if it may be the only copy), never deleted here.
-            print("[FitLog] ⚠️ Voice-note audio write failed: \(error)")
-            ErrorReporter.shared.report(FailureText.recordingSave)   // the recording is user data
-            return
-        }
-        if existing == nil {
-            modelContext.insert(note)
-            noteEntities[vk] = note
-        }
-        note.audioPath = filename
-        note.durationSec = rec.duration
-        do {
-            try modelContext.save()
-            ErrorReporter.shared.succeeded(FailureText.recordingSave)
-        } catch {
-            print("[FitLog] ⚠️ Voice-note attach save failed: \(error)")
-            ErrorReporter.shared.report(FailureText.recordingSave)
-        }
-
-        // Transcript → text. Confirm before overwriting a non-empty note; keep audio either way.
-        guard let transcript = rec.transcript?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !transcript.isEmpty else { return }
-        let current = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if current.isEmpty {
-            noteTexts[vk] = transcript
-            note.text = transcript
-            do {
-                try modelContext.save()
-                ErrorReporter.shared.succeeded(FailureText.noteSave)
-            } catch {
-                print("[FitLog] ⚠️ Transcript save failed: \(error)")
-                ErrorReporter.shared.report(FailureText.noteSave)
-            }
-        } else {
-            pendingTranscript = (vk, transcript)
-            showReplaceConfirm = true
-        }
+    /// What the capture needs of this screen's note state (LG15), held only while the logger is on screen.
+    private var voiceNoteScreen: VoiceNoteCapture.Screen {
+        VoiceNoteCapture.Screen(
+            fieldText: { noteTexts[$0] },
+            showText: { noteTexts[$0] = $1 },
+            takeNote: { noteEntities[$0] = $1 },
+            askToReplace: { pendingTranscript = $0; showReplaceConfirm = true })
     }
 }
 
@@ -1506,7 +1445,7 @@ private struct LoggerVariationCard: View {
     @FocusState.Binding var focusedNoteKey: String?
     let audioFilename: String?
     let audioDuration: Double?
-    let recorder: VoiceNoteRecorder
+    let recorder: any VoiceNoteRecording
     let player: VoiceNotePlayer
     let onStartRecord: () -> Void
     let onStopRecord: () -> Void
@@ -1657,7 +1596,7 @@ struct VoiceNoteControlRow: View {
     let audioKey: String
     let audioFilename: String?
     let audioDuration: Double?
-    let recorder: VoiceNoteRecorder
+    let recorder: any VoiceNoteRecording
     let player: VoiceNotePlayer
     let onStartRecord: () -> Void
     let onStopRecord: () -> Void
