@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 5: a gray band button says that a band label is needed](#2027-01-01--trust-fixes-slice-5-a-gray-band-button-says-that-a-band-label-is-needed)
 - [2027-01-01 — trust-fixes, slice 4: a failed Log Set starts no rest and keeps the RIR, and a failed delete leaves the rest running](#2027-01-01--trust-fixes-slice-4-a-failed-log-set-starts-no-rest-and-keeps-the-rir-and-a-failed-delete-leaves-the-rest-running)
 - [2027-01-01 — trust-fixes, slice 3: a failed Start, Finish or RIR change is undone and the screen stays](#2027-01-01--trust-fixes-slice-3-a-failed-start-finish-or-rir-change-is-undone-and-the-screen-stays)
 - [2027-01-01 — trust-fixes, slice 2: a failure message stays until it is tapped or the same kind of action is saved](#2027-01-01--trust-fixes-slice-2-a-failure-message-stays-until-it-is-tapped-or-the-same-kind-of-action-is-saved)
@@ -489,7 +490,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 468 entries -->
+<!-- index: 469 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 5: a gray band button says that a band label is needed
+WHY: slice 5 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The whole feature's why is in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and those of slices 2, 3 and 4 are not changed: this log is append-only, so slice 5's facts stand here. This slice mends one of the places that entry names under its WHY: a gray button gives no reason. The audits found it, and the operator chose the line on 2027-01-01. Built in ed01ada.
+BUILT — SLICE 5 (ed01ada): a gray Log Set, Update or Add for a band exercise with no band label has one line under it that says a label is needed.
+- (1) Three texts, each for its own button: "Enter a band label to log this set" (Log Set), "Enter a band label to update this set" (Update) and "Enter a band label to add this set" (Add). They come from one pure function, `LoadEntryText.bandLabelReason`.
+- (2) The line shows only for a band set whose label is empty or spaces only: in the logger (Log Set, and the edit card's Update) and in History's set sheet (Update, Add).
+- (3) The disabled button's VoiceOver hint is the same text.
+- (4) The rules that disable the buttons are unchanged; the line only says why.
+CHOSEN IN THE BUILD, and why:
+- (1) The line takes no space when it does not show: with no reason the view holds nothing, so every other exercise looks as before.
+- (2) The logger's file may not grow. The quick-pick chips moved, unchanged, into `Views/ActiveWorkoutBandQuickPicks.swift`, and the ceiling of `Views/ActiveWorkoutView.swift` went down from 1,840 to 1,836 lines.
+- (3) The new launch argument `-uitestSeedBand` is simulator-only. It is in its own file, `Utilities/UITestSeedBand.swift`, because `UITestSeed.swift` is at its ceiling.
+- (4) LM8 of `docs/features/load-model.md` (LOCKED) and its six hand-made pictures are unchanged. `load-model-02b` predates the line.
+THE TESTS: the new unit test class `BandLabelReasonTests` and the new UI test class `TrustFixesBandReasonUITests`, with its pictures `trust-fixes-04-logger-band-reason-dark`, `trust-fixes-05-history-edit-set-band-reason-dark` and `trust-fixes-06-history-add-set-band-reason-dark`. As the engine reported it: gate 5 PASSED, and it was the full gate (221 UI tests, 2,576 unit tests); eight plants RED (three for P22, three for P23, two for P24). No schema change.
+REVIEW: one finding, below 8, so the code was left alone; it is (f937) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) Not proven by a test: that the VoiceOver hint equals the line. XCUITest cannot read a hint, so this was only read in review.
+ALSO RECORDED:
+- (1) New roadmap follow-up: (f937), from this slice's review. (f938) to (f942) stay free.
+- (2) Roadmap follow-up (v) is corrected: it said that no test seed logs stack or band sets, and two seeds now do. It stays open, because still no suite takes the load-model pictures. It now also names two places outside this feature's fence that are behind: `docs/features/progress.md` and `screenshots/load-model/README.md`.
+- (3) No roadmap follow-up is closed. (f852) and item 1 of "NEXT — in order" stay open until the last slice; (cx) and (f910) stay open for the later slices.
+- (4) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 

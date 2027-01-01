@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f936)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f937)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f937)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f938)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -1234,10 +1234,14 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (v) PROMOTE the load-model screenshot suite — `load-model-03c` / `03d` show stale CONTENT (no "N sets not
   counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 11.
   Check at the same time that `ui-reviewer` does not over-apply the load-model exception: it did not report 03c and
-  03d. No test seed logs stack or band sets, so no screenshot shows the excluded-volume note on Progress, or the
+  03d. Two test seeds now log such sets (corrected 2027-01-01): `-uitestSeedLastTime` stack sets, `-uitestSeedBand`
+  band sets. Still no suite takes the load-model pictures, and no screenshot shows the excluded-volume note on Progress, or the
   session screens' stack and band notes outside the hand-made load-model shots. `load-model-04d` is stale too; it is
   an accepted stale shot under the LOCKED exception in `docs/features/load-model.md` (LM8). "NEXT item 11" above is an
-  item of the older NEXT list, now in `docs/archive/roadmap-closed.md`. (merged in: (z), (cf), NEXT item 11 of the old
+  item of the older NEXT list, now in `docs/archive/roadmap-closed.md`.
+  Two more places are behind, both outside the fence of the trust fixes (noted 2027-01-01): `docs/features/progress.md`
+  (Known issues, "No seed logs stack or band sets"), and `screenshots/load-model/README.md`, whose row for
+  `load-model-02b` does not say that the picture predates the line under a gray Log Set. (merged in: (z), (cf), NEXT item 11 of the old
   list, "Small carried drift" of "Carried from 5.3", 2026-12-31) (found 2026-10-04)
 - (pv) `testFeedbackExportCard` can pass while its picture cuts off the group it is named for: `bringOnSettingsScreen` returns once the Coach Feedback header is wholly on screen, usually in the lower half, and the checks that follow (`feedbackExportStats`, `feedbackExportButton`) test only `exists`, so a group whose button falls below the window's bottom edge still passes and `coach-feedback-01-settings-card-dark` shows part of it. HEAD had the same weakness (`FitLog/FitLogUITests/FeedbackExportScreenshotTests.swift`; review round 3, R3-F1, scored 6). Owner: `docs/features/settings-export.md`. (found 2026-11-19)
 - (uf) The picture `screenshots/voice-notes/voice-notes-01-playback-control-dark.png` still shows the session detail with the card trash, which the plain view no longer has. The feature (decision 14) asked for it to be retaken in this slice by running `VoiceNotesScreenshotTests.testSessionDetailPlaybackControlDark` unchanged, but the engine refused it on slice 3's capture list: `screenshots/voice-notes/` was not a seeded picture folder of the slice (only `screenshots/history/`). For the operator: retake it with /capture. The writer's note, how often 10 × how bad 1 = 10, for a stale picture. Owner: `docs/features/voice-notes.md`. (found 2026-11-29)
@@ -1311,6 +1315,7 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f936) That a rest already running goes on after a failed Log Set (decision 18 of the trust fixes' feature file), its
   card and its alert, is in no test: the launch argument fails the first Log Set, before any rest runs.
   HOW OFTEN 1 × HOW BAD 2. (score 2) Owner: `docs/features/logger.md` (the invariants). (found 2027-01-01)
+- (f937) scripts/regen-screenshots.sh — The script's coverage-gap comment says no shot() name in FitLogUITests mentions stack/band/load. This slice adds three shot names with 'band' in them, so the comment is now wrong for band as well (it was already wrong for stack, from logger-14-last-time-stack-dark). The script's behaviour is unaffected: a load-model selector still aborts, and the six load-model pictures still have no suite. Comment only; no app effect. (score 1) (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 
