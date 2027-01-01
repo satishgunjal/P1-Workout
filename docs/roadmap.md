@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f929)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f932)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f930)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f933)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -32,7 +32,7 @@ The operator's order of 2026-12-30, after the audits of the app. One feature at 
 design and its own phone test. The labels are notes under "Open follow-ups".
 
 1. **The trust fixes** — a failed action never looks done, and no voice note is lost: (f852), (er), (wn),
-   (cx), (fg), (dq), (f910).
+   (cx), (fg), (dq), (f910). Closed so far: (dq), (er), (wn) — see "Closed follow-up labels".
 2. **Speed** — the Health calculations leave the main thread; Coach lays out only the messages on screen;
    hidden tabs stop redrawing.
 3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916).
@@ -80,11 +80,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 **Before we go live**
 - (f852) The trust-rule feature — four places where a failed action looks like a done one, with the sweep's scored list — was analysed on 2026-12-29 and parked by the operator behind the Coach items; the list stands in the Feature Design session's record of that day. (The record round; unscored, for the operator.) Owner: the operator. (found 2026-12-29)
-- (wn) FitLog/FitLog/Agent/WriteCommandExecutor.swift — `updateSetRIR` is the one set write whose failed save is not undone. It sets `set.rir` and calls `context.save()` with no catch-and-restore, unlike logSet, updateSet and deleteSet (the 'A failed set write is undone' rule). This slice now sends Coach's RIR change for a FINISHED workout through it. After a failed save the user sees 'Couldn't save — please try again', but the new RIR stays in memory, and a later save could store it into the past workout. The gap existed before this slice; the slice widens it to finished workouts. (score 4)
-  Coach's card (the dated change_set_rir card) stays pending behind the message, and coach.md says that a failed save
-  "leaves it pending", which suggests that nothing was stored. (merged in: (wf), 2026-12-31) (found 2026-12-01)
-- (er) The finish sheet's Save still ends the workout and closes the sheet when the save fails, losing the typed
-  note (`FinishWorkoutSheet.saveWorkout` ~:258-272). Owner: `docs/features/logger.md`. (found 2026-10-17)
 - (cx) Voice notes: the logger never cancels a recording in progress when it disappears or leaves the foreground (it
   stops only playback — the finish sheet does cancel); and a recognizer that returns neither a final result nor an
   error would leave a card "Transcribing…" (not seen on a device). Owner: `docs/features/voice-notes.md`. (found 2026-10-12)
@@ -1303,6 +1298,13 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f929) A failure message at the top of the screen can cover a title bar and its buttons until it is tapped away. The
   operator judges it on his phone. Unscored, for the operator. Owner: `docs/features/settings-export.md` SE1.
   (found 2027-01-01)
+- (f930) The failed saves that are still not undone in memory: a note's text (`insertNote`, `updateNoteText`,
+  `deleteNote`), a logged weigh-in (`logBodyweight`), and the routine and custom-exercise writes of
+  `WorkoutRepository`. After a failed save a second try can store a weigh-in or a routine's exercise twice.
+  HOW OFTEN 1 × HOW BAD 5. (score 5) Owner: `docs/features/agent-layer.md` ("Write tools and the command layer") for
+  the executor's writes, `docs/data-model.md` for the repository's. (found 2027-01-01)
+- (f931) docs/features/logger.md — The "Failures" section now says: so "Couldn't save …" means nothing was saved, a retry saves once, and no later save stores the failed change. Before this slice the sentence named only "Couldn't save the set". The same section also lists "Couldn't save the note …" and "Couldn't save the recording …". Those writes are not undone by the executor: their change stays pending in the context and a later save can store it. Read as written, the widened sentence claims more than the code does. It should name the texts it covers: the set, the RIR, the workout's save and the workout's start ("Couldn't start the workout" is undone but does not fit the quoted form). This is a wording error in the doc only; app behaviour is not affected. (score 2) (found 2027-01-01)
+- (f932) FitLog/FitLog/Views/ActiveWorkoutView.swift — The comment at the finish sheet's .onDisappear still describes the old rule: "Finish AND discard both flip `workoutEnded` before the sheet dismisses (discard only once its delete is committed)". Since this slice a finish also flips it only after its save succeeded (LG18 as amended). The comment in FinishWorkoutSheet.swift was brought up to date; this one was not. Comment only; the code is right. (score 1) (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 
@@ -1441,3 +1443,5 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 Closed — detail in the archive and `docs/decisions.md`; never reused. Closed up to 2026-12-31: see [`archive/roadmap-closed.md`](archive/roadmap-closed.md).
 
 - (dq) (closed 2027-01-01, 00d9d9e, trust-fixes slice 1 — the "Database Recovery" alert now says what happened and what the user can do, and no longer says "on the previous launch" (`docs/decisions.md` 2027-01-01); proven by the UI test `TrustFixesDatabaseRecoveryUITests`; no device check applies; the entry, word for word: The "Database Recovery" alert says "on the previous launch", but it appears on the SAME launch the recovery happened (`ContentView` ~:87–90). Owner: CLAUDE.md "Data safety" (the store-recovery rule). (found 2026-10-16))
+- (er) (closed 2027-01-01, 086cdb3, trust-fixes slice 3 — a failed finish is undone, and the finish screen stays open with the typed note and the recording (`docs/decisions.md` 2027-01-01); proven by the UI test `TrustFixesSessionUITests` and the unit tests `WriteCommandExecutorSessionFailedSaveTests`, except that the second Save Workout stores a recording the screen held, which was read in review only (`docs/features/logger.md`, the invariants); the feature's phone items are written by its last slice; the entry, word for word: The finish sheet's Save still ends the workout and closes the sheet when the save fails, losing the typed note (`FinishWorkoutSheet.saveWorkout` ~:258-272). Owner: `docs/features/logger.md`. (found 2026-10-17))
+- (wn) (closed 2027-01-01, 086cdb3, trust-fixes slice 3 — a failed RIR change is undone, so no later save stores it (`docs/decisions.md` 2027-01-01); proven by the unit tests `WriteCommandExecutorSessionFailedSaveTests` and the UI test `TrustFixesSessionUITests`; the feature's phone items are written by its last slice; the entry, word for word: FitLog/FitLog/Agent/WriteCommandExecutor.swift — `updateSetRIR` is the one set write whose failed save is not undone. It sets `set.rir` and calls `context.save()` with no catch-and-restore, unlike logSet, updateSet and deleteSet (the 'A failed set write is undone' rule). This slice now sends Coach's RIR change for a FINISHED workout through it. After a failed save the user sees 'Couldn't save — please try again', but the new RIR stays in memory, and a later save could store it into the past workout. The gap existed before this slice; the slice widens it to finished workouts. (score 4) Coach's card (the dated change_set_rir card) stays pending behind the message, and coach.md says that a failed save "leaves it pending", which suggests that nothing was stored. (merged in: (wf), 2026-12-31) (found 2026-12-01))

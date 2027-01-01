@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 3: a failed Start, Finish or RIR change is undone and the screen stays](#2027-01-01--trust-fixes-slice-3-a-failed-start-finish-or-rir-change-is-undone-and-the-screen-stays)
 - [2027-01-01 — trust-fixes, slice 2: a failure message stays until it is tapped or the same kind of action is saved](#2027-01-01--trust-fixes-slice-2-a-failure-message-stays-until-it-is-tapped-or-the-same-kind-of-action-is-saved)
 - [2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost](#2027-01-01--the-trust-fixes-a-failed-action-never-looks-done-and-no-voice-note-is-lost)
 - [2026-12-31 — The roadmap clean-up, pass 2: 325 notes closed, 145 merged, the open notes in 30 topic groups](#2026-12-31--the-roadmap-clean-up-pass-2-325-notes-closed-145-merged-the-open-notes-in-30-topic-groups)
@@ -487,7 +488,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 466 entries -->
+<!-- index: 467 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 3: a failed Start, Finish or RIR change is undone and the screen stays
+WHY: slice 3 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and slice 2's are not changed: this log is append-only, so slice 3's facts stand here. This slice builds the first entry's DECISION (2). Built in 086cdb3.
+BUILT — SLICE 3 (086cdb3): a failed Start, a failed Finish and a failed RIR change are undone, the screen stays where it is with its message, and a second tap — on a screen or on Coach's card — really tries again.
+- (1) The undo. `WriteCommandExecutor.startSession`, both `finishSession` overloads and `updateSetRIR` undo their OWN change by hand when the save throws, and rethrow. The new workout is taken back out; `status` and `finishedAt` are put back, and for the finish screen's overload also `note`, `audioPath` and `durationSec`; the set's RIR is put back. No notifier call follows a failed save.
+- (2) The finish screen. A failed Save Workout calls neither `onEnded` nor `dismiss`, so the screen stays open with the typed note and the recording.
+- (3) Today. A failed Start opens no logger and drops the routine's start order. A failed one-tap Finish leaves the workout's card.
+- (4) Coach. The Start and Finish cards stay pending, and a second Confirm really tries again. Before, it answered "A workout is already active …" or "That workout is already finished.", because of what the failed save had left behind. `Agent/ConfirmedAgentWrite.swift` was not changed.
+CHOSEN IN THE BUILD, and why:
+- (1) The undo is by hand, never a rollback, so the context's other pending changes survive.
+- (2) The four methods share one injectable save, `saveSessionWrite` (nil in production), because a real failed save cannot be forced. `CoachModel.sessionConfirmSaveFault` hands one in for a test.
+- (3) The new file `Views/ActiveWorkoutSessionWrites.swift` holds three simulator-only launch arguments: `-uitestFailFirstStart`, `-uitestFailFirstFinish` and `-uitestFailFirstRIRChange`. Today's Finish and the finish screen's Save Workout are one kind.
+- (4) LG18 of `docs/features/logger.md` is amended in this slice (operator-approved 2027-01-01). Its previous wording and its original stand under it there.
+THE TESTS: new unit tests `WriteCommandExecutorSessionFailedSaveTests` and `CoachCardFailureRetryTests`; the new UI test `TrustFixesSessionUITests`. The gate PASS (with warnings), by a gate of the UI test classes of the change; the feature's full gate is still to come, with the last slice. Nine plants RED. No schema change. No picture.
+REVIEW: two findings, both below 8, so the code was left alone; they are (f931) and (f932) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) Today's one-tap Finish stands only on the card of a workout that has gone stale ("Workout Still Active"), so the UI test uses that card.
+- (2) After a failed RIR change the row's choices close, as after a saved one, so the retry is two taps: the pill, then the choice.
+- (3) Every failed save in the tests is an injected one.
+- (4) Some failed saves are still not undone in memory: a note's text, a logged weigh-in, and the routine and custom-exercise writes. They are roadmap (f930).
+- (5) Two things are held by review, not by a test (`docs/features/logger.md`, the invariants): that the second Save Workout stores a recording the finish screen held, and that a failed start from a routine drops its start order.
+ALSO RECORDED:
+- (1) Roadmap follow-ups (er) and (wn) are closed. (f852) and item 1 of "NEXT — in order" stay open until the last slice; (cx) and (f910) stay open for the later slices.
+- (2) New roadmap follow-ups: (f930), asked for by the feature file; (f931) and (f932), from this slice's reviews. (f933) to (f936) stay free.
+- (3) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 
