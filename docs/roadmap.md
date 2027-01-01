@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f946)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f953)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f947)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f954)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -32,7 +32,8 @@ The operator's order of 2026-12-30, after the audits of the app. One feature at 
 design and its own phone test. The labels are notes under "Open follow-ups".
 
 1. **The trust fixes** — a failed action never looks done, and no voice note is lost: (f852), (er), (wn),
-   (cx), (fg), (dq), (f910). Closed so far: (dq), (er), (wn), (f910) — see "Closed follow-up labels".
+   (cx), (fg), (dq), (f910). Closed so far: (dq), (er), (wn), (f910) — see "Closed follow-up labels" — and the
+   first half of (cx). Slices 1 to 7 of 8 are built; slice 8 is still to build.
 2. **Speed** — the Health calculations leave the main thread; Coach lays out only the messages on screen;
    hidden tabs stop redrawing.
 3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916).
@@ -80,10 +81,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 **Before we go live**
 - (f852) The trust-rule feature — four places where a failed action looks like a done one, with the sweep's scored list — was analysed on 2026-12-29 and parked by the operator behind the Coach items; the list stands in the Feature Design session's record of that day. (The record round; unscored, for the operator.) Owner: the operator. (found 2026-12-29)
-- (cx) Voice notes: the logger never cancels a recording in progress when it disappears or leaves the foreground (it
-  stops only playback — the finish sheet does cancel); and a recognizer that returns neither a final result nor an
-  error would leave a card "Transcribing…" (not seen on a device). Owner: `docs/features/voice-notes.md`.
-  Noted 2027-01-01, after slice 6 of the trust fixes: both halves stay open; the first is slice 7's. (found 2026-10-12)
+- (cx) Voice notes: a transcription that never returns — a recognizer that gives neither a final result nor an error —
+  would leave a card at "Transcribing…" (not seen on a device). Owner: `docs/features/voice-notes.md`.
+  Its first half is closed (2027-01-01, 927f51b, slice 7 of the trust fixes): a recording in progress is stopped and
+  kept when the logger goes away or the app goes to the background. (found 2026-10-12)
 - (ut) FitLog/FitLog/Views/SessionDetailView.swift — Tapping a SET's trash on the only set of a variation sends the user to the card's "Delete Exercise?" dialog, which deletes the variation's note and its voice recording too (HI4). The message reads "Delete {variation}? This removes its 1 set." (or "This removes 1 set.") and never mentions the note or recording. A user who meant to remove one set can lose a note and recording that the dialog didn't name. The routing is what the docs and the feature describe, and the user does confirm deleting the exercise, so this is a wording follow-up for the operator, not a bug in the build. (score 6) The same matter as (uw).
   The review's finding R5-2:F3; the operator accepted it on 2026-11-29 (question q2), as approved in the design
   (decision 8, P14). Any new wording of the message needs his approval. (merged in: (uw), 2026-12-31) (found 2026-11-29)
@@ -1324,6 +1325,17 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f944) docs/security.md — A stated safety reason is no longer true. security.md finding 3(a) says the .complete protection is safe because 'no audio path holds a VoiceNotes/ file open across a lock'. Since this slice the transcription reads the STORED VoiceNotes/ file, so a phone locked right after Stop can lock that file while the recognizer reads it. The recording is not at risk; at worst no transcript comes, which decision 25(c) allows. The same reason stands in the locked text VN3 (docs/features/voice-notes.md line 65) and in the comment of VoiceNoteStore.setCompleteProtection (lines 124-126). The slice edited security.md's line references in this same review section but not this sentence. VN3 is locked, so its wording is the operator's. (score 2) The same matter as (f938). (found 2027-01-01)
 - (f945) FitLog/FitLogTests/FailureMessageSuccessTests.swift — Two source-reading guards can't see the new capture files, and settings-export.md still describes them as covering every file. testAppSource_everyReportedConstant_isAlsoSucceeded_inTheSameFile and FailureTextTests' 'no call site passes a literal' match only 'ErrorReporter.shared.report(' and 'ErrorReporter.shared.succeeded('. The captures call 'reporter.report(' and 'reporter.succeeded('. A literal text or a missing success in those files would pass both checks. Today nothing is wrong: the captures pass constants, the total count is exact, and behaviour tests cover the logger's messages. (score 1) (found 2027-01-01)
 - (f946) docs/features/voice-notes.md — The rewritten paragraph 'The recording temp' says a temp left in tmp/ is an orphan only if the app died while recording or if placing it failed. A third case exists: the logger closed while a recording is still running. Nothing stops or cancels that recording, so its temp stays in tmp/ until the next launch's temp sweep deletes it. The lost recording itself is the known issue (cx) and slice 7's work; only this sentence is wrong. (score 2) (found 2027-01-01)
+- (f947) Cancel on the finish screen drops the typed note and a recording made there (VN17). Left as it is by the
+  operator's decision of 2027-01-01. Unscored, for the operator. Owner: `docs/features/voice-notes.md` VN17.
+  (found 2027-01-01)
+- (f948) The views' own wiring of the voice capture (which button calls it) and everything a real microphone does are in
+  no test; the phone checks of 2027-01 try them. Unscored, for the operator. Owner: `docs/features/voice-notes.md`
+  ("Rules for changing it"). (found 2027-01-01)
+- (f949) FitLog/FitLog/Views/VoiceNoteCapture.swift — A start still in flight when Finish is tapped is not caught. finishScreenOpens() finds nothing running, and the logger still counts as shown, so the check after the start passes and the logger's recorder runs unseen under the finish screen. On Save Workout it is then stored with the exercise's note. On Discard Workout the logger's disappearing stores it as a NEW note for a workout that was just deleted, leaving an ownerless note and recording in the store. The same gap exists for the app going to the background during the start. It needs Record and Finish tapped within milliseconds of each other, because the system permission alerts block touches. (score 5) (found 2027-01-01)
+- (f950) FitLog/FitLog/Views/ActiveWorkoutView.swift — Deleting the only set of a variation while its card is recording takes the card, and with it the Stop button, off the screen. The recorder runs on unseen and every other card's Record is disabled. The user can only end it by leaving the logger, switching exercise or logging that variation again. The recording is then kept, on a note of a variation that has no sets. This was so before the slice, but it is the one way left in which the Stop button leaves the screen while recording. (score 4) (found 2027-01-01)
+- (f951) FitLog/FitLog/Views/VoiceNoteRecorder.swift — Nothing handles an audio interruption (an incoming call that is declined, Siri, an alarm). iOS pauses the recorder then, while the app only becomes inactive, so the card keeps the red dot and Stop with a frozen timer. What the user says after the interruption is not recorded, and nothing says so. The docs say an inactive app leaves the recording running. The logger already behaved like this; for the finish screen it is new, because that screen used to drop the recording when the app became inactive. Read from the code and AVAudioRecorder's known behaviour, not tried on a device. (score 6) (found 2027-01-01)
+- (f952) FitLog/FitLog/Views/ActiveWorkoutView.swift — When Finish stops a running recording of a note that already has text, its transcript arrives while the finish screen is open. The logger still counts as showing the exercise, so 'Replace note text?' is raised on the logger underneath the finish screen, where it can't be answered. After Save Workout the logger closes and the transcript is gone without the question having been seen. The recording and the old text stay. The path existed before for a Stop followed by a quick Finish; Finish as a Stop makes it the normal case for a re-record. Whether iOS shows the alert after a Cancel was not tried. (score 6) (found 2027-01-01)
+- (f953) FitLog/FitLogTests/VoiceNoteCaptureSessionTests.swift — A test comment is out of date: it says cancel() is what the finish screen does 'when it goes away or the app leaves the foreground'. Since this slice, leaving the foreground never cancels: inactive does nothing and the background stops and keeps the recording. (score 1) (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 

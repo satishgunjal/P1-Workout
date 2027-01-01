@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 7: leaving keeps a running voice recording, and a failed start says the real reason](#2027-01-01--trust-fixes-slice-7-leaving-keeps-a-running-voice-recording-and-a-failed-start-says-the-real-reason)
 - [2027-01-01 — trust-fixes, slice 6: a voice recording is stored at Stop, stays with its exercise, and its text follows](#2027-01-01--trust-fixes-slice-6-a-voice-recording-is-stored-at-stop-stays-with-its-exercise-and-its-text-follows)
 - [2027-01-01 — trust-fixes, slice 5: a gray band button says that a band label is needed](#2027-01-01--trust-fixes-slice-5-a-gray-band-button-says-that-a-band-label-is-needed)
 - [2027-01-01 — trust-fixes, slice 4: a failed Log Set starts no rest and keeps the RIR, and a failed delete leaves the rest running](#2027-01-01--trust-fixes-slice-4-a-failed-log-set-starts-no-rest-and-keeps-the-rir-and-a-failed-delete-leaves-the-rest-running)
@@ -491,7 +492,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 470 entries -->
+<!-- index: 471 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 7: leaving keeps a running voice recording, and a failed start says the real reason
+WHY: slice 7 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and those of slices 2 to 6 are not changed: this log is append-only, so slice 7's facts stand here. This slice builds the last part of that entry's DECISION (3): a voice recording is kept when the user leaves. Built in 927f51b.
+BUILT — SLICE 7 (927f51b): a voice recording still running when the user leaves is stopped and kept, and a recording that cannot start says the real reason.
+- (1) Leaving is a Stop. In the logger: Close, Finish, another exercise, the logger going away, and the app going to the background. On the finish screen: Save Workout and the app going to the background. No question is asked: the operator rejected "Keep the recording?".
+- (2) Merely inactive (Control Center, a banner) leaves it recording. Before, the finish screen deleted the recording for that.
+- (3) Cancel, a swipe down and Discard on the finish screen still drop a running recording, by the operator's decision.
+- (4) A failed start. `VoiceNoteRecorder.StartOutcome` has four cases: started, microphone not allowed, busy, failed. Only a microphone that is not allowed raises "Microphone access needed"; busy shows nothing; failed says "Couldn't start the recording — please try again". Before, every refusal raised the microphone alert.
+CHOSEN IN THE BUILD, and why:
+- (1) The rule of when to keep sits in the two captures (`VoiceNoteCapture`, `VoiceNoteSessionCapture`), not in the views, so unit tests prove it. The views only pass on the event.
+- (2) A start asks for permissions and can finish after the user left. The capture then cancels it at once, since nothing was said yet.
+- (3) The real recorder got a seam for its permission requests and its opening step, so a test drives it with no microphone.
+- (4) VN19 of `docs/features/voice-notes.md` is amended in this slice, with the wording the operator approved on 2027-01-01. Its original is kept beneath it there.
+- (5) `FailureText.recordingStart`, which had no call site since slice 1, now has one, in `Views/VoiceNoteCaptureShared.swift`.
+- (6) The ceiling of `Views/ActiveWorkoutView.swift` went down from 1,775 to 1,774 lines.
+THE TESTS: the new unit test classes `VoiceNoteCaptureLeavingTests` and `VoiceNoteCaptureStartTests`, 28 tests: 25 with a stand-in recorder, three on the real recorder through its seam. Per the commit: the gate PASS (with warnings), fourteen plants RED. No schema change. No picture.
+REVIEW: five findings, all below 8, so the code was left alone; they are (f949) to (f953) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) Not known, and left to the phone checks: whether iOS gives enough time to stop and store when the app goes to the background, and whether the recorded length read at that moment is right after iOS itself interrupted the recorder.
+- (2) Held by review, not by a test (`docs/features/voice-notes.md`, "Rules for changing it"): the views' own wiring of the captures, and everything a real microphone does. It is roadmap (f948).
+- (3) The cancel of a late start has a gap: a start still in flight when Finish is tapped, or when the app goes to the background, is not caught. It is roadmap (f949).
+ALSO RECORDED:
+- (1) The first half of roadmap follow-up (cx) is closed. (cx) keeps its label and stays open, reworded to its second half: a transcription that never returns leaves a card at "Transcribing…". (f852) and item 1 of "NEXT — in order" stay open until the last slice.
+- (2) New roadmap follow-ups: (f947), that Cancel on the finish screen drops the typed note and a recording made there, left as it is by the operator's decision of 2027-01-01; (f948), what no test covers; (f949) to (f953), from this slice's reviews. (f954) to (f956) stay free.
+- (3) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 
