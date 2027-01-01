@@ -700,6 +700,7 @@ struct ActiveWorkoutView: View {
                         .cornerRadius(8)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(inputRIR == value ? .isSelected : [])
             }
             Spacer()
         }
@@ -1170,14 +1171,12 @@ struct ActiveWorkoutView: View {
     }
 
     private func logSet() {
-        // Cancel any pending rest-done FIRST — covers "next set logged before rest ends".
-        // The new-set working path below reschedules a fresh one via startRest.
-        NotificationService.cancelRestDoneAlert()
         commitWeightText()
         guard canLog else { return }   // band with no label
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
         if let existing = editingSet {
+            NotificationService.cancelRestDoneAlert()   // an Update cancels before its write; a new set only once saved
             // Recompute the load fields from THIS exercise's loadKind + the current inputs, via the
             // shared write-path normalizer — handles editing a kg, stack, OR band set (Build 3d).
             let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
@@ -1218,21 +1217,19 @@ struct ActiveWorkoutView: View {
                 bandLabel: fields.bandLabel
             )
             let kind = set.setKind   // read BEFORE the write: a failed log takes `set` back out — never read it after
-            var saved = false
             do {
                 try LoggerSetWriteExecutor.make(modelContext, for: .log).logSet(set, in: session, origin: .userUI)
+                // Only after the save (the executor has rescheduled the stale-workout alert, aw).
                 ErrorReporter.shared.succeeded(FailureText.setSave)
-                saved = true
-            } catch {   // nothing was stored (the set was taken back out); the typed numbers stay, so Log retries
+                NotificationService.cancelRestDoneAlert()   // the old rest's alert FIRST; a working set reschedules below
+                inputRIR = nil
+                startRest(setKind: kind)
+                // The next working set pre-fills last time's matching set (CLAUDE.md #5); a warm-up leaves the inputs.
+                if kind == "working" { seedInputsFromHistory() }
+            } catch {   // nothing was stored: the typed numbers, the RIR and a running rest stay, so Log retries
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report(FailureText.setSave)
             }
-            // The stale-workout alert is rescheduled by the executor's logSet after a successful save (aw).
-            inputRIR = nil
-            startRest(setKind: kind)
-            // The next working set pre-fills last time's matching set (CLAUDE.md #5) — only after a SAVED working
-            // set: a failed save, or a warm-up, leaves the inputs as they are.
-            if saved && kind == "working" { seedInputsFromHistory() }
         }
     }
 
@@ -1263,14 +1260,13 @@ struct ActiveWorkoutView: View {
 
     private func deleteSet(_ set: WorkoutSet) {
         let wasEditing = editingSet?.id == set.id
-        // End rest if the deleted set is the last working set (the one we're resting on).
-        if session.restEndsAt != nil && set.setKind == "working" &&
-           allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id {
-            endRest()
-        }
+        // Read BEFORE the write: is it the last working set (the one we're resting on)?
+        let wasRestedOn = session.restEndsAt != nil && set.setKind == "working" &&
+            allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id
         do {
             try LoggerSetWriteExecutor.make(modelContext, for: .delete).deleteSet(set, origin: .userUI)
             ErrorReporter.shared.succeeded(FailureText.setDelete)
+            if wasRestedOn { endRest() }   // only after the delete saved: a failed one leaves the rest running
             if wasEditing { endEditingAndReseed() }   // only after the delete saved: reads the sets without it
         } catch {
             // A failed delete changes nothing else: the executor kept the set, and an open edit stays open on it.

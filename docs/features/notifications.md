@@ -63,8 +63,10 @@ Files: `Utilities/NotificationService.swift`.
 
 ### When each is scheduled and cancelled
 - **Rest-done (NO2), from the logger's rest seams:** `startRest` (working sets only) schedules; `adjustRest`
-  reschedules; `endRest` cancels — and deleting the set being rested on calls `endRest`; `logSet` cancels first,
-  before its edit/new-set branch, so a warm-up or an edit leaves no stale rest-done.
+  reschedules; `endRest` cancels — and deleting the set being rested on calls `endRest`, only after the delete has
+  saved, so a failed delete leaves the alert pending. In `logSet`, a new set that SAVED cancels first, then a working
+  set reschedules through `startRest`, so a saved warm-up leaves no stale rest-done; a Log Set whose save failed
+  cancels nothing, and a running rest keeps its alert. An edit (Update) still cancels before its write.
 - **Workout-write side effects, in `WriteCommandExecutor`, after a successful save:** start → request permission,
   then schedule the stale alert (NO4); a set logged or edited in an active session → reschedule the stale alert;
   finish (either overload) or delete → cancel both alerts, but only when the session was active before the write —
@@ -114,7 +116,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The cue fires once per rest period and re-arms on adjust** (NO8). → `RestCueTests`.
 - **A route is applied once, survives an unmount, and opens only with an active workout** (NO7, NO9). →
   `AppRouterTests`.
-- **The rest seams in the logger** (NO2 rules 1–4). → NO GUARD (view code).
+- **The rest seams in the logger** (NO2 rules 1–4), and that a failed Log Set or a failed delete cancels nothing. →
+  NO GUARD for the notification calls (view code); the rest CARD after a failed Log Set and a failed delete → UI
+  `TrustFixesLoggerRestUITests` (`docs/features/logger.md`).
 - **Foreground suppression scoped to the rest-done id** (NO1, NO5). → NO GUARD (device-verified, Phase 2 sign-off).
 - **Delivery, sound, haptics and tap routing on a real phone.** → NO GUARD; device-only (Phase 2 sign-off, completed
   2026-10-12).

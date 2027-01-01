@@ -52,8 +52,9 @@ becomes lean index + rules.
 - **LG6** — Two RIR entry paths, both LOCKED and NOT redundant: (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and (2) **post-log inline row of RIR choices on the set's RIR pill, plus the edit card = correct-after** (fix RIR, weight, or reps later). WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them. *(Amended 2026-10-12, operator-approved; original kept below.)*
   Original, verbatim: “Two RIR entry paths, both LOCKED and NOT redundant: (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and (2) **post-log inline tag on each set row / set-edit sheet = correct-after** (fix RIR, weight, or reps later). WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them.”
   *formerly "RIR" bullet 1 · decisions.md: none — v1*
-- **LG7** — After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).
-  *formerly "RIR" bullet 2 · decisions.md: none — v1*
+- **LG7** — After each SAVED Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward). A Log Set whose save failed resets nothing: the chosen RIR stays for the retry. *(Amended 2027-01-01, operator-approved; original kept below.)*
+  Original, verbatim: “After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).”
+  *formerly "RIR" bullet 2 · decisions.md: none — v1 · amended 2027-01-01 by operator decision (wording approved): a failed Log Set keeps the chosen RIR — decisions.md: 2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost*
 - **LG8** — Toggle-to-clear: tapping the selected RIR chip clears to nil (nil ≠ 0; never display nil as 0).
   *formerly "RIR" bullet 3 · decisions.md: none — v1*
 - **LG9** — Row RIR pill: amber for 0–1, neutral for 2+, dashed "+ RIR" when unset.
@@ -123,16 +124,17 @@ active-workout block call it), `Views/ActiveWorkoutTotalsLine.swift` (`ActiveWor
 (`movedLoadKg`, `excludedWorkingSetCount`).
 
 ### Logging, RIR and rest
-Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
-set only, starts the rest timer: `restEndsAt` = now + the exercise's `defaultRestSeconds` (120 s if none), persisted
-on the session. After a working set SAVES, the load and reps re-seed to the next highlighted set (see "Load entry");
-a failed save or a warm-up leaves them as they are. A failed Log stores nothing: the executor takes the new set back
-out (see "Failures"), so no row appears and no later save — the rest timer's, another write's or SwiftData's autosave
-— stores it; the toast "Couldn't save the set — please try again" shows, the typed load and reps stay, and one more tap
-on Log Set stores the set ONCE and takes the message away. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
-as after a saved one; the view reads the set kind for the rest and the re-seed before the write, never from the
-taken-out set. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
-(LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
+Log Set writes the set through `WriteCommandExecutor.logSet`. Only after the set has SAVED does it reset the input RIR
+to nil (LG7) and, for a WORKING set only, start the rest timer — `restEndsAt` = now + the exercise's
+`defaultRestSeconds` (120 s if none), persisted on the session — and re-seed the load and reps to the next highlighted
+set (see "Load entry"); a warm-up leaves the load and reps as they are. A failed Log stores nothing: the executor takes
+the new set back out (see "Failures"), so no row appears and no later save — another write's or SwiftData's autosave —
+stores it; the toast "Couldn't save the set — please try again" shows, the typed load and reps and the chosen RIR stay,
+and no rest starts. A rest that was already running goes on exactly as it was, with its card and its rest-done alert.
+One more tap on Log Set stores the set ONCE, with that load, those reps and that RIR, and takes the message away; only
+then do the RIR chips reset and the rest start. The view reads the set kind for the rest and the re-seed before the
+write. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
+(LG8); the chosen chip carries the accessibility "selected" trait. Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
 (LG6, path 2); tapping a choice saves it and closes the row, and the choice already set clears it. A failed RIR change
 shows "Couldn't save the RIR — please try again", the row closes as after a saved one and the pill shows the old value
 again; with the row opened again, a second tap on the same choice sets it rather than clearing it.
@@ -144,8 +146,8 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `en
 ### Editing and deleting a set
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
 Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
-`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest (before the delete, whether or not it
-saves). Deleting the set being edited — from the edit card's Delete or from that set's row trash button — ends the
+`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest only once the delete has SAVED.
+Deleting the set being edited — from the edit card's Delete or from that set's row trash button — ends the
 edit and, once the delete has saved, re-seeds the load and reps to the highlighted set, with Working selected and RIR
 empty, as Cancel does; the re-seed reads the sets after the delete, never the deleted set. Volume, e1RM and the "Last
 time" block's highlight recompute from the live set query. When an edit ends by Cancel, or by an Update that saves,
@@ -155,7 +157,8 @@ it is, and the Working / Warmup toggle never re-seeds. An edit ends only after i
   numbers the user typed, so one more tap on Update retries; the executor put the set's stored values back, so its
   row shows them meanwhile.
 - **A failed delete** shows "Couldn't delete the set — please try again" and the set stays in the list (the executor kept
-  it). If it was the set being edited — from the edit card's Delete or its row trash button — the edit card stays open
+  it). If it was the set being rested on, the rest goes on, with its card and its rest-done alert. If it was the set
+  being edited — from the edit card's Delete or its row trash button — the edit card stays open
   on it with the typed numbers and the input card is not refilled; with no edit open, nothing else changes.
 Files: `Views/ActiveWorkoutView.swift` (`logSet`, `deleteSet`, `endEditingAndReseed`),
 `Views/ActiveWorkoutSetWrites.swift`, `Agent/WriteCommandExecutor.swift`.
@@ -292,7 +295,7 @@ rest", "Editing and deleting a set" and "Finishing and discarding".
 The executor's save for the three set writes is injectable. A simulator-only seam,
 `Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteFailOnce`, inside `#if DEBUG && targetEnvironment(simulator)`),
 makes the FIRST save of one kind of logger set write in a launch fail — log, Update or delete, one launch argument
-each — for `LoggerFailedSaveUITests` (and, for Update, History's Edit Set sheet's `SessionDetailEditSetUITests`); a
+each — for `LoggerFailedSaveUITests` and, for log and delete, `TrustFixesLoggerRestUITests` (and, for Update, History's Edit Set sheet's `SessionDetailEditSetUITests`); a
 release or device build builds the plain `WriteCommandExecutor(context:)`.
 The save for a start, a finish and an RIR change is injectable too, with a seam of its own built the same way,
 `Views/ActiveWorkoutSessionWrites.swift` (`WorkoutSessionWriteFailOnce`, inside the same condition): the FIRST save of
@@ -334,8 +337,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (the toast; row 1 still 135 × 8; the edit card open with the typed 135, 9 and Warmup — no refill; the second Delete
   deletes it and refills 175, 7 and Working) and `testFailedLog_keepsTypedNumbers_thenRetryStoresOneSet` (the toast;
   no row 1; the typed 180, 8 and Working kept and the block still on set 1; the second Log stores one set, 180 × 8,
-  the block moves to set 2 and the inputs re-seed to 175 and 6). A failed delete from the row trash button of the set
-  being edited, and of a set with no edit open → NO GUARD (the same `deleteSet` path as the edit card's Delete).
+  the block moves to set 2 and the inputs re-seed to 175 and 6). A failed delete from the row trash button with no edit
+  open keeps the set, and a second tap deletes it → UI `TrustFixesLoggerRestUITests` (below); from the row trash button
+  of the set being edited → NO GUARD (the same `deleteSet` path as the edit card's Delete).
+- **A failed Log Set starts no rest and keeps the chosen RIR** (LG7), with the simulator-only fail-once seam → UI
+  `TrustFixesLoggerRestUITests/testFailedLogSet_startsNoRest_keepsTheRIR_thenRetryStoresBoth` (no "Skip", chip "2" alone
+  still selected, 175 and 7 kept, no row 1; the second Log Set stores one set, 175 × 7 with RIR 2, starts the rest and
+  clears the chips). That a rest ALREADY running goes on after a failed Log Set, its card and its alert → NO GUARD (the
+  launch argument fails the first Log Set, before any rest runs; read in review).
+- **The rest ends with the set being rested on only once the delete has saved** → UI
+  `TrustFixesLoggerRestUITests/testFailedDelete_ofTheSetRestedOn_keepsTheRest_thenRetryEndsIt` (after the failed delete
+  from the row trash button, row 1 and "Skip" are still there; the second tap takes both away). The rest-done alert
+  itself → NO GUARD (view code; `docs/features/notifications.md`).
 - **A failed start, finish or RIR change is undone** — the executor half (a failed start stores no workout, also after a
   later save, and a second start stores one; a failed finish, either overload, puts back the status, the finish time, the
   note, the recording and its length; a failed RIR change puts the old RIR back; no notifier call; the context's other
@@ -384,7 +397,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **An empty finish offers the choice** (LG20) → `AgentEmptyFinishTests.testSharedHelper_isSessionEmpty_trueAtZero_falseAtOne`;
   UI `EmptyFinishDiscardScreenshotTests.testTodayEmptyFinishDialog`; the sheet's dialog → NO UNIT GUARD.
 - **Set order, card order, set numbering, RIR display and the layout rules** (LG1–LG5, LG7–LG13) → NO UNIT GUARD
-  (the view is not unit-testable); ui-reviewer checks each one against the screenshots and code.
+  (the view is not unit-testable); ui-reviewer checks each one against the screenshots and code. LG7 — the RIR kept
+  after a failed Log Set, reset after the saved one — is guarded on screen by UI `TrustFixesLoggerRestUITests` (above).
 - **The per-set trash deletes immediately** (LG14) → NO GUARD.
 - **The note lifecycle** (LG15) → NO GUARD.
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
