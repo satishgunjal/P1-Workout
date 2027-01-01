@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f932)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f936)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f933)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f937)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -1305,6 +1305,12 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   the executor's writes, `docs/data-model.md` for the repository's. (found 2027-01-01)
 - (f931) docs/features/logger.md — The "Failures" section now says: so "Couldn't save …" means nothing was saved, a retry saves once, and no later save stores the failed change. Before this slice the sentence named only "Couldn't save the set". The same section also lists "Couldn't save the note …" and "Couldn't save the recording …". Those writes are not undone by the executor: their change stays pending in the context and a later save can store it. Read as written, the widened sentence claims more than the code does. It should name the texts it covers: the set, the RIR, the workout's save and the workout's start ("Couldn't start the workout" is undone but does not fit the quoted form). This is a wording error in the doc only; app behaviour is not affected. (score 2) (found 2027-01-01)
 - (f932) FitLog/FitLog/Views/ActiveWorkoutView.swift — The comment at the finish sheet's .onDisappear still describes the old rule: "Finish AND discard both flip `workoutEnded` before the sheet dismisses (discard only once its delete is committed)". Since this slice a finish also flips it only after its save succeeded (LG18 as amended). The comment in FinishWorkoutSheet.swift was brought up to date; this one was not. Comment only; the code is right. (score 1) (found 2027-01-01)
+- (f933) FitLog/FitLog/Views/ActiveWorkoutView.swift — Saving an Update to a logged set while a rest is running still cancels the rest-done alert before the write, whether or not the Update saves. The rest itself goes on: restEndsAt is untouched and the rest card returns when the edit ends. Nothing schedules the alert again, so a user who corrects a set during the rest and then leaves the app gets no 'Rest complete'. This behaviour is older than the slice. The slice kept it on purpose and wrote it down in the code comment and in notifications.md. Decision 18 covers only Log Set, so this is not a departure from a decision. It leaves the Update path doing what was just fixed for a failed Log Set. (score 6) (found 2027-01-01)
+- (f934) docs/features/notifications.md — Locked rule NO2 (4) still says '`logSet` cancels FIRST; a new *working* set then reschedules via `startRest`'. After this slice, logSet cancels for a new set only after the save, and not at all when the save fails. Decision 18 orders that behaviour, and lines 65-69 of the same doc describe it correctly. The locked sentence has no approved amendment, so a reader who follows it literally could move the cancel back to the top of logSet and undo decision 18. No test would catch that: the doc lists the notification calls as NO GUARD. The wording needs the operator. (score 3) (found 2027-01-01)
+- (f935) FitLog/FitLog/Views/ActiveWorkoutView.swift — The input card's RIR chips now carry the accessibility 'selected' trait, which no decision orders. It changes nothing on screen, and it helps: VoiceOver now says which chip is chosen, and the new UI test reads it. The same five choices on a logged row's opened RIR line (lines 1809-1828) did not get the trait, so VoiceOver announces the chosen value in one place and not in the other. (score 1) (found 2027-01-01)
+- (f936) That a rest already running goes on after a failed Log Set (decision 18 of the trust fixes' feature file), its
+  card and its alert, is in no test: the launch argument fails the first Log Set, before any rest runs.
+  HOW OFTEN 1 × HOW BAD 2. (score 2) Owner: `docs/features/logger.md` (the invariants). (found 2027-01-01)
 
 ## Known limitations, features, deferred work and candidates
 

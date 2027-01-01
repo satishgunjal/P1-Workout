@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-01 — trust-fixes, slice 4: a failed Log Set starts no rest and keeps the RIR, and a failed delete leaves the rest running](#2027-01-01--trust-fixes-slice-4-a-failed-log-set-starts-no-rest-and-keeps-the-rir-and-a-failed-delete-leaves-the-rest-running)
 - [2027-01-01 — trust-fixes, slice 3: a failed Start, Finish or RIR change is undone and the screen stays](#2027-01-01--trust-fixes-slice-3-a-failed-start-finish-or-rir-change-is-undone-and-the-screen-stays)
 - [2027-01-01 — trust-fixes, slice 2: a failure message stays until it is tapped or the same kind of action is saved](#2027-01-01--trust-fixes-slice-2-a-failure-message-stays-until-it-is-tapped-or-the-same-kind-of-action-is-saved)
 - [2027-01-01 — The trust fixes: a failed action never looks done, and no voice note is lost](#2027-01-01--the-trust-fixes-a-failed-action-never-looks-done-and-no-voice-note-is-lost)
@@ -488,7 +489,36 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 467 entries -->
+<!-- index: 468 entries -->
+
+---
+
+## 2027-01-01 — trust-fixes, slice 4: a failed Log Set starts no rest and keeps the RIR, and a failed delete leaves the rest running
+WHY: slice 4 of 8 of the feature "trust-fixes" (run 20270101-1428-trust-fixes). The operator's decisions are in the 2027-01-01 entry "The trust fixes: a failed action never looks done, and no voice note is lost", below. That entry and those of slices 2 and 3 are not changed: this log is append-only, so slice 4's facts stand here. This slice mends one of the places that entry names under its WHY: a rest starts after a failed Log Set (the feature file's decision 18). Built in c361499.
+BUILT — SLICE 4 (c361499): in the logger, a Log Set whose save failed starts no rest and keeps the chosen RIR, and a delete whose save failed leaves the running rest alone.
+- (1) Log Set. In `logSet` (`Views/ActiveWorkoutView.swift`) the reset of the RIR, the start of the rest and the re-seed of the load and reps happen only after the set saved. After a failed Log Set the chosen RIR, the load and the reps stay for the retry, and no rest starts. A rest already running goes on, with its card and its rest-done alert.
+- (2) Delete. `deleteSet` reads before the write whether the set is the one being rested on. The rest ends only after the delete saved.
+- (3) The chosen RIR chip of the input card carries the accessibility "selected" trait; VoiceOver and the UI test read it. Nothing visible changed.
+CHOSEN IN THE BUILD, and why:
+- (1) The cancel of the rest-done alert moved. It was the first line of `logSet`. For a new set it now comes after the save, still before `startRest`, so a Log Set that stored nothing leaves a running rest its alert. An Update still cancels before its write, as before.
+- (2) THE BUILD'S READING OF NO2, for the operator to see. Rule 4 of NO2 in `docs/features/notifications.md` (LOCKED) says "`logSet` cancels FIRST". Its text is not changed, and no amendment of it was approved. The build reads it as: when the next set is logged, the cancel comes first and a working set then reschedules. A Log Set that stored nothing has logged no set, so it cancels nothing. Whether the locked sentence gets a new wording is the operator's decision: roadmap (f934).
+- (3) LG7 of `docs/features/logger.md` is amended in this slice with the operator's approved wording (2027-01-01). Its previous wording is below.
+- (4) The ceiling of `Views/ActiveWorkoutView.swift` went down from 1,844 to 1,840 lines.
+PREVIOUS WORDING of LG7 (`docs/features/logger.md`), whole and verbatim:
+````text
+- **LG7** — After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).
+  *formerly "RIR" bullet 2 · decisions.md: none — v1*
+````
+THE TESTS: the new UI test class `TrustFixesLoggerRestUITests`, with `testFailedLogSet_startsNoRest_keepsTheRIR_thenRetryStoresBoth` and `testFailedDelete_ofTheSetRestedOn_keepsTheRest_thenRetryEndsIt`. Per the commit: the gate PASS (with warnings), five plants RED. No schema change. No picture.
+REVIEW: three findings, all below 8, so the code was left alone; they are (f933), (f934) and (f935) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) That a rest already running goes on after a failed Log Set, its card and its alert, is in no test: the launch argument fails the first Log Set, before any rest runs. It is roadmap (f936).
+- (2) No test reads the rest-done alert itself after a failed Log Set or a failed delete; the UI tests read the rest card (`docs/features/notifications.md`, the invariants).
+- (3) Every failed save in the tests is an injected one.
+ALSO RECORDED:
+- (1) New roadmap follow-ups: (f933), (f934) and (f935), from this slice's reviews; (f936), asked for by the feature file. (f937) to (f940) stay free.
+- (2) No roadmap follow-up is closed. (f852) and item 1 of "NEXT — in order" stay open until the last slice; (cx) and (f910) stay open for the later slices.
+- (3) Nothing is added to or ticked in `docs/device-signoff.md`: the last slice writes the feature's phone items.
 
 ---
 
