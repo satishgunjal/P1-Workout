@@ -69,7 +69,6 @@ struct ActiveWorkoutView: View {
     @State private var inputSetKind: String = "working"
     @State private var inputRIR: Int? = nil           // edit-only; nil = "not recorded" (≠ 0)
     @State private var contextSets: [WorkoutSet] = []
-    @State private var contextDate: Date? = nil       // date of the last-time session (variation recap)
     @State private var contextDay: (dayKey: String, startedAt: Date)? = nil  // stored day + START — "Last time" heading
     @State private var contextNote: String? = nil     // its per-exercise text note, if any
     @State private var editingSet: WorkoutSet? = nil
@@ -393,7 +392,8 @@ struct ActiveWorkoutView: View {
         return dims.isEmpty ? name : "\(name) · pick \(dims)"
     }
 
-    // Last-time recap for the currently selected variation (refreshed with currentVariationKey).
+    // Last-time recap for the currently selected variation (refreshed with currentVariationKey). Its date line is the
+    // "Last time" block's own heading (`lastTimeRecap`), so the sheet and the block always name the same day.
     private var variationRecap: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("LAST TIME · \(variationComboUppercased)")
@@ -413,8 +413,8 @@ struct ActiveWorkoutView: View {
                             .foregroundStyle(.tertiary)
                     )
             } else {
-                if let date = contextDate {
-                    Text(recapDateLabel(date))
+                if let heading = lastTimeRecap?.heading {
+                    Text(heading)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -864,10 +864,16 @@ struct ActiveWorkoutView: View {
         displayedChoices.joined(separator: " · ")
     }
 
-    /// Entry style for the current exercise — keyed off `loadKind` (Build 3d; the shared
-    /// `LoadEntryStyle` lives in LoadMode.swift). Distinct from the persisted `LoadMode`. loadType is
-    /// only consulted for the external kg → barbell/dumbbell split (equipment), never for stack/band.
+    /// Entry style of the input card — keyed off `loadKind` (Build 3d; the shared `LoadEntryStyle` lives in
+    /// LoadMode.swift). Distinct from the persisted `LoadMode`. loadType is only consulted for the external kg →
+    /// barbell/dumbbell split (equipment), never for stack/band. While a set is being edited it is THAT set's style,
+    /// Dumbbell read from its own variationKey; otherwise it follows the picker.
     private var loadEntryStyle: LoadEntryStyle {
+        if let set = editingSet {
+            guard let ex = ExerciseCatalog.exercise(id: set.exerciseID) else { return .barbell }
+            return FinishedWorkoutEditDraft.entryStyle(
+                loadKind: ex.loadKind, loadType: ex.loadType, variationKey: set.variationKey)
+        }
         guard let ex = currentExercise else { return .barbell }
         return LoadEntryStyle.resolve(
             loadKind: ex.loadKind, loadType: ex.loadType,
@@ -1018,14 +1024,6 @@ struct ActiveWorkoutView: View {
             : String(format: "%d:%02d", m, s)
     }
 
-    private func recapDateLabel(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        let relative = formatter.localizedString(for: date, relativeTo: Date()).capitalized
-        let absolute = date.formatted(.dateTime.month(.abbreviated).day())
-        return "\(relative) · \(absolute)"
-    }
-
     private func adjustWeight(by delta: Double) {
         let newValue = inputWeightDisplay + delta
         inputWeightDisplay = (loadEntryStyle == .bodyweight) ? newValue : max(0, newValue)
@@ -1166,20 +1164,19 @@ struct ActiveWorkoutView: View {
     private func logSet() {
         commitWeightText()
         guard canLog else { return }   // band with no label
-        let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
         if let existing = editingSet {
             NotificationService.cancelRestDoneAlert()   // an Update cancels before its write; a new set only once saved
-            // Recompute the load fields from THIS exercise's loadKind + the current inputs, via the
-            // shared write-path normalizer — handles editing a kg, stack, OR band set (Build 3d).
-            let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
-            let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
-            let fields = mode.normalizedLoadFields(
-                externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
+            // An untouched weight keeps the stored load; else THIS exercise's loadKind + the inputs (`LoggerEditLoad`).
+            let load = LoggerEditLoad.storedLoad(
+                storedKg: existing.externalLoadKg, storedMode: existing.resolvedLoadMode,
+                loadKind: ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external",
+                inputDisplay: inputWeightDisplay, displayUnit: displayUnit,
+                inputStackPosition: inputStackPosition, trimmedBandLabel: trimmedBandLabel)
             do {
                 try LoggerSetWriteExecutor.make(modelContext, for: .update).updateSet(
-                    existing, loadMode: mode.rawValue, externalLoadKg: fields.externalLoadKg,
-                    stackPosition: fields.stackPosition, bandLabel: fields.bandLabel,
+                    existing, loadMode: load.mode.rawValue, externalLoadKg: load.externalLoadKg,
+                    stackPosition: load.stackPosition, bandLabel: load.bandLabel,
                     reps: inputReps, setKind: inputSetKind, rir: inputRIR, in: session, origin: .userUI)
                 ErrorReporter.shared.succeeded(FailureText.setSave)
                 endEditingAndReseed()   // only a saved Update ends the edit (the executor reschedules the alert, aw)
@@ -1191,6 +1188,7 @@ struct ActiveWorkoutView: View {
         } else {
             // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
             // stack → stackPosition; band → bandLabel). See docs/features/load-model.md.
+            let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
             let loadKind = ExerciseCatalog.exercise(id: selectedExerciseID)?.loadKind ?? "external"
             let mode = resolveLoadMode(loadKind: loadKind, externalLoadKg: kg)
             let fields = mode.normalizedLoadFields(
@@ -1305,10 +1303,9 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Notes
 
-    /// Date + text note of the session behind the variation recap (`contextSets`).
+    /// Stored day + text note of the session behind the "Last time" block and the variation recap (`contextSets`).
     private func loadContextRecap() {
         guard let first = contextSets.first else {
-            contextDate = nil
             contextDay = nil
             contextNote = nil
             return
@@ -1318,7 +1315,6 @@ struct ActiveWorkoutView: View {
         let session = try? modelContext.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == psid })
         ).first
-        contextDate = session?.finishedAt ?? session?.startedAt
         contextDay = session.map { ($0.dayKey, $0.startedAt) }
         let note = try? modelContext.fetch(
             FetchDescriptor<ExerciseNote>(predicate: #Predicate { $0.sessionID == psid && $0.exerciseID == eid })

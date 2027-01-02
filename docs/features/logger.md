@@ -152,7 +152,25 @@ edit and, once the delete has saved, re-seeds the load and reps to the highlight
 empty, as Cancel does; the re-seed reads the sets after the delete, never the deleted set. Volume, e1RM and the "Last
 time" block's highlight recompute from the live set query. When an edit ends by Cancel, or by an Update that saves,
 the load and reps re-seed to the highlighted set too. Deleting a set that is not being edited leaves the input card as
-it is, and the Working / Warmup toggle never re-seeds. An edit ends only after its write saved (`endEditingAndReseed`):
+it is, and the Working / Warmup toggle never re-seeds.
+
+**The edit card follows the set it edits.** While a set is being edited, the input card's entry style (`loadEntryStyle`)
+comes from THAT set — its exercise's `loadKind` and `loadType`, and Dumbbell read from its own `variationKey`
+(`FinishedWorkoutEditDraft.entryStyle`; an exercise missing from the catalog reads as the barbell style) — never from the
+variation picker. The title, the caption, the load control, the band chips and reason line, whether Update is enabled and
+the steppers' floor at 0 all read that style, so a barbell set edited while the picker stands on Dumbbell still reads
+"Weight (lbs)" and "Enter total incl. 45 lbs bar", and changing the picker during an edit does not change them. With no
+edit open the card follows the picker.
+
+**An untouched weight is stored back as it was.** When Update finds the weight field still holding the value the card
+opened with (`UnitConversion.toDisplay` of the stored kilograms), it stores the set's own `externalLoadKg` and load mode
+exactly: 61.25 kg shown as 135 lbs stays 61.25 kg when only the reps change. It covers every kg-bearing set — external,
+bodyweight, added and assisted — and compares values, so a weight stepped away and back counts as untouched. A changed
+weight, a stack set, a band set and a set with no stored load are worked out from the inputs (`fromDisplay` →
+`resolveLoadMode` → `normalizedLoadFields`). The reps, set kind and RIR are always stored as edited. The rule is the pure
+`LoggerEditLoad.storedLoad`; Log Set does not use it.
+
+An edit ends only after its write saved (`endEditingAndReseed`):
 - **A failed Update** shows "Couldn't save the set — please try again" and keeps the edit card open on that set, with the
   numbers the user typed, so one more tap on Update retries; the executor put the set's stored values back, so its
   row shows them meanwhile.
@@ -160,12 +178,14 @@ it is, and the Working / Warmup toggle never re-seeds. An edit ends only after i
   it). If it was the set being rested on, the rest goes on, with its card and its rest-done alert. If it was the set
   being edited — from the edit card's Delete or its row trash button — the edit card stays open
   on it with the typed numbers and the input card is not refilled; with no edit open, nothing else changes.
-Files: `Views/ActiveWorkoutView.swift` (`logSet`, `deleteSet`, `endEditingAndReseed`),
+Files: `Views/ActiveWorkoutView.swift` (`loadEntryStyle`, `logSet`, `deleteSet`, `endEditingAndReseed`),
+`Views/ActiveWorkoutEditLoad.swift` (`LoggerEditLoad`), `Utilities/FinishedWorkoutEditDraft.swift` (`entryStyle`),
 `Views/ActiveWorkoutSetWrites.swift`, `Agent/WriteCommandExecutor.swift`.
 
 ### Load entry
 `LoadEntryStyle.resolve` picks the control from the exercise's `loadKind` (owned by `docs/features/load-model.md`):
-a total-weight field (per hand when a dumbbell-capable exercise has Dumbbell selected), the BW± control with the
+a total-weight field (per hand when a dumbbell-capable exercise has Dumbbell selected in the picker or, during an edit,
+when the edited set's `variationKey` says dumbbell — "Editing and deleting a set"), the BW± control with the
 LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the exercise's earlier labels. Log Set, and
 the edit card's Update, stay disabled until a band label is entered; while they are, a line directly under Log Set reads
 "Enter a band label to log this set", and under the row of Cancel · Delete · Update "Enter a band label to update this
@@ -225,9 +245,12 @@ In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock
 
 The content comes from `contextSets` / `contextDay` (the session's stored day and start, one for one; loaded with the
 variation sheet's recap in `refreshDefaults` → `loadContextRecap`); the pure part is `LastTimeRecap` (the marks, the
-heading, the label, the line breaks). The variation sheet's own "LAST TIME · …" recap stays, its header joining the
-variation's parts with " · ".
-Files: `Views/ActiveWorkoutView.swift` (`lastTimeBlock`, `lastTimeItem`), `Utilities/LastTimeRecap.swift`,
+heading, the label, the line breaks). The variation sheet has its own recap of the same session: the header
+"LAST TIME · …" with the variation's parts joined by " · ", a date line, the sets line and the session's note. The date
+line IS the block's heading — the same `LastTimeRecap.Recap.heading`, from `contextSets` / `contextDay` — so the sheet and
+the block always name the same day ("Last time · Sun · Nov 1", "Last time · Today", or "Last time" with the session
+unreadable). With no history the sheet reads "No history for this variation yet".
+Files: `Views/ActiveWorkoutView.swift` (`lastTimeBlock`, `lastTimeItem`, `variationRecap`), `Utilities/LastTimeRecap.swift`,
 `Repository/WorkoutRepository.swift` (`previousWorkoutSets`, `isOlderSession`).
 
 ### Opening: the resume seed
@@ -383,6 +406,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (the day, the sets, the next set, after a log, a wrap and a stack exercise) → UI
   `LoggerScreenshotTests/testLastTimeBlock`. That the view feeds the block from `previousWorkoutSets` and the live set
   query → NO UNIT GUARD (the view is not unit-testable; the UI test covers it).
+- **The variation sheet's date line is the block's heading**, character for character, with no relative date ("3 Days
+  Ago") → UI `WrongNumbersLoggerUITests/testVariationSheet_showsTheLastTimeBlocksHeading` (saves `wrong-numbers-02`).
+- **The edit card's title and caption follow the set being edited, not the picker** → UI `WrongNumbersLoggerUITests`:
+  `testEditCard_barbellSetWhileDumbbellPicked_isTitledForTheSet` (saves `wrong-numbers-01`) and
+  `testEditCard_dumbbellSetWhileBarbellPicked_isTitledPerHand`.
+- **An Update that did not change the weight stores the load back exactly**; a changed weight, a stack set, a band set and
+  a set with no stored load are worked out from the inputs → `WrongNumbersEditLoadTests` (the pure
+  `LoggerEditLoad.storedLoad`). That the view's Update calls it, with the edited set's own load, mode and `loadKind` → NO
+  GUARD (read in review).
 - **"Last time" is the later of two same-day sessions** (the recap and the smart default) →
   `LastTimeRecapTests.testSameDay_laterSessionWins`, `testIsOlderSession_dayThenStart`;
   `InputSeedSetTests.testSameDay_laterSessionWins` for the seed.
@@ -437,8 +469,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
-- In the edit card an Update stores the load read from the shown value even when the weight was not touched, so 61.25 kg
-  shown as 135 lbs becomes 61.235 kg. → roadmap: (bn)
 
 ## History
 

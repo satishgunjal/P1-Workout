@@ -170,13 +170,14 @@ Files: `Utilities/LoadMode.swift`, `Models/WorkoutSet.swift`.
 `.external`; `externalAdded` → `.bodyweight` at 0, `.added` above, `.assisted` below, `.external` for nil (LM6);
 anything else → `.external`. For the kg kinds it never returns `.stack` or `.band`, so no kg data can be
 reinterpreted. `WorkoutSet.resolvedLoadMode` returns the stored `loadMode`, else resolves from the catalog's
-`loadKind` (unknown exercise → `external`). Production callers: the logger's create and edit (`logSet`), History's
+`loadKind` (unknown exercise → `external`). Production callers: the logger's create (`logSet`) and edit
+(`LoggerEditLoad.storedLoad`, unless a kg set's weight is untouched), History's
 Edit Set sheet (`FinishedWorkoutEditDraft`: a set's missing `loadMode` at open, and a changed load at Update), Coach's
 `log_set` and `edit_set` (at confirm, and `edit_set`'s check at propose), the backfill, backup restore and the read
 accessor — plus `UITestSeed`. See Known issues for LM5.
-Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Utilities/FinishedWorkoutEditDraft.swift`,
-`Agent/ConfirmedAgentWrite.swift`, `Agent/WriteToolExecutor.swift`, `Utilities/LoadModeBackfill.swift`,
-`Repository/BackupService.swift`.
+Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Views/ActiveWorkoutEditLoad.swift`,
+`Utilities/FinishedWorkoutEditDraft.swift`, `Agent/ConfirmedAgentWrite.swift`, `Agent/WriteToolExecutor.swift`,
+`Utilities/LoadModeBackfill.swift`, `Repository/BackupService.swift`.
 
 ### The backfill
 `LoadModeBackfill.run` persists `loadMode` for every set where it is nil, once — `FitLogApp.runLoadModeBackfillIfNeeded()`,
@@ -187,14 +188,15 @@ Files: `Utilities/LoadModeBackfill.swift`, `FitLogApp.swift`.
 ### The write path
 Every user-facing set creation stores a resolved `loadMode` and runs `LoadMode.normalizedLoadFields`: kg modes keep
 only `externalLoadKg`, stack only `stackPosition`, band only `bandLabel`; any other field is dropped to nil and logged
-`[FitLog] ⚠️` (normalize, not reject). Callers: the logger's create and edit, History's Edit Set sheet
-(`FinishedWorkoutEditDraft.storedFields`), Coach's `log_set` and `edit_set`.
+`[FitLog] ⚠️` (normalize, not reject). Callers: the logger's create (`logSet`) and edit (`LoggerEditLoad.storedLoad`),
+History's Edit Set sheet (`FinishedWorkoutEditDraft.storedFields`), Coach's `log_set` and `edit_set`.
 `WriteCommandExecutor` stores what it is given. Editing a set re-derives its mode from the exercise's `loadKind` and
-the new value, so a stack set stays stack and a band set stays band. History's Edit Set sheet re-derives only a load
-the user changed; an untouched load is stored back exactly as it was (`docs/features/history.md` "Editing a finished
-workout"). Most `UITestSeed` inserts leave `loadMode` nil and rely on the accessor.
-Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Utilities/FinishedWorkoutEditDraft.swift`,
-`Agent/ConfirmedAgentWrite.swift`.
+the new value, so a stack set stays stack and a band set stays band. The logger's Update and History's Edit Set sheet
+store an untouched kg load back exactly as it was, kilograms and mode, and re-derive only a changed one
+(`docs/features/logger.md` "Editing and deleting a set"; `docs/features/history.md` "Editing a finished workout"). Most
+`UITestSeed` inserts leave `loadMode` nil and rely on the accessor.
+Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Views/ActiveWorkoutEditLoad.swift`,
+`Utilities/FinishedWorkoutEditDraft.swift`, `Agent/ConfirmedAgentWrite.swift`.
 
 ### Entering a load
 `LoadEntryStyle.resolve(loadKind:loadType:isDumbbellSelected:)`: `external` → a total-weight field (per hand when a
@@ -213,10 +215,11 @@ no hint. The three texts live in `LoadEntryText.bandLabelReason`; the line (`Ban
 (`bandLabelReasonHint`) are shared by both screens. The line decides nothing: `ActiveWorkoutView.canLog` and
 `FinishedWorkoutEditDraft.canSave` disable the buttons. The set the inputs pre-fill
 (`inputSeedSet`: last time's matching set, else `lastWorkingSet` — owned by `docs/features/logger.md` "Load entry")
-seeds the stack position or band label, like kg loads. History's Edit Set sheet uses the same styles through
-`FinishedWorkoutEditDraft.entryStyle`, Dumbbell read from the set's `variationKey` (`equipment=dumbbell`), never its
-attributes; its BW± control is an inline BW / Added / Assisted choice with a positive magnitude, the sign from the
-mode (`docs/features/history.md` "Editing a finished workout"). On the custom
+seeds the stack position or band label, like kg loads. The logger's edit card and History's Edit Set sheet take the style
+of the set being edited through `FinishedWorkoutEditDraft.entryStyle`, Dumbbell read from the set's `variationKey`
+(`equipment=dumbbell`), never its attributes or the logger's picker; the sheet's BW± control is an inline BW / Added /
+Assisted choice with a positive magnitude, the sign from the mode (`docs/features/history.md` "Editing a finished
+workout"). On the custom
 exercise screen, the load-type captions read "A pin-selected weight stack — you log the pin position." (stack) and "A
 resistance band, identified by its colour or label." (band) — `Utilities/CustomExerciseInput.swift`.
 Files: `Utilities/LoadMode.swift`, `Utilities/LoadEntryText.swift`, `Views/ActiveWorkoutView.swift`,
