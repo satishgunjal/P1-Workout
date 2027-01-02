@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — wrong-numbers, slice 2: the edit card follows the set it edits, an untouched weight is stored back as it was, and the variation sheet takes the block's heading](#2027-01-02--wrong-numbers-slice-2-the-edit-card-follows-the-set-it-edits-an-untouched-weight-is-stored-back-as-it-was-and-the-variation-sheet-takes-the-blocks-heading)
 - [2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way](#2027-01-02--wrong-numbers-every-figure-is-shown-as-it-is-stored-and-worked-out-one-way)
 - [2027-01-02 — speed-health-coach-tabs, slice 7, the phone fix: a reading that Today is served is recorded once, and a reading that left Health access off is never served](#2027-01-02--speed-health-coach-tabs-slice-7-the-phone-fix-a-reading-that-today-is-served-is-recorded-once-and-a-reading-that-left-health-access-off-is-never-served)
 - [2027-01-02 — speed-health-coach-tabs, slice 6: a shell update creates no tab screen again, and Today no longer redraws itself every second during a workout](#2027-01-02--speed-health-coach-tabs-slice-6-a-shell-update-creates-no-tab-screen-again-and-today-no-longer-redraws-itself-every-second-during-a-workout)
@@ -501,7 +502,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 480 entries -->
+<!-- index: 481 entries -->
+
+---
+
+## 2027-01-02 — wrong-numbers, slice 2: the edit card follows the set it edits, an untouched weight is stored back as it was, and the variation sheet takes the block's heading
+WHY: slice 2 of 6 of the feature "wrong-numbers" (run 20270102-1006-wrong-numbers). The operator's decisions are in the entry "Wrong numbers: every figure is shown as it is stored, and worked out one way", below. That entry is not changed: this log is append-only, so slice 2's facts stand here. Its DECISION (3), the variation sheet takes the "Last time" block's heading, and its KNOWN (1), an Update stores the load read from the shown value, are now built. Built in edeb821. Before:
+- the edit card took its title, caption and control from the variation picker, so a barbell set edited with Dumbbell picked read "Per hand";
+- an Update always stored the load read from the shown value, so 61.25 kg shown as 135 lbs became 61.235 kg when only the reps changed;
+- the variation sheet dated the last workout by its finish time in the phone's zone of now, while the block beside it used the stored day.
+BUILT — SLICE 2 (edeb821): the logger's edit card follows the set it edits, an Update that did not change the weight keeps the stored load, and the variation sheet dates last time with the "Last time" block's own heading.
+- (1) While a set is edited, the entry style comes from that set: its exercise's load kind and load type, and Dumbbell from its own `variationKey`, through `FinishedWorkoutEditDraft.entryStyle`, which History's Edit Set sheet uses too. With no edit open the card follows the picker.
+- (2) `LoggerEditLoad.storedLoad` (`Views/ActiveWorkoutEditLoad.swift`, new) is one pure function. When the value at Update equals the value the card opened with, a kg-bearing set's `externalLoadKg` and mode are stored back exactly. A changed weight, a stack set, a band set and a set with no stored load are worked out from the inputs, as before.
+- (3) The sheet's date line is `LastTimeRecap`'s heading. `recapDateLabel` and `contextDate` are removed.
+- (4) `ActiveWorkoutView.swift` went from 1,774 to 1,770 lines, and its ceiling with it.
+- (5) `docs/features/logger.md` and `docs/features/load-model.md` follow.
+CHOSEN IN THE BUILD: untouched is decided by comparing values, not by tracking touches, so a weight stepped away and back counts as untouched. History's Edit Set sheet tracks touches instead: roadmap (uj), still open.
+THE TESTS: the new unit test class `WrongNumbersEditLoadTests` (5 tests) and the new UI test class `WrongNumbersLoggerUITests` (3 tests). No existing test changed. Two new pictures in `screenshots/wrong-numbers/`. Gate PASS (with warnings). Five plants RED. No schema change. What else is to know: the first capture run of the sheet's test FAILED. The test assumed that the heading was not in the element tree before the sheet opened. It now finds the sheet's line by its place under the sheet's header; app code did not change for it.
+REVIEW: two reviews, no finding in either.
+KNOWN:
+- (1) No test covers that the logger's Update calls the pure function, because the view is not unit-testable. It is roadmap (f996), and a phone check of the feature.
+- (2) Not checked: the second review named, without writing it as a finding, that no test it saw covers discarding a workout while a set is open for editing.
+ALSO RECORDED:
+- (1) Roadmap follow-ups (bn), (f914) and (f763), with (lb) merged into it, are closed by this slice. Item 3 of "NEXT — in order" in `docs/roadmap.md` is not marked built: four slices are still to come.
+- (2) New roadmap follow-up: (f996), KNOWN (1) above. (f997) to (f1000) stay free.
+- (3) Nothing is added to `docs/device-signoff.md` in this slice.
 
 ---
 

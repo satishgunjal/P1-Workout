@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f995)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f996)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f996)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f997)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -40,7 +40,8 @@ design and its own phone test. The labels are notes under "Open follow-ups".
    hidden tabs stop redrawing. **BUILT** (2027-01-01 to 2027-01-02, slices 1 to 6 and slice 7, the phone fix; the last
    code commit 9da065a). The phone test passed on 2027-01-02: all eight checks are signed off in `docs/device-signoff.md`.
    Still open: what a hidden tab does when a set is saved, (f987).
-3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916).
+3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (f914) and (f763) — see
+   "Closed follow-up labels".
 4. **Coach's words match its tools** — (f757), (f902), (wo).
 5. **The tests** — fewer, shorter and faster tests; no change of the app.
 6. **Coach's new sign-in, without a server of the operator's** — it replaces the key server of (p). With it:
@@ -801,19 +802,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 #### 17. Weights in kg and lb: rounding and steps
 
-**Before we go live**
-- (bn) `UnitConversion.formatWeight` / `formatValue` print one decimal place after `toDisplay` rounds kg to quarter
-  steps, so 2.25 kg shows as "2.2" and 1.25 kg as "1.2". Investigate every place it formats a kg value —
-  especially logged loads in the logger and History for a kg user. Owner: `docs/features/logger.md` (display)
-  and the formatter's callers.
-  It is not only the display: `UnitConversion.formatValue` does not round-trip a quarter-kg value (61.25 shows as
-  "61.2"), and the logger's edit path can STORE the rounded figure, 61.2, when it reads its field's text again.
-  History's edit sheet is already guarded: it ignores a field text equal to its own current text, so an untouched load
-  is never read again. (Scored 9 = how often 3 × how bad 3; no data loss.)
-  Noted 2027-01-02: the format and the reading back are done (56ed724, slice 1 of "Wrong numbers"): 61.25 kg prints
-  "61.25", and that text reads back as 61.25. What is left is an untouched Update in the logger's edit card, which
-  still stores the load read from the shown value. It stays open until slice 2. (merged in: (un), 2026-12-31) (found 2026-10-06)
-
 **Soon after**
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`. (found 2026-10-06)
@@ -878,11 +866,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   workout short (score 2 = how often 1 × how bad 2). And `loadSetRows` and `summary` take separate `since` and
   calendar inputs, so a caller could cut the oldest block. Owner: `docs/metrics.md`. (merged in: (f768), (hh),
   2026-12-31) (found 2026-12-18)
-- (f763) FitLog/FitLog/Views/ActiveWorkoutView.swift — The variation sheet's own last-time line ("3 Days Ago · Nov 1", recapDateLabel(contextDate)) still dates the same session by its FINISH in the phone's zone of now, while the "Last time · …" block on the same screen now uses the session's stored day. Before this slice, both used the session's start and finish in the phone's zone of now, so they disagreed only for a session crossing midnight (roadmap (lb), scored 2). Now they also disagree after any time-zone change that moves the finish to another calendar day than the stored day, e.g. block "Last time · Thu · Jul 16" vs sheet "… · Jul 17". Nothing is written. It also leaves decision (1) ("the stored day everywhere a day is shown") unmet on this screen. That may be planned for a later slice of the feature; the feature file is not in the repo, so this review can't tell. (score 6)
-  The older half, from 2026-11-05: for a session that crosses midnight, the block's heading (the session's start) and
-  the sheet's recap (its finish) can show different days (scored 2). The sheet writes a relative date with
-  `RelativeDateTimeFormatter`, capitalized, while the block uses the shared date line (`ActiveWorkoutView`
-  ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`. (merged in: (lb), 2026-12-31) (found 2026-12-18)
 - (f758) No test proves that each screen CALLS the stored-day date line (`docs/features/history.md` "One title formatter on every surface": NO GUARD); a UI test over a seeded workout whose stored day differs from its moment's day would, and needs a new seed while `Utilities/UITestSeed.swift` is at its ceiling; the operator's phone test of 2026-12-18 covers it once (`docs/decisions.md` 2026-12-18, "A workout stands on its stored day, on every screen and in Coach"). Unscored, for the operator. Owner: `docs/features/history.md`. (found 2026-12-18)
 - (zv) FitLog/FitLog/Agent/AgentHealthHistory.swift — After the user changes time zone, Coach's history and the detail screen's 'Last 7 days' strip can pick different days. Coach picks days by the stored `dayKey`; the strip picks them by the stored instant `day` (`$0.day >= from`). Coach's rule is the one the docs now call correct. Separately, Coach's range has no upper bound, so a record keyed a day ahead (written in a zone east of the current one) is listed as well. (score 4)
   The missing upper bound has a second cause (score 2): records dated after today, made when the clock was set forward
@@ -926,10 +909,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 #### 20. Today and the logger
 
-**Before we go live**
-- (f914) The edit card can say "Per hand" for a barbell set: it takes its title from the variation selected,
-  not from the set. (found 2026-12-30, the audits)
-
 **Soon after**
 - (no) A variation changed inside a finished workout, without changing its set count, isn't picked up until Today reappears (the build; scored 6). Another way to reach it since 2026-11-29 (3c94b16, history-edit-finished-workout, slice 7): an edit in History's edit mode. Today's training-load card and today's-routine offer refresh only when a count changes or Today reappears, so a reps-or-weight-only edit of a finished workout may leave them stale until then (a phone check of that feature, `docs/device-signoff.md`).
   The same staleness in Settings, a sheet over Today: after a routine entry's variation is changed there, the due card
@@ -958,6 +937,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   (en), 2026-12-31) (found 2026-10-19)
 - (by) A question for the operator: the rest card hides while a set is being edited (`ActiveWorkoutView` ~:162),
   and no doc says whether that is intended. Owner: `docs/features/logger.md`. (found 2026-10-10)
+- (f996) No test covers that the logger's Update calls `LoggerEditLoad.storedLoad` with the edited set's own load, mode
+  and load kind, because the view is not unit-testable; the feature's phone check tries it. From slice 2 of "Wrong
+  numbers" (edeb821). Unscored, for the operator. Owner: `docs/features/logger.md`. (found 2027-01-02)
 
 #### 21. History and a workout's page
 
@@ -1577,3 +1559,6 @@ Closed — detail in the archive and `docs/decisions.md`; never reused. Closed u
 - (f852) (closed 2027-01-01, 91a2994, trust-fixes slice 8 — the feature it asked for is built, slices 1 to 8 (`docs/decisions.md` 2027-01-01); each slice's entry there names its tests and what no test covers; the feature's phone checks were signed off on 2027-01-01 in `docs/device-signoff.md`; the entry, word for word: The trust-rule feature — four places where a failed action looks like a done one, with the sweep's scored list — was analysed on 2026-12-29 and parked by the operator behind the Coach items; the list stands in the Feature Design session's record of that day. (The record round; unscored, for the operator.) Owner: the operator. (found 2026-12-29))
 - (f962) (closed 2027-01-02, 9da065a, speed-health-coach-tabs slice 7 — a request of Today's that is served by a finished read not recorded yet records that read, once, with no Health read; the operator's word on the doubt was "fix" (`docs/decisions.md` 2027-01-02); proven by the unit tests `SpeedReadinessServedRecordTests`, except that Today asks again when the detail screen closes and that a failed write is tried again, which no test shows; one case is left, (f993); the phone test passed on 2027-01-02; the entry, word for word: FitLog/FitLog/Utilities/ReadinessRefresh.swift — Doubt about decision 9 (a skipped request writes no day record). A read that never writes a record (the detail screen's on appearing, Settings', Coach's) now serves Today's next passive request, so the record Today used to write is not written. Realistic case: in the morning Today reads 'Waiting for last night's data' and records 'waiting'. The user taps the card, the detail screen's own read finds the synced night and shows a verdict. The user goes back to Today within 5 minutes: the card no longer waits, so the request is skipped and the stored record stays 'waiting'. If Today makes no further read before 6 PM, that day is final in 'Last 7 days' and in Coach's history with the wrong outcome (or with no record, when a Coach read came first). Before this slice Today's own read wrote it. Any later Today read before 6 PM repairs it. Nothing already stored is deleted, so data_loss is false. A doubt about an approved decision of the feature speed-health-coach-tabs, for the operator. From the review of slice 3, finding R3-1:R1: no data loss, HOW OFTEN 2 × HOW BAD 5. (score 10) Owner: `docs/features/healthkit.md`. (found 2027-01-01))
 - (f963) (closed 2027-01-02, 9da065a, speed-health-coach-tabs slice 7 — a passive request always reads while the last read left Health access off; the operator's word on the doubt was "fix" (`docs/decisions.md` 2027-01-02); proven by the unit tests `SpeedReadinessServedRecordTests` and the UI tests `SpeedReadinessAccessOnUITests`, except real access turned on in iOS Settings, which no test shows; the phone test passed on 2027-01-02; the entry, word for word: FitLog/FitLog/Utilities/ReadinessFreshness.swift — Doubt about decision 8 (the list of what is never skipped): a last read that left the access state OFF is not on it. The card says 'Health access is off. Turn it on in Settings > ...' and its tap opens iOS Settings. A user who turns access on and comes back within 5 minutes of the last read gets a skipped foreground request, so the card still says access is off although they just fixed it. Settings' Apple Health row also stays 'Off', and that screen has no refresh of its own. Pulling Today down, or waiting out the 5 minutes, fixes it. Before this slice the return to the foreground read at once. A doubt about an approved decision of the feature speed-health-coach-tabs, for the operator. From the review of slice 3, finding R3-1:R2: no data loss, HOW OFTEN 2 × HOW BAD 4. (score 8) Owner: `docs/features/healthkit.md`. (found 2027-01-01))
+- (bn) (closed 2027-01-02, 56ed724 and edeb821, wrong-numbers slices 1 and 2 — the quarter prints exactly and the field's text reads back as its number (slice 1), and an Update that did not change the weight keeps the stored load (slice 2) (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersFormatTests` and `WrongNumbersEditLoadTests`, except that the logger's Update calls the tested function, which no test shows, (f996); the feature's phone check is still to come; the entry, word for word: `UnitConversion.formatWeight` / `formatValue` print one decimal place after `toDisplay` rounds kg to quarter steps, so 2.25 kg shows as "2.2" and 1.25 kg as "1.2". Investigate every place it formats a kg value — especially logged loads in the logger and History for a kg user. Owner: `docs/features/logger.md` (display) and the formatter's callers. It is not only the display: `UnitConversion.formatValue` does not round-trip a quarter-kg value (61.25 shows as "61.2"), and the logger's edit path can STORE the rounded figure, 61.2, when it reads its field's text again. History's edit sheet is already guarded: it ignores a field text equal to its own current text, so an untouched load is never read again. (Scored 9 = how often 3 × how bad 3; no data loss.) Noted 2027-01-02: the format and the reading back are done (56ed724, slice 1 of "Wrong numbers"): 61.25 kg prints "61.25", and that text reads back as 61.25. What is left is an untouched Update in the logger's edit card, which still stores the load read from the shown value. It stays open until slice 2. (merged in: (un), 2026-12-31) (found 2026-10-06))
+- (f914) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the edit card takes its style from the set being edited, not from the variation picker (`docs/decisions.md` 2027-01-02); proven by the UI tests `WrongNumbersLoggerUITests`; the feature's phone check is still to come; the entry, word for word: The edit card can say "Per hand" for a barbell set: it takes its title from the variation selected, not from the set. (found 2026-12-30, the audits))
+- (f763) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the variation sheet's date line is the "Last time" block's heading, from the stored day; (lb), merged into it, is closed with it (`docs/decisions.md` 2027-01-02); proven by the UI test `WrongNumbersLoggerUITests.testVariationSheet_showsTheLastTimeBlocksHeading`; the feature's phone check is still to come; the entry, word for word: FitLog/FitLog/Views/ActiveWorkoutView.swift — The variation sheet's own last-time line ("3 Days Ago · Nov 1", recapDateLabel(contextDate)) still dates the same session by its FINISH in the phone's zone of now, while the "Last time · …" block on the same screen now uses the session's stored day. Before this slice, both used the session's start and finish in the phone's zone of now, so they disagreed only for a session crossing midnight (roadmap (lb), scored 2). Now they also disagree after any time-zone change that moves the finish to another calendar day than the stored day, e.g. block "Last time · Thu · Jul 16" vs sheet "… · Jul 17". Nothing is written. It also leaves decision (1) ("the stored day everywhere a day is shown") unmet on this screen. That may be planned for a later slice of the feature; the feature file is not in the repo, so this review can't tell. (score 6) The older half, from 2026-11-05: for a session that crosses midnight, the block's heading (the session's start) and the sheet's recap (its finish) can show different days (scored 2). The sheet writes a relative date with `RelativeDateTimeFormatter`, capitalized, while the block uses the shared date line (`ActiveWorkoutView` ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`. (merged in: (lb), 2026-12-31) (found 2026-12-18))
