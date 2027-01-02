@@ -273,8 +273,8 @@ final class AgentDomainTests: XCTestCase {
                 name: "get_session_detail", argumentsJSON: "{\"sessionId\":\"\(id.uuidString)\"}"))
 
             let suffix = unit == "lbs" ? "Lbs" : "Kg"
-            let expectedVolume = (UnitConversion.toDisplay(volumeKg, unit: unit) * 10).rounded() / 10
-            let expectedE1RM = (UnitConversion.toDisplay(e1rmKg, unit: unit) * 10).rounded() / 10
+            let expectedVolume = UnitConversion.toDisplay(volumeKg, unit: unit)
+            let expectedE1RM = UnitConversion.toDisplay(e1rmKg, unit: unit)
 
             XCTAssertEqual(out["volume\(suffix)"] as? Double, expectedVolume,
                            "session volume is the repository's figure, converted once")

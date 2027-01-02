@@ -166,9 +166,9 @@ final class AgentBodyWeightToolTests: XCTestCase {
 
     // MARK: - The weight the Analytics weigh-in log shows
 
-    /// R7-1:F1 — a weigh-in of 80.25 kg is shown by the Analytics weigh-in log as "80.2 kg" (`formatWeight` prints with
-    /// "%.1f", an exact tie rounded to even). Coach gives that same number — never 80.3, which `w()`'s half-away-from-zero
-    /// rounding would give — in `entries`, `latest` and `change`, and the difference is taken from it: 80.2 − 82 = −1.8.
+    /// R7-1:F1 — a weigh-in of 80.25 kg is shown by the Analytics weigh-in log as "80.25 kg". Coach gives that same
+    /// number — never 80.2 or 80.3 — in `entries`, `latest` and `change`, and the difference is taken from it, exactly:
+    /// 80.25 − 82 = −1.75, never −1.8.
     func testKgWeighInOnAQuarterStep_isTheNumberTheLogShows() async throws {
         let ctx = try makeContext()
         ctx.insert(BodyweightEntry(weightKg: 82.0, loggedAt: Self.utc("2026-12-05T08:00:00Z")))
@@ -176,21 +176,21 @@ final class AgentBodyWeightToolTests: XCTestCase {
         try ctx.save()
 
         let logText = UnitConversion.formatWeight(80.25, unit: "kg")
-        XCTAssertEqual(logText, "80.2 kg", "the fixture's premise: the log shows 80.2 kg")
+        XCTAssertEqual(logText, "80.25 kg", "the fixture's premise: the log shows 80.25 kg")
         let logNumber = try XCTUnwrap(Double(logText.replacingOccurrences(of: " kg", with: "")), logText)
 
         let out = try await run(ctx, #"{"from":"2026-12-01","to":"2026-12-29"}"#)
         XCTAssertEqual(out["status"] as? String, "data")
         let entries = try XCTUnwrap(out["entries"] as? [[String: Any]], "entries")
-        XCTAssertEqual(entries.first?["weightKg"] as? Double, 80.2, "the newer weigh-in, as the log shows it")
+        XCTAssertEqual(entries.first?["weightKg"] as? Double, 80.25, "the newer weigh-in, as the log shows it")
         XCTAssertEqual(entries.first?["weightKg"] as? Double, logNumber, "exactly the log's number")
         XCTAssertEqual(entries.last?["weightKg"] as? Double, 82.0)
-        XCTAssertEqual(try object(out["latest"], "latest")["weightKg"] as? Double, 80.2)
+        XCTAssertEqual(try object(out["latest"], "latest")["weightKg"] as? Double, 80.25)
 
         let change = try object(out["change"], "change")
-        XCTAssertEqual(change["differenceKg"] as? Double, -1.8, "80.2 − 82.0, from the weights as shown")
-        XCTAssertEqual(try object(change["lowest"], "lowest")["weightKg"] as? Double, 80.2)
-        XCTAssertEqual(try object(change["last"], "last")["weightKg"] as? Double, 80.2)
+        XCTAssertEqual(change["differenceKg"] as? Double, -1.75, "80.25 − 82.0, from the weights as shown")
+        XCTAssertEqual(try object(change["lowest"], "lowest")["weightKg"] as? Double, 80.25)
+        XCTAssertEqual(try object(change["last"], "last")["weightKg"] as? Double, 80.25)
         XCTAssertEqual(try object(change["highest"], "highest")["weightKg"] as? Double, 82.0)
     }
 

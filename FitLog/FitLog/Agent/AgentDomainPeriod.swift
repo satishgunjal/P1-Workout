@@ -77,8 +77,8 @@ struct AgentComparisonFigures {
 
 // MARK: - The change between two periods
 
-/// A difference as the result shows it: a whole number for a count or minutes, an amount (already rounded to one
-/// decimal) for a volume or an average.
+/// A difference as the result shows it: a whole number for a count or minutes, an amount for the total volume (the
+/// exact difference of the two shown figures) or an average (already rounded to one decimal).
 enum AgentDifference {
     case count(Int)
     case amount(Double)

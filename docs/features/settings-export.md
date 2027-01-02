@@ -374,7 +374,7 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   number survives going back to the main screen and a Units change there still converts it once. **Log** is enabled
   for a usable number — the bar's rule: above 0, "." or ",", spaces ignored — and logs it: "80,5" in kg logs 80.5 kg. A
   Units change with a usable typed number converts it to kilograms once, from the unit shown while it was typed, keeps
-  it, and re-shows it in the new unit with the display rounding: "180" typed in lbs reads "81.8" in kg and "180" again
+  it, and re-shows it in the new unit with the display rounding: "180" typed in lbs reads "81.75" in kg and "180" again
   back in lbs, and Log from either unit stores 180 lbs in kilograms (81.6467… kg), never 180 kg. An unusable entry is
   left as typed and Log stays disabled. Typing again replaces the kept number. Its accessibility identifier is
   "bodyWeightField". A failed save toasts "Couldn't save the weigh-in — please try again" and logs the raw error.
@@ -1359,12 +1359,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `onDataReplaced` → NO GUARD (a UI test can't complete a restore or an import in Settings). `BarWeightInput.reexpress`
   → `BarWeightInputTests` pins the helper only; Settings no longer calls it.
 - **The Body Weight field enables Log for a usable number ("80,5" in kg logs 80.5 kg), converts a usable typed number
-  to kilograms once on a unit change and keeps it ("180" typed in lbs reads "81.8" in kg and "180" back in lbs, and Log
+  to kilograms once on a unit change and keeps it ("180" typed in lbs reads "81.75" in kg and "180" back in lbs, and Log
   stores 180 lbs in kilograms, never 180 kg), leaves an unusable entry as typed, replaces the kept number when the user
   types again, and clears after Log** → `BodyWeightFieldTests` (`testOpens_empty_inTheSavedUnit_andLogIsOff`,
   `testComma_enablesLog_andLogs80Point5Kg`,
   `testUnusableEntries_cannotLog_andAUnitChangeLeavesThemAsTyped`,
-  `testTyped180Lbs_unitChanges_show81Point8Then180_andLogStoresExactly180Lbs`,
+  `testTyped180Lbs_unitChanges_show81Point75Then180_andLogStoresExactly180Lbs`,
   `testTypingAgainAfterAUnitChange_replacesTheKeptNumber`, `testAfterLog_theFieldIsEmpty_andLogIsOff`). On screen →
   `BodyWeightFieldUITests.testTyped180Lbs_unitChangeToKg_logStores180Lbs` (it records the unit and puts it back through
   Settings itself; each unit change goes back to the main screen's Units menu and into Body Weight again, so it also

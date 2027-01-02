@@ -176,7 +176,8 @@ final class AgentToolSessionFiguresTests: XCTestCase {
     // MARK: - P19 one best set per variation
 
     /// Bench Press flat barbell 100 kg × 5 and incline dumbbell 40 kg × 8: two entries, one per variation, each with
-    /// its own key, label, best set and e1RM, in label order — never one Bench Press entry.
+    /// its own key, label, best set and e1RM (116.75 and 50.75, the screens' quarter steps), in label order — never one
+    /// Bench Press entry.
     func testBestSets_onePerVariation_notPerExercise() async throws {
         let ctx = try makeContext()
         let session = workout(ctx, seconds: 3000)
@@ -190,7 +191,7 @@ final class AgentToolSessionFiguresTests: XCTestCase {
         let notedOne = try notedSummary(noted)
         let results = [("get_session_detail", detail, decode(detail)), ("get_noted_sessions", noted, notedOne)]
         // "Flat" sorts before "Incline", so the flat barbell entry comes first.
-        let expected = [(set: flat, key: flatKey), (set: incline, key: inclineKey)]
+        let expected = [(set: flat, key: flatKey, e1RMKg: 116.75), (set: incline, key: inclineKey, e1RMKg: 50.75)]
 
         for (tool, raw, summary) in results {
             XCTAssertFalse(raw.contains("topSetsPerExercise"), "\(tool): the per-exercise key is gone")
@@ -205,9 +206,9 @@ final class AgentToolSessionFiguresTests: XCTestCase {
                 XCTAssertEqual(entry["bestSet"] as? String,
                                SetFormatting.notationWithUnit(for: want.set, displayUnit: "kg"), tool)
                 let e1RM = try XCTUnwrap(repo.e1RM(for: want.set), "\(tool): e1RM applies to a loaded lift")
-                XCTAssertEqual(entry["e1RMKg"] as? Double,
-                               (UnitConversion.toDisplay(e1RM, unit: "kg") * 10).rounded() / 10,
-                               "\(tool): the repository's e1RM, converted and rounded as the tool does")
+                XCTAssertEqual(entry["e1RMKg"] as? Double, UnitConversion.toDisplay(e1RM, unit: "kg"),
+                               "\(tool): the repository's e1RM, through toDisplay and nothing else")
+                XCTAssertEqual(entry["e1RMKg"] as? Double, want.e1RMKg, "\(tool): \(want.key)")
             }
             let keys = entries.compactMap { $0["variationKey"] as? String }
             let labels = entries.compactMap { $0["label"] as? String }

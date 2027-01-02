@@ -178,7 +178,10 @@ toward volume"; "Load" and "BW = bodyweight · + added · − assisted"; "Stack 
 Edit Set sheet (`Views/SessionDetailSetSheet.swift`, `docs/features/history.md` "Editing a finished workout") call.
 The same sheet writes through this logger's executor, `LoggerSetWriteExecutor.make(_:for: .update)`, so the
 `-uitestFailFirstSetUpdate` seam (see "Failures") fails its first Update too. The live input echo for
-bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default — the
+bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The weight field's text is
+`UnitConversion.formatValue` of the display figure, and a value on the display grid — quarter kilograms, half pounds —
+prints exactly ("60.25"), so reading the text back changes nothing and Log Set stores the number the field shows
+(guarded by `WrongNumbersFormatTests`: the format, and that every grid value's text reads back). The smart default — the
 load and reps the input card pre-fills (CLAUDE.md architecture #5) — is last time's matching set, the set the
 "Last time" block highlights: the (N+1)th working set of the last finished session of the variation
 (`WorkoutRepository.previousWorkoutSets`), N being this session's working sets of the variation. It follows last time
@@ -434,7 +437,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp), closed 2026-12-31, see `docs/archive/roadmap-closed.md`
-- `UnitConversion.formatWeight` shows one decimal after quarter-kg rounding (2.25 kg as "2.2"). → roadmap: (bn)
+- In the edit card an Update stores the load read from the shown value even when the weight was not touched, so 61.25 kg
+  shown as 135 lbs becomes 61.235 kg. → roadmap: (bn)
 
 ## History
 

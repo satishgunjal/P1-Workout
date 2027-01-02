@@ -3,7 +3,7 @@ import Foundation
 /// The domain values of `get_body_weight` (docs/features/agent-layer.md "Read tools"): the user's weigh-ins as Coach
 /// reads them. They obey every rule of `AgentDomain.swift`: plain values, and NO arithmetic — every weight is converted
 /// into the display unit by the registry (`AgentToolRegistry+BodyWeight.swift`, as the number the Analytics weigh-in log
-/// shows — `shownWeighInWeight`), and the difference is taken and rounded there; these types only carry the figures and name their keys for the unit.
+/// shows — `shownWeighInWeight`), and the difference is taken there; these types only carry the figures and name their keys for the unit.
 
 /// One weigh-in as the result lists it (`latest`, and each of `entries`): its `id` (for the weigh-in delete only,
 /// never shown), its weight under the unit-named key (`weightKg` / `weightLbs`), its `date` (yyyy-MM-dd, the phone's
@@ -30,8 +30,8 @@ struct AgentWeighInPoint {
 }
 
 /// The `change` of a period holding two weigh-ins or more: the oldest (`first`) and the newest (`last`) weigh-in, the
-/// difference last minus first (`differenceKg` / `differenceLbs`, already taken from the two weights as shown and
-/// rounded to one decimal), and the `lowest` and the `highest` (on equal weights, the earlier weigh-in).
+/// difference last minus first (`differenceKg` / `differenceLbs`, already taken from the two weights as shown, exactly),
+/// and the `lowest` and the `highest` (on equal weights, the earlier weigh-in).
 struct AgentWeightChange {
     let first: AgentWeighInPoint
     let last: AgentWeighInPoint

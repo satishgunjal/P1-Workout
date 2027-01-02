@@ -118,9 +118,9 @@ final class AgentRecordsTests: XCTestCase {
         XCTAssertEqual(period["to"] as? String, "2026-12-20")
 
         let list = try XCTUnwrap(out["newRecords"] as? [[String: Any]])
-        // 110 × (1 + 5/30) = 128.33… kg, shown through the registry's w(): the nearest 0.25 (128.25), one decimal.
+        // 110 × (1 + 5/30) = 128.33… kg, shown through the registry's w(): the nearest 0.25, 128.25.
         let expected: [(kind: String, valueKg: Double, date: String)] = [
-            ("bestE1RM", 128.3, "2026-12-15"), ("heaviestLoad", 110, "2026-12-15"),
+            ("bestE1RM", 128.25, "2026-12-15"), ("heaviestLoad", 110, "2026-12-15"),
             ("bestVolume", 550, "2026-12-15"), ("heaviestLoad", 105, "2026-12-10"),
         ]
         XCTAssertEqual(list.count, expected.count)

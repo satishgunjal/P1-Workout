@@ -21,11 +21,18 @@ enum UnitConversion {
         return "\(formatValue(display)) \(unit)"
     }
 
+    /// The text of a display value: rounded to two decimals, half away from zero, with no trailing zero and no decimal
+    /// point on a whole result — "61", "61.5", "61.25", and 61.999 is "62". Always a plain ".", never localized, never
+    /// grouped, never "-0". The text of a value on the quarter-kilogram or half-pound grid reads back as exactly that
+    /// value.
     static func formatValue(_ value: Double) -> String {
-        if value == value.rounded() {
-            return "\(Int(value))"
+        // A whole value is exact already; multiplying a huge one could push it past what `Int` holds.
+        let rounded = value == value.rounded() ? value : (value * 100).rounded() / 100
+        if rounded == rounded.rounded() {
+            return "\(Int(rounded))"
         }
-        return String(format: "%.1f", value)
+        let text = String(format: "%.2f", rounded)
+        return text.hasSuffix("0") ? String(text.dropLast()) : text
     }
 
     static func stepperIncrement(_ kg: Double, unit: String) -> Double {

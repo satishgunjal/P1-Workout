@@ -121,7 +121,7 @@ final class FinishedWorkoutEditDraftTests: XCTestCase {
 
         var kg = barbell61(unit: "kg")
         XCTAssertEqual(kg.weightStep, 0.25)
-        XCTAssertEqual(kg.weightText, "61.2")
+        XCTAssertEqual(kg.weightText, "61.25")
         kg.setWeightText(kg.weightText)
         XCTAssertFalse(kg.loadTouched, "the field's own text changes nothing")
         XCTAssertEqual(kg.storedFields().externalLoadKg, 61.2)

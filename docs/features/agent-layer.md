@@ -792,10 +792,13 @@ the end of this paragraph; the fourteenth, `resolve_routine`, names routines and
 `calculate` also returns `error` for a malformed call (an unknown operation, an input that is no number, too many
 values, a wrong unit), and `find_workouts` for a `position` that is no whole number of 1 or more. In
 those eleven tools every weight is in the display unit (one conversion point, `w(_:)`, through
-`DisplayUnitProviding` — with two exceptions, below: the session summary's density is `UnitConversion.toDisplay`
-without `w(_:)`'s rounding, and a body weight — a weigh-in's weight in `get_body_weight` and the session summary's
-stored body weight — is the number the Analytics weigh-in log shows), each result carries `unit`, and weight fields
-are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total (tie-broken by id).
+`DisplayUnitProviding`: it is `UnitConversion.toDisplay` in the display unit with no further rounding, so a tool's
+weight is the very number the screens print for the same kilograms — 61.25 kg is 61.25 in both; the session summary's
+density and a body weight are the same rule's numbers, a body weight read through `shownWeighInWeight`, below, which
+gives the number `w(_:)` gives), each result carries `unit`, and weight fields are unit-suffixed. Only an average and the
+difference of two averages are rounded further, to one decimal. Guarded by `WrongNumbersCoachFiguresTests`
+(`testToolWeights_equalTheScreensNumber_kgAndLbs`, `testSessionDetail_e1RM_100KgTimes5_is116Point75`) and
+`AgentDomainTests.testToolFigures_matchTheRepository_inBothUnits`. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`. Orderings are total (tie-broken by id).
 **`calculate` is the exception** to the domain-value, display-unit and `unit` rules: it is a pure function in
 `Agent/AgentCalculator.swift` with no domain type, rendering the same sorted-key envelope itself. Its numbers are the
 ones the call passed, never a weight read from the store. Its `convert` result is in the call's `toUnit`, which may
@@ -839,14 +842,17 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
     `trainedMinutes`, total volume, `volumeIsPartial`, `excludedSetCount` and `averagesPerWorkout`; with no workout in
     it every figure is 0, the volume average present as 0) and `change`: for `sessionCount`, `workingSetCount`,
     `trainedMinutes`, the total volume and each average, `{difference, percent}`. `difference` is the first period's
-    figure minus the second's, from the two figures AS SHOWN (a whole number for counts and minutes; volumes and
-    averages rounded to one decimal); `percent` is that difference as a whole-number percentage of the SECOND
+    figure minus the second's, from the two figures AS SHOWN (a whole number for counts and minutes; the total volume's
+    the exact difference of the two shown totals, rounded no further — 100.25 against 100 is 0.25; an average's rounded
+    to one decimal, as the averages are); `percent` is that difference as a whole-number percentage of the SECOND
     period's shown figure, rounded half away from zero, left out when that figure is 0. The total-volume and
     average-volume entries are left out when either period's volume is partial. With no workout in the FIRST period
     the result is `empty`, as without a second period. The description tells the model to repeat every difference,
     percent and average as given and never work one out, and that an absent change could not be worked out.
   Built in `Agent/AgentToolRegistry+Summary.swift`; the values are in `Agent/AgentDomainPeriod.swift`. Guarded by
-  `AgentPeriodSummaryTests`, `AgentPeriodFiguresTests` (P14–P16) and the summary golden in `AgentToolGoldenTests`.
+  `AgentPeriodSummaryTests`, `AgentPeriodFiguresTests` (P14–P16),
+  `WrongNumbersCoachFiguresTests.testTotalVolumeDifference_keepsTheQuarter_averagesKeepOneDecimal` and the summary golden
+  in `AgentToolGoldenTests`.
 - `get_noted_sessions(range | from+to, limit)` — finished sessions with a note in the period, newest first, hard cap
   20 with the true total (a capped list carries `truncated` and `note`, "Showing the {n} most recent of {total} noted
   sessions (hard cap 20). Ask for an earlier period to see older ones."): notes, volume, duration, density, average
@@ -875,10 +881,9 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
     decimal; absent when no working set has an RIR.
   - `bodyweightKg`/`bodyweightLbs` — the body weight the workout stored when it started (`WorkoutSession.bodyweightKg`,
     the one inside a pull-up's or a dip's volume), as the number the Analytics weigh-in log shows — the very helper
-    `get_body_weight` uses for a weigh-in's weight (`shownWeighInWeight`, below), NOT `w(_:)` — so one stored value
-    gives one number in both tools (80.25 kg: 80.2 in each); absent — never 0, never null — when the workout stored
-    none. Every other figure of the summary stays on `w(_:)` (density as above). `get_session_detail`'s description
-    says what it is. Guarded by `AgentToolSessionBodyweightTests` (P28;
+    `get_body_weight` uses for a weigh-in's weight (`shownWeighInWeight`, below) — so one stored value gives one number
+    in both tools (80.25 kg is 80.25 in each); absent — never 0, never null — when the workout stored none.
+    `get_session_detail`'s description says what it is. Guarded by `AgentToolSessionBodyweightTests` (P28;
     `testSessionBodyweight_isTheNumberGetBodyWeightGives` the one number) and the goldens in `AgentToolGoldenTests`.
   Guarded by `AgentToolSessionFiguresTests` (P17 `testDensity_isTheAnalyticsFigure_inKgAndLbs`,
   `testDensity_shorterThan60Seconds_isAbsent`; P18 `testAverageRIR_leavesOutMissing`, `testAverageRIR_noRIR_isAbsent`;
@@ -947,8 +952,8 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   every tool here. Only weigh-ins whose `weightKg` is above 0 count (as the Analytics weigh-in log); they are ordered
   newest first by `loggedAt`, then by id. A weigh-in is `{id, weightKg|weightLbs, date, time}`: the weight exactly
   the number the Analytics weigh-in log shows for it — `UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit:))`,
-  the number part of `formatWeight`, read back as a number (`shownWeighInWeight`), NOT `w(_:)`, whose rounding of a kg
-  value on a .25 step differs (80.25 kg: the log and Coach say 80.2, `w(_:)` would give 80.3); every weight of `latest`,
+  the number part of `formatWeight`, read back as a number (`shownWeighInWeight`; 80.25 kg is 80.25 in the log and in
+  Coach, the number `w(_:)` gives too); every weight of `latest`,
   `entries` and `change` is this one, `date` the yyyy-MM-dd day of `loggedAt` in the registry's calendar's zone (the phone's day), `time` the short
   time of day (a `DateFormatter` with no date and the short time style, in the calendar's zone and locale). Every
   result carries `unit`. **The period is optional**, read and refused exactly as the period tools read it
@@ -959,7 +964,7 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   `entriesNote` is exactly "Showing the 60 most recent of {n} weigh-ins. Ask for a shorter period to see the others."
   ({n} the true count). With two weigh-ins or more in the period it also carries `change`: `first` and `last` (the
   oldest and the newest of the period, each `{weightKg|weightLbs, date}`), `differenceKg`/`differenceLbs` — the last
-  weight minus the first, from the two weights AS SHOWN, rounded to one decimal — and `lowest` and `highest` (each
+  weight minus the first, the exact difference of the two weights AS SHOWN (82 then 80.25 is −1.75) — and `lowest` and `highest` (each
   `{weight, date}`, compared as shown; on equal weights the earlier weigh-in). With one weigh-in there is no `change`.
   No weigh-in above 0 at all → `empty`, exactly "No weigh-ins logged yet." (with or without a period); weigh-ins but
   none in the period → `empty`, exactly "No weigh-ins in this period.", still carrying `latest` and `unit` (the
@@ -968,7 +973,8 @@ value `AgentFoundWorkout` (`Agent/AgentDomainFoundWorkout.swift`).
   work out a difference or an average or call a trend good or bad, that an entry's `id` is for the weigh-in delete
   only and never shown, and that a weigh-in is the user's own entry, not an Apple Health figure. Built in
   `Agent/AgentToolRegistry+BodyWeight.swift`; the values are in `Agent/AgentBodyWeight.swift`. Guarded by
-  `AgentBodyWeightToolTests` (P27; `testKgWeighInOnAQuarterStep_isTheNumberTheLogShows` the log's number).
+  `AgentBodyWeightToolTests` (P27; `testKgWeighInOnAQuarterStep_isTheNumberTheLogShows` the log's number and the
+  exact difference).
 - `calculate(operation, a, b, percent, value, from, to, values, fromUnit, toUnit)` — arithmetic done by the app, so
   the model never works a figure out itself. `operation` is one of nine: `add`, `subtract` (a minus b), `multiply`,
   `divide` (a divided by b), each of two numbers `a` and `b`; `percent_of` (`percent` × `value` ÷ 100);

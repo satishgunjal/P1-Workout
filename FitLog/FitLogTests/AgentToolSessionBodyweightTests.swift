@@ -105,8 +105,8 @@ final class AgentToolSessionBodyweightTests: XCTestCase {
     // MARK: - One stored value, one number in both tools
 
     /// R7-2:F1 — a workout stores the latest weigh-in's kilograms (AN3), so a weigh-in of 80.25 kg (the log shows
-    /// "80.2 kg") and the workout that stored it must give ONE number: the summary's `bodyweightKg` is 80.2 — never
-    /// `w()`'s 80.3 — and equals `get_body_weight`'s `latest.weightKg` for that weigh-in.
+    /// "80.25 kg") and the workout that stored it must give ONE number: the summary's `bodyweightKg` is 80.25 and equals
+    /// `get_body_weight`'s `latest.weightKg` for that weigh-in.
     func testSessionBodyweight_isTheNumberGetBodyWeightGives() async throws {
         let ctx = try makeContext()
         let session = workout(ctx, daysAgo: 2, bodyweightKg: 80.25, note: nil)
@@ -114,7 +114,7 @@ final class AgentToolSessionBodyweightTests: XCTestCase {
         try ctx.save()
 
         let summary = try await detail(ctx, session, unit: "kg")
-        XCTAssertEqual(summary["bodyweightKg"] as? Double, 80.2, "the number the Analytics log shows")
+        XCTAssertEqual(summary["bodyweightKg"] as? Double, 80.25, "the number the Analytics log shows")
 
         let raw = try await registry(ctx, unit: "kg").execute(name: "get_body_weight", argumentsJSON: "{}")
         let weighIns = decode(raw)

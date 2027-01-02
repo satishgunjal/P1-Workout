@@ -69,23 +69,23 @@ final class BodyWeightFieldTests: XCTestCase {
 
     // MARK: - Unit changes with a usable number
 
-    /// 180 typed in lbs is 81.6467… kg: kg shows "81.8", lbs shows "180" again, and Log stores 180 lbs in kilograms
+    /// 180 typed in lbs is 81.6467… kg: kg shows "81.75", lbs shows "180" again, and Log stores 180 lbs in kilograms
     /// from either unit — never 180 kg.
-    func testTyped180Lbs_unitChanges_show81Point8Then180_andLogStoresExactly180Lbs() {
+    func testTyped180Lbs_unitChanges_show81Point75Then180_andLogStoresExactly180Lbs() {
         let oneEighty = UnitConversion.fromDisplay(180, unit: "lbs")
 
         // (a) the field writes its own text back; the unit goes round.
         var a = field(unit: "lbs", typed: "180")
         XCTAssertTrue(a.canLog)
         a.unitChanged(to: "kg")
-        XCTAssertEqual(a.text, "81.8")
+        XCTAssertEqual(a.text, "81.75")
         XCTAssertEqual(a.unit, "kg")
         XCTAssertTrue(a.canLog)
         a.userTyped(a.text)
         a.unitChanged(to: "lbs")
-        XCTAssertEqual(a.text, "180", "re-shown from the kept kilograms, not from the 81.8 on screen")
+        XCTAssertEqual(a.text, "180", "re-shown from the kept kilograms, not from the 81.75 on screen")
         a.unitChanged(to: "kg")
-        XCTAssertEqual(a.text, "81.8")
+        XCTAssertEqual(a.text, "81.75")
         XCTAssertEqual(a.takeKilogramsToLog(), oneEighty)
 
         // (b) back in lbs before Log.

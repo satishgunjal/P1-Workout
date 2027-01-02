@@ -6,9 +6,8 @@ import SwiftData
 // docs/features/agent-layer.md "Read tools". The user's weigh-ins (`BodyweightEntry`) — only those above 0 count, as in
 // the Analytics weigh-in log. A weigh-in's day is the day of its `loggedAt` in the registry's calendar's zone (the
 // phone's day); its weight is the number the Analytics weigh-in log shows for it (`shownWeighInWeight`, the number part
-// of `UnitConversion.formatWeight`) — not `w()`, whose half-away-from-zero rounding of a kg value on a .25 step (80.25)
-// gives 80.3 where the log, printing with "%.1f", shows 80.2. The difference is taken from the two weights AS SHOWN and
-// rounded to one decimal; nothing else is computed. Read under the workout consent, like every tool of this registry.
+// of `UnitConversion.formatWeight`): 80.25 kg is 80.25 in both. The difference is taken from the two weights AS SHOWN,
+// exactly; nothing else is computed. Read under the workout consent, like every tool of this registry.
 extension AgentToolRegistry {
 
     /// `get_body_weight`: `empty` "No weigh-ins logged yet." when no weigh-in above 0 exists (with or without a
@@ -62,8 +61,8 @@ extension AgentToolRegistry {
     }
 
     /// The `change` of a period's weigh-ins (given newest first): nil for fewer than two. `first` is the oldest, `last`
-    /// the newest; the difference is last minus first, from the two weights as shown, rounded to one decimal; `lowest`
-    /// and `highest` compare the weights as shown, the earlier weigh-in winning a tie.
+    /// the newest; the difference is last minus first, from the two weights as shown, rounded no further; `lowest` and
+    /// `highest` compare the weights as shown, the earlier weigh-in winning a tie.
     private func weightChange(newestFirst entries: [BodyweightEntry]) -> AgentWeightChange? {
         guard entries.count >= 2, let newest = entries.first, let oldest = entries.last else { return nil }
         let oldestFirst = entries.reversed().map { point($0) }
@@ -74,7 +73,7 @@ extension AgentToolRegistry {
             if candidate.weight > highest.weight { highest = candidate }
         }
         let first = point(oldest), last = point(newest)
-        return AgentWeightChange(first: first, last: last, difference: round1(last.weight - first.weight),
+        return AgentWeightChange(first: first, last: last, difference: last.weight - first.weight,
                                  lowest: lowest, highest: highest)
     }
 
@@ -97,7 +96,8 @@ extension AgentToolRegistry {
     /// Coach never names a weigh-in differently from the log. The session summary's body weight (`sessionSummary`,
     /// `bodyweightKg`/`bodyweightLbs`) goes through here too — a workout stores the latest weigh-in's kilograms — so one
     /// stored value always gives one number in both tools. Internal, not private, for that reason. `formatValue` always
-    /// writes a plain decimal number; `w()` stands in only to avoid a force-unwrap.
+    /// writes a plain decimal number that reads back exactly, so this is the number `w()` gives for the same kilograms;
+    /// `w()` stands in only to avoid a force-unwrap.
     func shownWeighInWeight(_ kg: Double) -> Double {
         let shown = UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: unit.token))
         return Double(shown) ?? w(kg)

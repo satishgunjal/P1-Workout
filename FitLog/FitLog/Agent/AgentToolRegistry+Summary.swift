@@ -28,8 +28,8 @@ struct AgentPeriodTally {
 // docs/features/agent-layer.md "Read tools". Every figure is read from ONE set of workouts per period — those
 // `WorkoutPeriod` holds for the period's days — and their WORKING sets, fetched once. Weights convert through `w()`,
 // exactly as every read-tool weight does; an average is the figure AS SHOWN divided by the session count, rounded to
-// one decimal; a difference is taken from the two figures as shown, and its percent of the second period's shown
-// figure. The estimated one-rep max is in none of them.
+// one decimal; a difference is taken from the two figures as shown — exact for the total volume, rounded to one decimal
+// for an average — and its percent of the second period's shown figure. The estimated one-rep max is in none of them.
 extension AgentToolRegistry {
 
     /// The phone's day of now — the registry's clock, in its calendar's zone.
@@ -210,15 +210,15 @@ extension AgentToolRegistry {
         let volumesComparable = !first.volumeIsPartial && !second.volumeIsPartial
         var averageVolume: AgentFigureChange?
         if volumesComparable, let a = firstAverages.volume, let b = secondAverages.volume {
-            averageVolume = amountChange(a, b)
+            averageVolume = averageChange(a, b)
         }
         return AgentPeriodChange(
             sessionCount: countChange(first.sessionCount, second.sessionCount),
             workingSetCount: countChange(first.workingSetCount, second.workingSetCount),
             trainedMinutes: countChange(first.trainedMinutes, second.trainedMinutes),
-            totalVolume: volumesComparable ? amountChange(w(first.volumeKg), w(second.volumeKg)) : nil,
-            averageWorkingSets: amountChange(firstAverages.workingSets, secondAverages.workingSets),
-            averageMinutes: amountChange(firstAverages.minutes, secondAverages.minutes),
+            totalVolume: volumesComparable ? volumeChange(w(first.volumeKg), w(second.volumeKg)) : nil,
+            averageWorkingSets: averageChange(firstAverages.workingSets, secondAverages.workingSets),
+            averageMinutes: averageChange(firstAverages.minutes, secondAverages.minutes),
             averageVolume: averageVolume)
     }
 
@@ -229,9 +229,16 @@ extension AgentToolRegistry {
                                  percent: percent(Double(difference), of: Double(second)))
     }
 
-    /// An amount's change: the difference rounded to one decimal (no float noise; never −0) and its percent of
+    /// The total volume's change: the exact difference of the two shown figures, rounded no further, and its percent of
     /// `second`.
-    private func amountChange(_ first: Double, _ second: Double) -> AgentFigureChange {
+    private func volumeChange(_ first: Double, _ second: Double) -> AgentFigureChange {
+        let difference = first - second
+        return AgentFigureChange(difference: .amount(difference), percent: percent(difference, of: second))
+    }
+
+    /// An average's change: the difference rounded to one decimal, as the averages are (no float noise; never −0), and
+    /// its percent of `second`.
+    private func averageChange(_ first: Double, _ second: Double) -> AgentFigureChange {
         let rounded = round1(first - second)
         let difference = rounded == 0 ? 0 : rounded
         return AgentFigureChange(difference: .amount(difference), percent: percent(difference, of: second))

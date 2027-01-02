@@ -84,10 +84,11 @@ struct AgentToolRegistry: ToolExecutor {
     /// The same unit as the value the DOMAIN TYPES are encoded with (Build 5). One object so a tool can
     /// never hand-write `"volumeKg"` and be wrong for an lbs user.
     var unit: AgentUnit { AgentUnit(token: displayUnit) }
-    /// **THE ONE CONVERSION POINT** (Build I, kept by Build 5). Internal kg → the user's display unit,
-    /// rounded for JSON. Domain values are built from figures that have already been through here, which
-    /// is why nothing in `AgentDomain.swift` converts.
-    func w(_ kg: Double) -> Double { round1(UnitConversion.toDisplay(kg, unit: displayUnit)) }
+    /// **THE ONE CONVERSION POINT** (Build I, kept by Build 5). Internal kg → the user's display unit, by the
+    /// screens' own rule (`UnitConversion.toDisplay`) and rounded no further, so a tool's weight is the number the
+    /// screens print for the same kilograms. Domain values are built from figures that have already been through
+    /// here, which is why nothing in `AgentDomain.swift` converts.
+    func w(_ kg: Double) -> Double { UnitConversion.toDisplay(kg, unit: displayUnit) }
 
     /// A set's notation WITH an explicit unit token on its weight, e.g. "132.5 lbs × 8", "+25 lbs × 6",
     /// "−20 lbs × 6". Weightless notations are unchanged: "BW × 8" (bodyweight has no added weight),
@@ -465,7 +466,7 @@ struct AgentToolRegistry: ToolExecutor {
             exerciseNotes: try exerciseNotes(sessionID: sid),
             bestSets: bestSetsPerVariation(workingSets: workingSets),
             // The body weight the workout stored when it started; absent when it stored none — never a 0. Through the
-            // weigh-in helper, not `w()`, so it is the very number `get_body_weight` and the Analytics log give for it.
+            // weigh-in helper `get_body_weight` uses, which gives the same number as `w()` for the same kilograms.
             bodyweight: session.bodyweightKg.map { shownWeighInWeight($0) })
     }
 

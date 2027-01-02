@@ -1,8 +1,8 @@
 import XCTest
 
 /// The Body Weight field on screen (docs/features/settings-export.md, "The Settings screen"): 180 typed with
-/// lbs shown reads "81.8" in kg and "180" back in lbs, and Log stores 180 lbs in kilograms — the "Last logged" line
-/// reads "81.8 kg" in kg and "180 lbs" in lbs, never "180 kg". Not a screenshot test.
+/// lbs shown reads "81.75" in kg and "180" back in lbs, and Log stores 180 lbs in kilograms — the "Last logged" line
+/// reads "81.75 kg" in kg and "180 lbs" in lbs, never "180 kg". Not a screenshot test.
 ///
 /// The field is on the Body Weight screen and the Units menu on the main screen, so each unit change goes back to the
 /// main screen, picks the unit from the Units row's menu, and opens Body Weight again; the typed number is held by
@@ -57,20 +57,20 @@ final class BodyWeightFieldUITests: XCTestCase {
 
         // 5. Unit changes re-show the same weight.
         changeUnit(to: "kg")
-        XCTAssertEqual(field.value as? String, "81.8", "180 lbs reads 81.8 in kg")
+        XCTAssertEqual(field.value as? String, "81.75", "180 lbs reads 81.75 in kg")
         changeUnit(to: "lbs")
         XCTAssertEqual(field.value as? String, "180", "back in lbs it reads 180")
         changeUnit(to: "kg")
-        XCTAssertEqual(field.value as? String, "81.8", "kg again reads 81.8")
+        XCTAssertEqual(field.value as? String, "81.75", "kg again reads 81.75")
 
         // 6. Log from kg.
-        let loggedInKg = NSPredicate(format: "label BEGINSWITH %@", "Last logged: 81.8 kg · ")
+        let loggedInKg = NSPredicate(format: "label BEGINSWITH %@", "Last logged: 81.75 kg · ")
         let loggedLine = app.staticTexts.matching(loggedInKg).firstMatch
-        XCTAssertFalse(loggedLine.exists, "no 81.8 kg weigh-in is logged yet")
+        XCTAssertFalse(loggedLine.exists, "no 81.75 kg weigh-in is logged yet")
         log.tap()
 
-        // 7. The line reads 81.8 kg; the field is empty and Log is off.
-        XCTAssertTrue(loggedLine.appears(within: UITestWait.element), "Last logged reads 81.8 kg")
+        // 7. The line reads 81.75 kg; the field is empty and Log is off.
+        XCTAssertTrue(loggedLine.appears(within: UITestWait.element), "Last logged reads 81.75 kg")
         let after = (field.value as? String) ?? ""
         XCTAssertTrue(after.isEmpty || after == field.placeholderValue, "the field no longer holds a number: '\(after)'")
         XCTAssertFalse(log.isEnabled, "Log is off after logging")
