@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — wrong-numbers, slice 5: a day's volume weighs each workout with its own body weight, each Progress series and each Stats list is read once per draw, and the Progress lines are straight](#2027-01-02--wrong-numbers-slice-5-a-days-volume-weighs-each-workout-with-its-own-body-weight-each-progress-series-and-each-stats-list-is-read-once-per-draw-and-the-progress-lines-are-straight)
 - [2027-01-02 — wrong-numbers, slice 4: sets of a bodyweight exercise stored without a load are repaired, once at the app's start and after every restore](#2027-01-02--wrong-numbers-slice-4-sets-of-a-bodyweight-exercise-stored-without-a-load-are-repaired-once-at-the-apps-start-and-after-every-restore)
 - [2027-01-02 — wrong-numbers, slice 3: a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card and in the store](#2027-01-02--wrong-numbers-slice-3-a-load-coach-leaves-out-on-a-bodyweight-exercise-is-a-bodyweight-set-on-the-card-and-in-the-store)
 - [2027-01-02 — wrong-numbers, slice 2: the edit card follows the set it edits, an untouched weight is stored back as it was, and the variation sheet takes the block's heading](#2027-01-02--wrong-numbers-slice-2-the-edit-card-follows-the-set-it-edits-an-untouched-weight-is-stored-back-as-it-was-and-the-variation-sheet-takes-the-blocks-heading)
@@ -504,7 +505,36 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 483 entries -->
+<!-- index: 484 entries -->
+
+---
+
+## 2027-01-02 — wrong-numbers, slice 5: a day's volume weighs each workout with its own body weight, each Progress series and each Stats list is read once per draw, and the Progress lines are straight
+WHY: slice 5 of 6 of the feature "wrong-numbers" (run 20270102-1006-wrong-numbers). The operator's decisions are in the entry "Wrong numbers: every figure is shown as it is stored, and worked out one way", below. That entry is not changed: this log is append-only, so slice 5's facts stand here. One of the faults its WHY names, a day's volume weighed with another workout's body weight, is now fixed. Built in 89782f4. Before:
+- Progress and Coach's `get_variation_trend` weighed a whole day with one workout's body weight, also when two workouts of that day had stored different ones;
+- a Progress row and the detail read the same series several times per draw, and Stats read two of its lists twice;
+- the Progress lines were smoothed curves, which could bulge past the real points.
+BUILT — SLICE 5 (89782f4): Progress's volume for a day weighs each set with its own workout's body weight, each Progress row and detail reads one series per draw, each Stats list is read once per draw, and the Progress lines are straight.
+- (1) `WorkoutRepository.progressSeries`, volume: each set is weighed with the body weight its OWN workout stored. Two workouts of one day at 80 and 81 kg, ten bodyweight pull-ups each, give 1,610; before, the whole day was weighed with one workout's body weight (1,600 or 1,620). A set that can't be weighed adds nothing. Progress's detail (volume chart, readout, chip) and Coach's `get_variation_trend` with the volume metric read it.
+- (2) A Progress row and the detail each read `progressSeries` once per draw. The current value (the last point) and the delta (the last point minus the first, nil under two points) are two pure functions, `ProgressUI.currentValue(of:)` and `ProgressUI.delta(of:)`; `WorkoutRepository.windowDelta` and `currentValue` are removed. A bodyweight exercise's "TOP ADDED" headline is still `topAddedLoadSet`.
+- (3) `AnalyticsView` reads `restAverages` and `notedSessions` once per draw each.
+- (4) The row's sparkline and the detail's chart use `.linear`, where they used `.catmullRom`.
+- (5) `WorkoutRepository.swift` went from 1,283 to 1,260 lines, and its ceiling with it. `docs/features/progress.md` follows.
+DECISION (operator, 2027-01-02): slice 5 is committed without two of the ten pictures the feature file names, with a roadmap follow-up to retake them, (f999). The two are `screenshots/progress/progress-01-overview-3M.png` and `screenshots/progress/progress-02-overview-1Y.png`. The build engine refused them because their names hold capital letters, which its naming rule does not take. They still show the smoothed curve.
+THE TESTS: the new unit test class `WrongNumbersProgressSeriesTests` (5 tests). Four tests of `ProgressHelpersTests` now go through `progressSeries` and the two pure functions. Four plants RED. No schema change. What else is to know:
+- (1) Gate PASS (with warnings), with the UI test classes of what the slice changed (164 UI tests), not the full set. An earlier gate run over the same tree failed on a test of `SettingsMainScreenUITests`, which passed alone; the gate was run again and passed.
+- (2) Eight pictures are retaken: seven of `screenshots/progress/` (03, 03b, 04, 05, 05b, 06, 06b) and `screenshots/analytics/analytics-04-tab-icons-on-progress.png`.
+REVIEW: one review, nothing blocking. One finding, score 1, below 8, so the code was left alone; it is (f1001) in `docs/roadmap.md`, word for word. It was written before the pictures were retaken; what is left of it is (f999).
+KNOWN:
+- (1) No test covers the one read per draw or the straight lines; the retaken pictures show the lines.
+- (2) The two overview pictures still show the smoothed curve: (f999).
+- (3) Progress and Stats read the one range control by two rules, whole days and the exact moment: (f1000).
+- (4) How Progress and Stats look and open on the phone is for the feature's phone check.
+ALSO RECORDED:
+- (1) Roadmap follow-ups (f915) and (df) are closed by this slice. Item 3 of "NEXT — in order" in `docs/roadmap.md` is not marked built: slice 6 is still to come.
+- (2) Roadmap follow-up (hl) has a note from this slice and stays open: the volume sum stands in six places, not three.
+- (3) New roadmap follow-ups: (f999), the two pictures; (f1000), KNOWN (3) above; (f1001), from this slice's review. (f1002) to (f1004) stay free.
+- (4) Nothing is added to `docs/device-signoff.md` in this slice.
 
 ---
 

@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f998)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f1001)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f999)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f1002)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -40,8 +40,8 @@ design and its own phone test. The labels are notes under "Open follow-ups".
    hidden tabs stop redrawing. **BUILT** (2027-01-01 to 2027-01-02, slices 1 to 6 and slice 7, the phone fix; the last
    code commit 9da065a). The phone test passed on 2027-01-02: all eight checks are signed off in `docs/device-signoff.md`.
    Still open: what a hidden tab does when a set is saved, (f987).
-3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (f913), (f914) and (f763) —
-   see "Closed follow-up labels".
+3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (df), (f913), (f914),
+   (f915) and (f763) — see "Closed follow-up labels".
 4. **Coach's words match its tools** — (f757), (f902), (wo).
 5. **The tests** — fewer, shorter and faster tests; no change of the app.
 6. **Coach's new sign-in, without a server of the operator's** — it replaces the key server of (p). With it:
@@ -812,11 +812,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 
 #### 18. Volume, records and totals
 
-**Before we go live**
-- (f915) Two workouts in one day share one body weight, the first workout's, in Progress and in Coach's
-  `get_variation_trend` (`WorkoutRepository.progressSeries`): the pull-up volume is wrong when the two stored
-  different body weights. (found 2026-12-30, the audits)
-
 **Soon after**
 - (f878) Deleting a wrong weigh-in does not correct the body weight a workout already stored, so that workout's pull-up or dip volume stays as it was. (The feature's record edit, slice 8; unscored, for the operator.) Owner: `docs/features/agent-layer.md`. (found 2026-12-30)
 - (fl) History's detail footnote (`HistoryView` ~:382) omits the dumbbell ×2 and custom bodyweight exercises. Owner:
@@ -833,7 +828,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (mo) `home-06` shows "3740 lbs" without a thousands separator (older than the rubric). (found 2026-11-08)
 - (tj) docs/features/load-model.md — The new sentence says that when the strip's line ends after the count, "the excluded-volume note still shows beneath it". The note only shows for stack or band working sets (`excludedWorkingSetCount`). In two cases the line also ends early but no note appears: warm-ups only, and working sets that used the reps-only fallback (a bodyweight exercise with no bodyweight on record). In the reps-only case the user sees no volume and nothing explaining why; before this change the strip showed "—". LG10 approves that behaviour, so only the doc's wording is wrong. logger.md states it correctly. (score 4) (found 2026-11-26)
 - (hl) The stack/band-versus-fallback volume loop now exists in three copies (`sessionVolume`, `totalVolume`,
-  `TrainingLoadLogic.window`). Owner: `docs/metrics.md`. (found 2026-10-25)
+  `TrainingLoadLogic.window`). Owner: `docs/metrics.md`.
+  Noted 2027-01-02: the volume sum stands in six places, not three (`sessionVolume`, `workingSetVolume`,
+  `TrainingLoadLogic.window`, `variationVolume`, `WorkoutTotals.of`, `progressSeries`); they agree since slice 5 of
+  "Wrong numbers" (89782f4). It stays open. (found 2026-10-25)
 - (ex) The display tests check the functions each screen calls, not that the screen CALLS them; History's detail
   header date isn't checked; the title check accepts a year that's always shown; and the readout check passes without
   a unit (`SessionVolumeDisplayTests`, `HistoryScreenshotTests`, `ProgressScreenshotTests`). Owner:
@@ -975,9 +973,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 #### 22. Progress and Stats
 
 **Before we go live**
-- (df) A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`,
-  `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points. Owner:
-  `docs/features/progress.md`. (found 2026-10-12)
 - (f912) Progress crashes at every opening when a custom exercise has two variations with one name ("Grip"
   and "grip", or two equal names); the Routines screen has the same trap. (found 2026-12-30, the audits)
 - (f916) Stats may not show a workout that has just ended: nothing reads its workout figures again on return.
@@ -1417,6 +1412,16 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   logged, and the start's key is already set, so such sets can stay without a load until the next restore. From slice 4
   of "Wrong numbers" (872a554). HOW OFTEN 1 × HOW BAD 3. (score 3) Owner: `docs/features/load-model.md`.
   (found 2027-01-02)
+- (f999) Retake `screenshots/progress/progress-01-overview-3M.png` and
+  `screenshots/progress/progress-02-overview-1Y.png`. They still show the smoothed curve, while the app draws straight
+  lines since 89782f4. The build engine refused them for the capital letters in their names, so either the files get
+  lowercase names or the engine's naming rule takes them. Left out of slice 5 of "Wrong numbers" on the operator's word,
+  2027-01-02. Unscored, for the operator. Owner: `docs/features/progress.md`. (found 2027-01-02)
+- (f1000) Progress and Stats read the one range control by two rules: Progress takes whole days, Stats the exact moment
+  (`range.contains(startedAt)`), so a workout of the range's first day can count on Progress and not on Stats.
+  HOW OFTEN 2 × HOW BAD 3. (score 6) See also (f858), which names the same gap. Owner: `docs/features/progress.md`.
+  (found 2027-01-02)
+- (f1001) screenshots/progress/ — Decision 20 orders the nine pictures of screenshots/progress/ and screenshots/analytics/analytics-04-tab-icons-on-progress.png to be retaken. None of them is changed in the working tree, so the committed pictures were taken before the change to straight lines. docs/features/progress.md line 134 already says 'the pictures show the lines', which does not hold until they are retaken. The repo's /capture step runs before the gate, so this may simply still be to come. The app itself is not affected. (score 1) Noted 2027-01-02: eight of the ten were retaken after the review and are in 89782f4; the two left are (f999). Owner: `docs/features/progress.md`. (found 2027-01-02)
 
 ## Known limitations, features, deferred work and candidates
 
@@ -1565,3 +1570,5 @@ Closed — detail in the archive and `docs/decisions.md`; never reused. Closed u
 - (f914) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the edit card takes its style from the set being edited, not from the variation picker (`docs/decisions.md` 2027-01-02); proven by the UI tests `WrongNumbersLoggerUITests`; the feature's phone check is still to come; the entry, word for word: The edit card can say "Per hand" for a barbell set: it takes its title from the variation selected, not from the set. (found 2026-12-30, the audits))
 - (f763) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the variation sheet's date line is the "Last time" block's heading, from the stored day; (lb), merged into it, is closed with it (`docs/decisions.md` 2027-01-02); proven by the UI test `WrongNumbersLoggerUITests.testVariationSheet_showsTheLastTimeBlocksHeading`; the feature's phone check is still to come; the entry, word for word: FitLog/FitLog/Views/ActiveWorkoutView.swift — The variation sheet's own last-time line ("3 Days Ago · Nov 1", recapDateLabel(contextDate)) still dates the same session by its FINISH in the phone's zone of now, while the "Last time · …" block on the same screen now uses the session's stored day. Before this slice, both used the session's start and finish in the phone's zone of now, so they disagreed only for a session crossing midnight (roadmap (lb), scored 2). Now they also disagree after any time-zone change that moves the finish to another calendar day than the stored day, e.g. block "Last time · Thu · Jul 16" vs sheet "… · Jul 17". Nothing is written. It also leaves decision (1) ("the stored day everywhere a day is shown") unmet on this screen. That may be planned for a later slice of the feature; the feature file is not in the repo, so this review can't tell. (score 6) The older half, from 2026-11-05: for a session that crosses midnight, the block's heading (the session's start) and the sheet's recap (its finish) can show different days (scored 2). The sheet writes a relative date with `RelativeDateTimeFormatter`, capitalized, while the block uses the shared date line (`ActiveWorkoutView` ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`. (merged in: (lb), 2026-12-31) (found 2026-12-18))
 - (f913) (closed 2027-01-02, 6cddf6f and 872a554, wrong-numbers slices 3 and 4 — a load Coach leaves out on a bodyweight exercise is stored as bodyweight (slice 3), and the sets already stored without a load are repaired, once at the app's start and after every restore (slice 4) (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersCoachBodyweightTests` and `WrongNumbersLoadRepairTests`, except that the app's start calls the repair, which no test shows; the feature's phone check is still to come; the entry, word for word: Coach logs pull-ups and dips with no load: the set shows "— × 8" and is missing from the added-load chart, because the tool's own text tells Coach to leave the load out. Volume is right. A test pins the wrong reading. The sets already stored this way are repaired too (operator, 2026-12-30). Noted 2027-01-02: new sets are done (6cddf6f, slice 3 of "Wrong numbers"): a load Coach leaves out on a bodyweight exercise reads "BW × 8" and is stored as 0, "bodyweight". What is left is the repair of the sets already stored without a load. It stays open until slice 4. (found 2026-12-30, the audits))
+- (f915) (closed 2027-01-02, 89782f4, wrong-numbers slice 5 — a day's volume weighs each set with the body weight its own workout stored, in Progress and in Coach's `get_variation_trend` (`docs/decisions.md` 2027-01-02); proven by the unit test `WrongNumbersProgressSeriesTests`; the feature's phone check is still to come; the entry, word for word: Two workouts in one day share one body weight, the first workout's, in Progress and in Coach's `get_variation_trend` (`WorkoutRepository.progressSeries`): the pull-up volume is wrong when the two stored different body weights. (found 2026-12-30, the audits))
+- (df) (closed 2027-01-02, 89782f4, wrong-numbers slice 5 — the row's sparkline and the detail's chart draw straight lines between the real points (`docs/decisions.md` 2027-01-02); it has no test of its own, the retaken pictures show the straight lines, and the two overview pictures not retaken are (f999); the feature's phone check is still to come; the entry, word for word: A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`, `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points. Owner: `docs/features/progress.md`. (found 2026-10-12))
