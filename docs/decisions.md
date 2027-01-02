@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way](#2027-01-02--wrong-numbers-every-figure-is-shown-as-it-is-stored-and-worked-out-one-way)
 - [2027-01-02 — speed-health-coach-tabs, slice 7, the phone fix: a reading that Today is served is recorded once, and a reading that left Health access off is never served](#2027-01-02--speed-health-coach-tabs-slice-7-the-phone-fix-a-reading-that-today-is-served-is-recorded-once-and-a-reading-that-left-health-access-off-is-never-served)
 - [2027-01-02 — speed-health-coach-tabs, slice 6: a shell update creates no tab screen again, and Today no longer redraws itself every second during a workout](#2027-01-02--speed-health-coach-tabs-slice-6-a-shell-update-creates-no-tab-screen-again-and-today-no-longer-redraws-itself-every-second-during-a-workout)
 - [2027-01-02 — speed-health-coach-tabs, slice 5: Coach opens with its newest 20 exchanges built, and earlier ones come as the user scrolls up](#2027-01-02--speed-health-coach-tabs-slice-5-coach-opens-with-its-newest-20-exchanges-built-and-earlier-ones-come-as-the-user-scrolls-up)
@@ -500,7 +501,56 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 479 entries -->
+<!-- index: 480 entries -->
+
+---
+
+## 2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way
+STATUS: the operator's decisions for the WHOLE feature "wrong-numbers", six slices (run 20270102-1006-wrong-numbers). Slice 1, a weight prints its quarter step exactly and Coach's weights are the screens' numbers, is built in 56ed724. Everything else below, and in the title, is DECIDED, NOT YET BUILT: it follows in slices 2 to 6.
+WHY: the audits of 2026-12-30 found figures shown otherwise than they are stored:
+- a quarter kilogram printed with one decimal, and then stored so;
+- a Coach set stored without a load, against the tool's own text ("Omit or 0 for bodyweight");
+- a day's volume weighed with another workout's body weight;
+- an edit card titled for the wrong set;
+- a crash on two equally named variations.
+DECISIONS (operator, 2027-01-01 and 2027-01-02; each answers a question that was put to him with a recommended answer). Of these, slice 1 builds only (1), except what KNOWN (1) and (2), below, name:
+- (1) A quarter kilogram shows exactly, the logger stores what it shows, and Coach's numbers equal the screens'.
+- (2) Coach's left-out load on a bodyweight exercise is bodyweight. The stored sets without a load are repaired once at the app's start, and again after every restore.
+- (3) The variation sheet takes the "Last time" block's heading.
+- (4) Two variations with the same name are refused, under the app-wide name rule, and stored data never crashes the app.
+- (5) LM6 in `docs/features/load-model.md` (LOCKED) gets an added sentence. The operator approved the amendment on 2027-01-02; slice 4 makes it. The original wording is below.
+BUILT — SLICE 1 (56ed724), a weight prints its quarter step exactly ("61.25", not "61.2"), and every weight Coach's read tools return is the number the screens print:
+- (1) `UnitConversion.formatValue` prints two decimals at most, with no trailing zero. Its text reads back as the same number for every value on the quarter-kilogram and half-pound grids, so Log Set stores the number its field shows for such a value.
+- (2) `AgentToolRegistry.w(_:)` is `UnitConversion.toDisplay` and rounds no further.
+- (3) The body-weight difference, and the total volume's difference of two periods, are the exact difference of the two shown figures.
+- (4) What keeps one decimal: the averages per workout and their differences, the average RIR, and Coach's calculator.
+- (5) For these figures this replaces the one-decimal behaviour that earlier entries describe (80.25 kg read 80.2). Those entries stay as they are.
+- (6) `docs/features/agent-layer.md`, `docs/features/settings-export.md` and `docs/features/logger.md` follow.
+ALTERNATIVES REJECTED:
+- Rounding kilograms to halves.
+- A repair at every start, without a key.
+- A fix of the set line alone, which leaves the stored sets without a load.
+- A change of `resolveLoadMode`.
+PREVIOUS WORDING of LM6 in `docs/features/load-model.md`, whole and verbatim (the file still holds it until slice 4):
+````text
+**LM6**
+
+**The `nil` `externalLoadKg` case resolves to `.external`** (reserved "no kilograms" sentinel; the
+  neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
+
+*formerly "LOCKED decisions" bullet 4 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+````
+THE TESTS: the new unit test classes `WrongNumbersFormatTests` (4 tests) and `WrongNumbersCoachFiguresTests` (3 tests); eight tests restated for the quarter step, one of them renamed. Per the commit: the gate PASS (with warnings), six plants RED. No schema change.
+REVIEW: one finding, score 2, below 8, so the code was left alone; it is (f995) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) An Update in the logger's edit card still stores the load read from the shown value, also when the weight was not touched. Roadmap (bn) stays open for it until slice 2.
+- (2) A typed weight with more than two decimals is not always stored as typed: (f995).
+- (3) Coach's calculator loses the quarter of a difference: (f994).
+- (4) Not shown by a test: how two decimals look on a real screen in kg. The phone test checks it.
+ALSO RECORDED:
+- (1) No roadmap follow-up is closed. (bn) and (f916) have a note from this slice; both stay open. Item 3 of "NEXT — in order" is not marked built.
+- (2) New roadmap follow-ups: (f994), Coach's calculator; (f995), from this slice's review. (f996) to (f999) stay free.
+- (3) Nothing is added to `docs/device-signoff.md` in this slice.
 
 ---
 

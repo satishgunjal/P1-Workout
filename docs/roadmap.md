@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f993)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f995)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f994)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f996)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -809,7 +809,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   It is not only the display: `UnitConversion.formatValue` does not round-trip a quarter-kg value (61.25 shows as
   "61.2"), and the logger's edit path can STORE the rounded figure, 61.2, when it reads its field's text again.
   History's edit sheet is already guarded: it ignores a field text equal to its own current text, so an untouched load
-  is never read again. (Scored 9 = how often 3 × how bad 3; no data loss.) (merged in: (un), 2026-12-31) (found 2026-10-06)
+  is never read again. (Scored 9 = how often 3 × how bad 3; no data loss.)
+  Noted 2027-01-02: the format and the reading back are done (56ed724, slice 1 of "Wrong numbers"): 61.25 kg prints
+  "61.25", and that text reads back as 61.25. What is left is an untouched Update in the logger's edit card, which
+  still stores the load read from the shown value. It stays open until slice 2. (merged in: (un), 2026-12-31) (found 2026-10-06)
 
 **Soon after**
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
@@ -999,7 +1002,9 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f912) Progress crashes at every opening when a custom exercise has two variations with one name ("Grip"
   and "grip", or two equal names); the Routines screen has the same trap. (found 2026-12-30, the audits)
 - (f916) Stats may not show a workout that has just ended: nothing reads its workout figures again on return.
-  Not proven; the operator checks it on the phone first. (found 2026-12-30, the audits)
+  Not proven; the operator checks it on the phone first.
+  Noted 2027-01-02: not proven from the code. It stays open; the operator checks it on his phone after the Speed
+  build. (found 2026-12-30, the audits)
 - (f919) Coach says "no data" for stack and band exercises. From the audit of 2026-12-30; not checked in the
   code. With (ct). (found 2026-12-30, the audits)
 
@@ -1424,6 +1429,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 - (f991) FitLog/FitLog/Utilities/ReadinessRefresh.swift — The build departs from decision 9 as worded. Decision 9 says 'A skipped request writes no day record.' Now a skipped request of Today's (appearing, or returning to the foreground) does write the day's record when the last finished read was not recorded yet. Decision 10 is also touched: it names what HealthKitManager keeps in memory, and lastRecordedRead is a further mark. The approved text I was given holds no amendment for this. The change answers the doubt already written about decision 9 (roadmap f962), and the code looks correct: one write per read, as of that read's time, never while a read runs, through the one writer and its policy. The effect for the user is a more correct 'Last 7 days' record. The operator's decision text needs to be brought in line. (score 2) The operator's word "fix" on item 9 of the phone test, 2027-01-02, is the approval of the change (`docs/decisions.md` 2027-01-02, slice 7). The same matter as (f988). Owner: `docs/features/healthkit.md`. (found 2027-01-02)
 - (f992) FitLog/FitLog/Utilities/ReadinessFreshness.swift — The build departs from decisions 7 and 8 as worded. Decision 7 orders a skip when the last read finished less than 5 minutes ago, the day has not changed and the card is not waiting, and also while a fresh read runs. Decision 8's list of what is never skipped does not name Health access off. Now every passive request reads while the last read left access off, and a request that comes while a read runs queues a second read behind it. The approved text I was given holds no amendment for this. The change answers the doubt already written about decision 8 (roadmap f963). The only cost is extra reads for a user with access off, or with no sleep, HRV or heart-rate data at all (HK13 treats both the same); those reads find little, and they run off the main thread. The test-only launch argument -uitestReadinessAccessOffUntilBackground comes with it and is not ordered by a decision either. (score 2) The operator's word "fix" on item 10 of the phone test, 2027-01-02, is the approval of the change (`docs/decisions.md` 2027-01-02, slice 7). The same matter as (f989). Owner: `docs/features/healthkit.md`. (found 2027-01-02)
 - (f993) FitLog/FitLog/Utilities/ReadinessRefresh.swift — One way is left in which the day's record does not follow the card. Today's card waits for last night's data, the user taps it, the detail screen starts its own read, and the user goes back before that read ends. Today's request must read (the card is waiting), but RefreshGate only queues it and refresh() returns at once. So the step records the old 'waiting' figures again and is finished. The running read and the queued one then find the night and the card shows a verdict, but nobody records it. The next request of Today's repairs it. If none comes before 6 PM, that day stays 'waiting' in 'Last 7 days' and in Coach's history. The queueing is older than this slice, so this is not a new fault, but healthkit.md says 'so the day's record follows the card' and its guard entry says 'nothing is written while a read runs', and neither is true in this case. No test covers it: the fake source never queues a refresh. Found by reading the code, not by running it. (score 5) See also (mz) and (je), the same queueing. Owner: `docs/features/healthkit.md`. (found 2027-01-02)
+- (f994) Coach's calculator rounds every result but a conversion to one decimal, so a difference of two quarter values
+  loses its quarter (61.25 − 60 gives 1.3). HOW OFTEN 2 × HOW BAD 3. (score 6) Owner: `docs/features/agent-layer.md`.
+  (found 2027-01-02)
+- (f995) FitLog/FitLog/Views/ActiveWorkoutView.swift — A typed weight with more than two decimals is not always stored as typed (decision 3: stored as typed, shown with two). When the weight field loses focus before Log Set, commitWeightText reads 61.125, writes back formatValue's text "61.13", and logSet's own commitWeightText then reads that text and stores 61.13. If the field still has focus when Log Set is tapped, 61.125 is stored. The same path existed before this slice with one decimal, so the slice makes it smaller, not worse. (score 2) Owner: `docs/features/logger.md`. (found 2027-01-02)
 
 ## Known limitations, features, deferred work and candidates
 
