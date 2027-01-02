@@ -18,7 +18,7 @@ bounded to; the night-time resting heart rate
 (`Utilities/ReadinessNightHeartRate.swift`: `ReadinessNightHeartRate`, the bounded read's per-night spans,
 `ReadinessHeartRatePermission` and `ReadinessHeartRatePermissionSession`); the refresh-and-record
 step both readiness screens call (`Utilities/ReadinessRefresh.swift`: `ReadinessRefresh`, `ReadinessRefreshTrigger`,
-`ReadinessCardInputs`); the freshness rule (`Utilities/ReadinessFreshness.swift`, pure: `ReadinessFreshness`, and the
+`ReadinessCardInputs`, and `ReadinessRefreshSource`, what the step needs of the manager); the freshness rule (`Utilities/ReadinessFreshness.swift`, pure: `ReadinessFreshness`, and the
 manager's question to it, `freshnessAnswer`), which lets a fresh reading, or a read still running, serve a screen that
 comes on screen; the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows,
 the current reading (`currentReading`), the sleep day and its asleep union, the night values (`nightValue`,
@@ -40,7 +40,7 @@ window and its one writer (`Utilities/ReadinessHistoryStore.swift`: `ReadinessHi
 called through `ReadinessRefresh` from `TodayView` and the detail screen), and the detail screen's "Last 7 days" strip
 (`ReadinessHistoryStrip`, `Views/ReadinessHistoryStripView.swift`); and the readiness UI-test fixture
 (`-uitestReadinessFixture`, its named variants, the training and history seeds, `-uitestHealthNotAsked`,
-`-uitestHeartRateNotAsked` and `-uitestReadinessHoldRefresh`).
+`-uitestHeartRateNotAsked`, `-uitestReadinessHoldRefresh` and `-uitestReadinessAccessOffUntilBackground`).
 `HealthKitManager` is the single interface for Health
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
@@ -530,7 +530,8 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   are `@concurrent`, and the pure types they use (`ReadinessNights`, `ReadinessLogic`, `ReadinessNightHeartRate`,
   `ReadinessRubric` and the value types in their signatures) are `nonisolated`, since the app target's default isolation
   is the main actor; the pure functions stay synchronous. The manager persists nothing (HK3, HK10) — after
-  each of Today's refreshes and each user-started one, `ReadinessRefresh.run` records the card's assessment ("The daily
+  each of Today's refreshes and each user-started one, and when a request of Today's is served by a finished read not
+  recorded yet, `ReadinessRefresh.run` records the card's assessment ("The daily
   readiness history", below). No view reads
   `deviations` but the arrow tint (below); without Health it is empty. It is asked for when Today appears, when Today's
   app returns to the foreground (`scenePhase` becomes `.active`), when its primer closes, and when the user pulls Today
@@ -548,9 +549,13 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   user starts (pull-to-refresh, the Refresh button); the read after a primer closes, Today's or Settings'; every read
   Coach starts (it calls `refresh()` itself and never asks the rule); any request while the card is left waiting for
   last night's data (`ReadinessFreshness.leavesCardWaiting`: a signal of `signals` is waiting as of now), also while a
-  read runs; a request after midnight or 6 PM passed; and the first request after a launch. A skipped request starts
-  nothing and queues nothing: the figures and "Read at <time>" stay, it puts no spinner in the arrow's place, and
-  no record is written; Today still reads its training load on every request. Every read that ends, whoever started it,
+  read runs; any request while the last read left Health access off (`accessState` is `.accessOff`), also while a read
+  runs — so a user who turns access on in iOS Settings and comes back sees it at once, on the card and in Settings'
+  row; a request after midnight or 6 PM passed; and the first request after a launch. A skipped request starts
+  nothing and queues nothing: the figures and "Read at <time>" stay, and it puts no spinner in the arrow's place. It
+  writes no record either, with one exception: a request of Today's, served by a finished read that has not been
+  recorded yet, records that reading ("When it is written", below). Today still reads its training load on every
+  request. Every read that ends, whoever started it,
   counts: `refresh()` sets the running read's clock and the last finished read around each one
   (`runningReadClock`, `lastFinishedRead`), in memory only.
   Only one refresh runs at a time, and a newer request is never dropped (`RefreshGate`): a call that arrives while
@@ -908,14 +913,21 @@ unknown code, a rubric reason stored without the usual (or the nights) it is dra
 reads as nil — an empty cell, never a crash.
 
 **When it is written.** The ONE writer is `ReadinessHistoryStore.record`, reached through ONE shared step,
-`ReadinessRefresh.run` (`Utilities/ReadinessRefresh.swift`), after a refresh, with the same `assess` the card runs, as of
-`HealthKitManager.lastRefreshed` — never the fetch layer (HK10). Which refreshes write is one table,
+`ReadinessRefresh.run` (`Utilities/ReadinessRefresh.swift`), with the same `assess` the card runs, as of
+`HealthKitManager.lastRefreshed` — never the fetch layer (HK10). Which requests write is one table,
 `ReadinessRefreshTrigger.writesRecord`: every one of Today's (on appearing, on returning to the foreground, after the
 primer) and EVERY refresh the user starts — Today's pull-to-refresh and the detail screen's Refresh button, which writes
 even when the detail screen was opened from Settings (it reads the app's container from the environment; the record
 never stores the training context, so a detail screen without one records the same). The detail screen's refresh on
-appearing and Settings' refreshes never write. A request that a fresh reading or a read still running serves
-("Refresh.", above) runs no refresh, so it writes no record either — Today's included.
+appearing and Settings' refreshes never write. A request served from memory ("Refresh.", above) runs no refresh. When it
+is Today's (on appearing, on returning to the foreground), served by the last FINISHED read, and that read has not been
+recorded yet — the detail screen's found the night the card was waiting for, say — the same step records what the card
+now shows, as of that reading, with no Health read: so the day's record follows the card. Each finished read is recorded
+at most once this way: the manager keeps, in memory only, which one was last handed to the writer
+(`HealthKitManager.lastRecordedRead`, set by `ReadinessRefresh` alone, and told by the read's own two clocks, never by
+`lastRefreshed`); a record written after a refresh marks its read too, so an ordinary served request costs no database
+work. A write that failed leaves the read unmarked, and the next request tries again; one the policy refused marks it. A
+served request of the detail screen's or Settings' never writes, and none does while a read RUNS.
 `ReadinessHistoryPolicy.dayToWrite` allows a write only while connected (`accessState` is `.connected` — never while not
 connected, loading, off or unavailable) and only before 6 PM local on the waking day — the sleep day's own end
 (`ReadinessLogic.sleepDayBoundaryHour`, wall clock, so daylight saving can't move it); from 6 PM that day's record is
@@ -990,7 +1002,12 @@ later refresh RUNNING for the rest of the launch, whatever happens to the task t
 (`UITestSeed.holdReadinessRefresh` awaits a task of its own; a real Health read doesn't end with its screen either), so
 the detail screen's toolbar shows the spinner for a UI test to capture, and any read a screen should not have started
 shows there; the check is synchronous (`lastRefreshed` set, then the argument), so
-without the argument a fixture refresh still starts and ends in one main-actor turn, with no suspension point. The
+without the argument a fixture refresh still starts and ends in one main-actor turn, with no suspension point.
+`-uitestReadinessAccessOffUntilBackground` (with the fixture) plays the user who turns Health access on in iOS Settings:
+every fixture read gives all nine signals as never read — from empty histories, through the same logic functions
+(`UITestSeed.readinessNeverRead`), so `accessState` is `.accessOff` — until the app has been in the background once
+(`UIApplication.didEnterBackgroundNotification`, observed from the launch's first fixture read); from then on the reads
+give the launch's variant (`UITestSeed.readinessFixtureRead`, the manager's one call). The
 fixture pins `lastRefreshed` to 08:00, so the card and the detail screen read "Read at 8:00 AM". The freshness rule
 ("Refresh.", above) takes the age and the day of a fixture read from REAL time, like any read's, never from that 08:00;
 only its waiting question is asked on the fixture's 08:00 clock, so the waiting variant is never served from memory,
@@ -1131,6 +1148,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`testFinishedRead_freshSameDayNotWaiting_skips_andEveryOtherCaseReads`,
   `testRunningRead_servesAPassiveRequest_onlyWhileFreshAndSameDay`, `testNotPassive_readsInEveryCase`,
   `testLeftCardWaiting_asOfNow`).
+- **A last read that left Health access off serves no passive request, also while a read runs; once connected, the next
+  is served again** → `SpeedReadinessServedRecordTests` (`testAccessOff_aPassiveRequestAlwaysReads`,
+  `testAccessTurnedOn_theForegroundReads_andRecords`). On the screens, back from the background: the card shows its
+  verdict with no pull and no tap, and Settings' Apple Health row reads "Connected", also with Settings left open →
+  `SpeedReadinessAccessOnUITests` (`testBackOnToday_theCardReadsHealthAgain`,
+  `testBackWithSettingsOpen_theRowReadsConnected`, through `-uitestReadinessAccessOffUntilBackground`). Access turned on
+  in the real iOS Settings → device-only.
 - **Which requests are passive: exactly Today appearing, Today returning to the foreground and the detail screen
   appearing, of `ReadinessRefreshTrigger`'s six** → `SpeedReadinessFreshnessTests.testPassiveTriggers_exactlyThree`.
 - **The screens ask the rule: inside 5 minutes the detail screen, and Settings opened and closed before it, start no
@@ -1141,8 +1165,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   or the detail screen's). That `refresh()` sets the two clocks with a live Health store, that Today passes its
   own trigger, that Settings' refresh after its primer always reads, and that Coach's refreshes don't ask the rule → NO
   GUARD; keep the question out of `refresh()` itself.
-- **Today refreshes when the app returns to the foreground, unless a fresh reading serves it** → NO GUARD (`TodayView`'s
-  `scenePhase` observer; a real Watch batch arriving later is device-only).
+- **Today refreshes when the app returns to the foreground, unless a fresh reading serves it** → with access left off,
+  `SpeedReadinessAccessOnUITests` (`TodayView`'s `scenePhase` observer, also under an open Settings sheet); otherwise NO
+  GUARD (a real Watch batch arriving later is device-only).
 - **The fixture's display states and deviations come from the logic** → `ReadinessNightTests.
   testReadinessFixture_deviationsComeFromTheLogic`.
 - **The sleep day and its union, the history dated at the waking day, the fetch margin** (HK11). →
@@ -1258,6 +1283,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `ReadinessRefresh.run`). That each view passes its own trigger, that the shared step passes the card's own assessment
   and `lastRefreshed`, and that a failed write is logged only → NO GUARD; keep every write in `ReadinessHistoryStore`
   through `ReadinessRefresh`, never in `HealthKitManager` (HK10), and never change `SettingsView` to write.
+- **A request of Today's served by a finished read not recorded yet records it, once, as of that reading, with no Health
+  read: "waiting" becomes the verdict the detail screen's read found, and the next day's strip shows it; a reading
+  already recorded — by any trigger that writes — is not written again; the detail screen's served request never writes;
+  nothing is written while a read runs** → `SpeedReadinessServedRecordTests`
+  (`testTodayAppears_servedByTheDetailsRead_recordsItsVerdict_once`,
+  `testTodayForeground_servedByTheDetailsRead_recordsItsVerdict`, `testARecordedReading_isNotWrittenAgain`,
+  `testServedDetail_writesNothing`, `testServedByARunningRead_writesNothing`), over a fake `ReadinessRefreshSource`. That
+  a failed write leaves the read unmarked, and that Today asks again when the detail screen closes → NO GUARD.
 - **The strip: seven calendar days, today's from the live card, an empty cell for a day with no record, its VoiceOver
   text** → `ReadinessHistoryTests.testStripCells_sevenDays_todayFromTheLiveCard_aGapIsEmpty`;
   `ReadinessScreenshotTests.testDetailHistoryStrip` (each cell's label, end to end). The icons and colours → NO GUARD
@@ -1273,14 +1306,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `ReadinessScreenshotTests` (`testDetailConnected_readyToTrain`, `testCard_readyToTrain`, `testCard_allowHeartRate`).
 - **No baseline or state logic in the fetch layer** (HK10). → NO GUARD (structural); new logic goes in
   `ReadinessLogic`, where the tests reach it.
-- **The access-state derivation, the tap routing and the signals' own state-4 copy** (HK13, HK5, HK9). → NO GUARD
-  beyond the state-4 copy tests above; no test reads `accessState` or `ReadinessCardTapIntent`.
+- **The access-state derivation, the tap routing and the signals' own state-4 copy** (HK13, HK5, HK9). → for the
+  derivation, `SpeedReadinessAccessOnUITests`, through the screens: every signal never read → "Off" in Settings' row, the
+  green fixture → "Connected"; `SettingsMainScreenUITests.
+  testAppleHealthRow_notConnected_readsNotConnected_andATapOpensTheHealthPrimer` → never asked. Otherwise NO GUARD beyond
+  the state-4 copy tests above; no unit test reads `HealthKitManager.accessState`, and none reads
+  `ReadinessCardTapIntent`.
 - **The fixture stays simulator-only and writes nothing** → NO GUARD beyond its `#if DEBUG && targetEnvironment(simulator)`
   condition (`docs/security.md`).
 - **Real Health values on a real phone** — the sleep figure against Apple Health, the Watch signals, the night values
   against Health's own readings, the night-time resting heart rate against the Watch's heart rate while asleep, the
   heart-rate permission sheet for an existing user, and the foreground refresh (5 minutes or more after the last read, or
-  with the card waiting) or a pull-to-refresh picking up a later Watch batch → device-only (`docs/device-signoff.md`).
+  with the card waiting or access off) or a pull-to-refresh picking up a later Watch batch → device-only (`docs/device-signoff.md`).
 
 ## Known issues
 

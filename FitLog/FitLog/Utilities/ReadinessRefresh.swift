@@ -9,8 +9,9 @@ import SwiftData
 // Today's pull-to-refresh and the detail screen's Refresh button, which writes even when the detail screen was opened
 // from Settings. The detail screen's refresh on appearing and Settings' refreshes still don't write. Both
 // screens go through `ReadinessRefresh.run`, so the decision lives in ONE table (`ReadinessRefreshTrigger.writesRecord`)
-// the tests read. Never the fetch layer (HK10). A passive request (`isPassive`) served by a fresh reading or a read
-// still running starts no refresh, and so writes nothing either.
+// the tests read. Never the fetch layer (HK10). A passive request (`isPassive`) that is served starts no refresh. Served
+// by the last FINISHED read, a request of Today's records that reading if it has not been recorded yet — one the detail
+// screen made, for instance — so the day's record follows the card; served by a read still RUNNING, it writes nothing.
 
 /// What started a readiness refresh.
 enum ReadinessRefreshTrigger: CaseIterable, Equatable {
@@ -35,8 +36,8 @@ enum ReadinessRefreshTrigger: CaseIterable, Equatable {
         }
     }
 
-    /// Whether the refresh writes the day's record afterwards: every one of Today's, and every user-started one; never
-    /// the detail screen's passive refresh on appearing.
+    /// Whether the request writes the day's record: every one of Today's, and every user-started one; never the detail
+    /// screen's passive one on appearing.
     var writesRecord: Bool {
         switch self {
         case .todayAppears, .todayForeground, .primerClosed, .pullToRefresh, .detailRefreshButton: return true
@@ -63,6 +64,24 @@ struct ReadinessCardInputs {
     let accessState: ReadinessAccessState
     /// The refresh the rest was computed at; nil before the first completed refresh.
     let lastRefreshed: Date?
+}
+
+/// What the shared step needs of the readiness source. `HealthKitManager` conforms; the tests give a fake with its own
+/// clock.
+@MainActor
+protocol ReadinessRefreshSource: AnyObject {
+    var isHealthDataAvailable: Bool { get }
+    var hasRequestedAuthorization: Bool { get }
+    /// A read is running (or a queued re-run is still to come).
+    var isRefreshing: Bool { get }
+    /// The last read that ended, whoever started it.
+    var lastFinishedRead: ReadinessFreshness.FinishedRead? { get }
+    /// The finished read last handed to the writer, kept by `ReadinessRefresh` alone. In memory only.
+    var lastRecordedRead: ReadinessFreshness.FinishedRead? { get set }
+    /// What the card shows now — the last finished read's figures.
+    var cardInputs: ReadinessCardInputs { get }
+    func freshnessAnswer(isPassive: Bool) -> ReadinessFreshness.Answer
+    func refresh() async
 }
 
 @MainActor
@@ -100,19 +119,51 @@ enum ReadinessRefresh {
         return store.record(assessment, accessState: inputs.accessState, asOf: asOf, calendar: calendar)
     }
 
-    /// The live refresh both screens call: only once Health is available and has been asked, and never for a passive
-    /// request that a fresh reading or a read still running serves (`ReadinessFreshness`) — that one returns at once,
-    /// with no refresh and no record. The record, when the trigger writes one, goes to the app's container.
+    /// The whole step for one request, over `source`: nothing unless Health is available and has been asked. A request
+    /// that needs a read (`ReadinessFreshness`) refreshes, then records when its trigger writes. A SERVED one starts no
+    /// read; when its trigger writes, no read is running, and the last finished read has not been recorded yet, it
+    /// records what the card shows, as of that reading. Either way the read recorded is marked
+    /// (`lastRecordedRead`), so a served request records each read at most once; a write that FAILED leaves it
+    /// unmarked, for the next request to try again. Returns the writer's outcome, or nil when nothing was asked of it.
+    @discardableResult
+    static func run(
+        _ trigger: ReadinessRefreshTrigger,
+        source: ReadinessRefreshSource,
+        trainingLoad: TrainingLoadSummary?,
+        store: ReadinessHistoryStore,
+        calendar: Calendar
+    ) async -> ReadinessHistoryStore.Outcome? {
+        guard source.isHealthDataAvailable, source.hasRequestedAuthorization else { return nil }
+        /// The read whose figures the writer is given — taken together with them.
+        var recorded: ReadinessFreshness.FinishedRead?
+        let outcome: ReadinessHistoryStore.Outcome?
+        switch source.freshnessAnswer(isPassive: trigger.isPassive) {
+        case .read:
+            outcome = await run(trigger, refresh: { await source.refresh() },
+                                inputs: {
+                                    recorded = source.lastFinishedRead
+                                    return source.cardInputs
+                                },
+                                trainingLoad: trainingLoad, store: store, calendar: calendar)
+        case .skip:
+            guard trigger.writesRecord, !source.isRefreshing, let finished = source.lastFinishedRead,
+                  finished != source.lastRecordedRead else { return nil }
+            recorded = finished
+            outcome = record(source.cardInputs, trainingLoad: trainingLoad, store: store, calendar: calendar)
+        }
+        if outcome == .written || outcome == .skipped { source.lastRecordedRead = recorded }
+        return outcome
+    }
+
+    /// The live step both screens call: the app's Health manager, its container and the device's calendar.
     static func run(_ trigger: ReadinessRefreshTrigger, health: HealthKitManager, container: ModelContainer,
                     trainingLoad: TrainingLoadSummary?) async {
-        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
-        guard health.freshnessAnswer(isPassive: trigger.isPassive) == .read else { return }
-        await run(trigger, refresh: { await health.refresh() }, inputs: { health.cardInputs },
-                  trainingLoad: trainingLoad, store: ReadinessHistoryStore(container: container), calendar: .current)
+        await run(trigger, source: health, trainingLoad: trainingLoad,
+                  store: ReadinessHistoryStore(container: container), calendar: .current)
     }
 }
 
-extension HealthKitManager {
+extension HealthKitManager: ReadinessRefreshSource {
     /// What the card shows now.
     var cardInputs: ReadinessCardInputs {
         ReadinessCardInputs(signals: signals, deviations: deviations, strain: strain, trends: trends,

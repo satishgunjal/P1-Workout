@@ -3,9 +3,10 @@ import Foundation
 // MARK: - Is the Health reading in memory fresh enough? (docs/features/healthkit.md "Refresh.")
 //
 // Today, the Readiness detail screen and Settings each ask for a Health read when they come on screen. A reading less
-// than five minutes old, or a read still running, serves them, so they start no second one. The rule is PURE: the
-// caller gives the clock and the calendar. Which requests are passive: `ReadinessRefreshTrigger.isPassive`, and
-// Settings' on appearing. Coach's own refreshes never ask.
+// than five minutes old, or a read still running, serves them, so they start no second one — never a reading that left
+// the card waiting or Health access off. The rule is PURE: the caller gives the clock and the calendar. Which requests
+// are passive: `ReadinessRefreshTrigger.isPassive`, and Settings' on appearing. Coach's own refreshes never ask. What a
+// served request still records: `ReadinessRefresh`.
 
 nonisolated enum ReadinessFreshness {
     /// How long a read serves a passive request: LESS than five minutes; exactly five reads again.
@@ -27,18 +28,20 @@ nonisolated enum ReadinessFreshness {
     }
 
     /// Whether a request starts a Health read. In order: a request that is not passive reads; a card left waiting for
-    /// last night's data reads, also while a read runs; a read running serves while it began less than `window` ago and
-    /// the day has not changed since its clock; a finished read serves while it FINISHED less than `window` ago and the
-    /// day has not changed since its CLOCK; anything else reads.
+    /// last night's data reads, also while a read runs, and so does a last read that left Health access off
+    /// (`leftAccessOff`: the user may just have turned it on in iOS Settings); a read running serves while it began less
+    /// than `window` ago and the day has not changed since its clock; a finished read serves while it FINISHED less than
+    /// `window` ago and the day has not changed since its CLOCK; anything else reads.
     static func answer(
         isPassive: Bool,
         runningClock: Date?,
         lastFinished: FinishedRead?,
         leftCardWaiting: Bool,
+        leftAccessOff: Bool = false,
         now: Date,
         calendar: Calendar
     ) -> Answer {
-        guard isPassive, !leftCardWaiting else { return .read }
+        guard isPassive, !leftCardWaiting, !leftAccessOff else { return .read }
         // The moment the age counts from, and the clock the day counts from: a read running is newer than any finished.
         let since: Date
         let clock: Date
@@ -77,7 +80,7 @@ extension HealthKitManager {
             signals, asOf: waitingQuestionClock(now: now, calendar: calendar), calendar: calendar)
         return ReadinessFreshness.answer(isPassive: isPassive, runningClock: runningReadClock,
                                          lastFinished: lastFinishedRead, leftCardWaiting: isWaiting,
-                                         now: now, calendar: calendar)
+                                         leftAccessOff: accessState == .accessOff, now: now, calendar: calendar)
     }
 
     /// The clock of the waiting question: now. With the readiness fixture, the fixture's own 08:00 — `isWaiting` is false

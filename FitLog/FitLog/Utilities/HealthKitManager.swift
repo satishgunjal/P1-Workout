@@ -86,6 +86,9 @@ final class HealthKitManager {
     /// time — the fixture's reads too. What the freshness rule reads (`freshnessAnswer`). In memory only.
     @ObservationIgnored private(set) var runningReadClock: Date?
     @ObservationIgnored private(set) var lastFinishedRead: ReadinessFreshness.FinishedRead?
+    /// The finished read last handed to the daily history's writer: only a mark, set and read by `ReadinessRefresh`, so a
+    /// request served from memory records a reading at most once. In memory only — this manager writes no record (HK10).
+    @ObservationIgnored var lastRecordedRead: ReadinessFreshness.FinishedRead?
 
     /// Whether we have ever presented the Health authorization sheet. APP UI STATE
     /// (not a Health reading) — it decides whether the Today card shows the "Connect"
@@ -234,8 +237,9 @@ final class HealthKitManager {
     /// here, one after another; `ReadinessEngine` then works out every figure from them off the main thread — sleep, HRV,
     /// respiratory rate, blood oxygen, wrist temperature and resting heart rate per 6 PM-to-6 PM sleep day, the three
     /// load signals as daily values — and the results are set together, back on the main actor.
-    /// This persists nothing (the daily readiness history is written after a refresh by the shared
-    /// record-writing step, `ReadinessRefresh`, through `ReadinessHistoryStore` — HK10). The clock is the gate's
+    /// This persists nothing (the daily readiness history is written by the shared record-writing step,
+    /// `ReadinessRefresh`, through `ReadinessHistoryStore` — after a refresh, or when a request of Today's is served by a
+    /// finished read not recorded yet — HK10). The clock is the gate's
     /// (`RefreshGate`, `Date()`): a call made while another is still running returns at once, and its refresh runs
     /// once that one ends, as of THEN. It always reads: whether a screen needs a read at all is asked before it
     /// (`freshnessAnswer`), from the two clocks set here around every read.
@@ -256,7 +260,7 @@ final class HealthKitManager {
         // (08:00 today), so "waiting" and every screenshot are the same whenever the test runs.
         if UITestSeed.readinessFixtureActive {
             if lastRefreshed != nil, UITestSeed.readinessHoldRefreshActive { await UITestSeed.holdReadinessRefresh() }
-            let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: calendar)
+            let fixture = UITestSeed.readinessFixtureRead(asOf: asOf, calendar: calendar)
             signals = fixture.signals
             deviations = fixture.deviations
             strain = fixture.strain

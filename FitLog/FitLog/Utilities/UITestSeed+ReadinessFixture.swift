@@ -6,6 +6,7 @@
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
 import SwiftData
+import UIKit
 
 // MARK: - Readiness fixture (`-uitestReadinessFixture`) — the Readiness detail screen's screenshots (2026-10-10)
 
@@ -160,6 +161,61 @@ extension UITestSeed {
                                             asOf: asOf, calendar: calendar)
         return (signals, deviations, ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar),
                 trends, asOf)
+    }
+
+    /// `-uitestReadinessAccessOffUntilBackground` (with `-uitestReadinessFixture`): the user who turns Health access on in
+    /// iOS Settings. Every fixture read gives the nine signals as never read — so `HealthKitManager.accessState` is
+    /// `.accessOff` — until the app has been in the background once; from then on the reads give the launch's variant.
+    /// In memory only; nothing is written. Without it, a fixture read is the variant's, as always.
+    static let readinessAccessOffUntilBackgroundArgument = "-uitestReadinessAccessOffUntilBackground"
+
+    static var readinessAccessOffUntilBackgroundActive: Bool {
+        ProcessInfo.processInfo.arguments.contains(readinessAccessOffUntilBackgroundArgument)
+    }
+
+    /// The app has been in the background since the launch's first fixture read.
+    private static var hasBeenInBackground = false
+    /// The observer behind it, set at the launch's first fixture read and kept for the whole launch.
+    private static var backgroundObserver: (any NSObjectProtocol)?
+
+    /// One fixture read, as `HealthKitManager` makes it: the launch's variant, or — with
+    /// `-uitestReadinessAccessOffUntilBackground`, before the app has been in the background — nothing at all.
+    static func readinessFixtureRead(
+        asOf now: Date,
+        calendar: Calendar
+    ) -> (signals: [SignalDisplayState], deviations: [SignalDeviation], strain: ReadinessStrain, trends: ReadinessTrends,
+          asOf: Date) {
+        guard readinessAccessOffUntilBackgroundActive else { return readinessFixture(asOf: now, calendar: calendar) }
+        if backgroundObserver == nil {
+            // iOS posts this on the main thread; `queue: nil` runs the block inside the post, so the flag is set before
+            // the app can come back and read.
+            backgroundObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+            ) { _ in
+                MainActor.assumeIsolated { UITestSeed.hasBeenInBackground = true }
+            }
+        }
+        return hasBeenInBackground ? readinessFixture(asOf: now, calendar: calendar)
+                                   : readinessNeverRead(asOf: now, calendar: calendar)
+    }
+
+    /// What a read gives with Health access off: every signal from an EMPTY history, through the same logic functions as
+    /// `readinessFixture`, on the same 08:00 clock.
+    static func readinessNeverRead(
+        asOf now: Date,
+        calendar: Calendar
+    ) -> (signals: [SignalDisplayState], deviations: [SignalDeviation], strain: ReadinessStrain, trends: ReadinessTrends,
+          asOf: Date) {
+        let asOf = readinessFixtureClock(asOf: now, calendar: calendar)
+        let signals = ReadinessSignal.allCases.map { signal in
+            ReadinessLogic.displayState(
+                signal: signal,
+                latest: ReadinessLogic.currentReading(for: signal, history: [], asOf: asOf, calendar: calendar),
+                history: [], asOf: asOf, calendar: calendar)
+        }
+        let deviations = signals.map { ReadinessLogic.deviation(from: $0, history: [], asOf: asOf, calendar: calendar) }
+        return (signals, deviations, ReadinessLogic.strain(histories: [:], asOf: asOf, calendar: calendar),
+                ReadinessRubric.trends(hrv: [], restingHeartRate: [], asOf: asOf, calendar: calendar), asOf)
     }
 
     /// `-uitestHealthNotAsked`: Health behaves as NEVER ASKED, in memory only (`HealthKitManager`'s "have we asked?"

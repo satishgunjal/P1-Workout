@@ -363,7 +363,8 @@ struct TodayView: View {
     /// ONE writer (`ReadinessHistoryStore`; never the fetch layer, HK10). Every one of Today's refreshes writes; the
     /// store writes only while connected and before 6 PM on the waking day; a failed write is logged only. On appearing
     /// and on returning to the foreground, a fresh reading or a read still running serves Today (`ReadinessFreshness`):
-    /// then nothing is read or recorded, and only the training load is.
+    /// then Health is not read, and only a finished reading not recorded yet — the detail screen's, for instance — is
+    /// recorded. The training load is read every time.
     private func refreshReadiness(_ trigger: ReadinessRefreshTrigger) async {
         refreshTrainingLoad()
         await ReadinessRefresh.run(trigger, health: health, container: modelContext.container,
