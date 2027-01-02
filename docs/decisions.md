@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — speed-health-coach-tabs, slice 7, the phone fix: a reading that Today is served is recorded once, and a reading that left Health access off is never served](#2027-01-02--speed-health-coach-tabs-slice-7-the-phone-fix-a-reading-that-today-is-served-is-recorded-once-and-a-reading-that-left-health-access-off-is-never-served)
 - [2027-01-02 — speed-health-coach-tabs, slice 6: a shell update creates no tab screen again, and Today no longer redraws itself every second during a workout](#2027-01-02--speed-health-coach-tabs-slice-6-a-shell-update-creates-no-tab-screen-again-and-today-no-longer-redraws-itself-every-second-during-a-workout)
 - [2027-01-02 — speed-health-coach-tabs, slice 5: Coach opens with its newest 20 exchanges built, and earlier ones come as the user scrolls up](#2027-01-02--speed-health-coach-tabs-slice-5-coach-opens-with-its-newest-20-exchanges-built-and-earlier-ones-come-as-the-user-scrolls-up)
 - [2027-01-02 — speed-health-coach-tabs, slice 4: a streamed piece or a typed character runs no settled exchange's code, and Coach follows the newest text only while the user is at the bottom](#2027-01-02--speed-health-coach-tabs-slice-4-a-streamed-piece-or-a-typed-character-runs-no-settled-exchanges-code-and-coach-follows-the-newest-text-only-while-the-user-is-at-the-bottom)
@@ -499,7 +500,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 478 entries -->
+<!-- index: 479 entries -->
+
+---
+
+## 2027-01-02 — speed-health-coach-tabs, slice 7, the phone fix: a reading that Today is served is recorded once, and a reading that left Health access off is never served
+WHY: slice 7 of the feature "speed-health-coach-tabs" (run 20270101-2230-speed-health-coach-tabs), the phone-fix slice, after the six planned ones. The review of slice 3 doubted two approved decisions of the feature file, which is not in the repository: decision 9, "A skipped request writes no day record" (roadmap (f962)), and decision 8, the list of what is never skipped (roadmap (f963)). Both doubts were put to the operator as items 9 and 10 of the phone test, each worded as the behaviour wanted. The entries of the earlier slices are not changed: this log is append-only, so slice 7's facts stand here. Where slice 3's entry, below, says that a skipped request writes no day record, and lists what always reads, this entry is the newer word. Built in 9da065a.
+DECISION (operator, 2027-01-02): his word for each of the two items was "fix". That word is the approval of the two changes:
+- (1) THE CHANGE TO DECISION 9: a request of Today's (appearing, returning to the foreground) that is served by the last FINISHED read records what the card shows, as of that reading, when that read was not recorded yet. It makes no Health read. Each read is recorded at most once this way; a failed write is tried again at the next request; a served request writes nothing while a read runs. Any finished read counts, whoever started it: the detail screen, Settings or Coach. The detail screen's request on appearing and Settings' never write, as before.
+- (2) THE CHANGE TO DECISION 8: a passive request always reads while the last read left Health access off. So a user who turns access on in iOS Settings and comes back sees it at once, on the card and in Settings' Apple Health row.
+- (3) The side effect of (2): by HK13 (`docs/features/healthkit.md`) a phone with access on but with no sleep, HRV or resting heart rate data counts as off too. For that user every appearance and every return reads Health.
+BUILT — SLICE 7 (9da065a): a finished reading that Today is served is written to the day's record once, with no Health read; and a last read that left Health access off is never served.
+- (1) `ReadinessRefresh.run` is the one step for both cases, a request that reads and a request that is served. It runs over a small protocol, `ReadinessRefreshSource`, which `HealthKitManager` conforms to, so a test can drive it with a clock of its own.
+- (2) `HealthKitManager.lastRecordedRead` is a mark, in memory only: the finished read last handed to the writer. `ReadinessRefresh` alone sets it. HK10 holds: the fetch layer writes nothing, and the one writer and its policy are unchanged.
+- (3) `ReadinessFreshness.answer` has one more input, `leftAccessOff`.
+- (4) A new fixture argument for the UI tests, `-uitestReadinessAccessOffUntilBackground`, in debug simulator builds only. `docs/features/healthkit.md` follows.
+ALTERNATIVES REJECTED: letting the detail screen's own request on appearing write the record. It would change the rule of which requests write. Rejected by the slice's plan, not by the operator.
+THE TESTS: the new unit test class `SpeedReadinessServedRecordTests` (7 tests) and the new UI test class `SpeedReadinessAccessOnUITests` (2 tests). Gate 8 PASS (with warnings). Three plants RED. No schema change. What else is to know:
+- (1) The two UI tests first failed while they waited for the app to reach the background after Home. The wait now keeps the run loop going, and with Home they pass.
+- (2) Not shown by a test: that Today asks again when the detail screen closes, that a failed write is tried again, and real Health access turned on in iOS Settings.
+REVIEW: the findings left are all below 8, so the code was left alone. The six stand in `docs/roadmap.md`, word for word, as (f988) to (f993). Several say the same thing:
+- (1) (f988), score 3, and (f991), score 2: the build departs from decision 9 as worded. (f989), score 4, and (f992), score 2: it departs from decisions 7 and 8 as worded. The approval they ask for is the DECISION above.
+- (2) (f990), score 1: comments and one line of `docs/data-model.md` about when the day's record is written no longer match. No behaviour.
+- (3) (f993), score 5: KNOWN (1) below. Read in the code, not tried.
+KNOWN, not built:
+- (1) If the user goes back to Today while the detail screen's read is still running over a waiting card, Today's request queues and records the old "waiting". The night that the read then finds is recorded only at Today's next request.
+- (2) Only access that is fully off skips the five-minute rule. One more type of Health data turned on, while others were on already, does not.
+ALSO RECORDED:
+- (1) Roadmap follow-ups (f962) and (f963) are closed by this slice.
+- (2) New roadmap follow-ups: (f988) to (f993), from this slice's reviews. (f994) to (f998) stay free.
+- (3) Roadmap follow-up (jh) has a note from this slice; it stays open.
+- (4) `docs/device-signoff.md` is not changed: items 9 and 10 were added by the run and are not in the feature file's section 12. The phone test comes again after this slice, and no check is ticked.
 
 ---
 
