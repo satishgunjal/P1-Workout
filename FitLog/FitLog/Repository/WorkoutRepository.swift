@@ -373,6 +373,8 @@ struct WorkoutRepository {
     /// Per-day metric values across finished sessions matching `variationKey`, sorted chronologically. `period`
     /// takes whole workouts by their day (`WorkoutPeriod`), never a set's `loggedAt`; the `range:` form is in +Period.
     /// e1RM yields an empty series for bodyweight variations — callers use `.addedLoad` / `.topReps` instead.
+    /// A day's volume weighs each set with the body weight its OWN workout stored; a set that can't be weighed adds
+    /// nothing.
     func progressSeries(
         variationKey: String,
         metric: ProgressMetric,
@@ -386,7 +388,6 @@ struct WorkoutRepository {
 
         var series: [(dayKey: String, value: Double)] = []
         for (dayKey, daySets) in grouped {
-            let bw = daySets.first.flatMap { map[$0.sessionID]?.bodyweightKg }
             let value: Double?
             switch metric {
             case .e1RM:
@@ -397,7 +398,7 @@ struct WorkoutRepository {
                 value = daySets.map { Double($0.reps) }.max()
             case .volume:
                 let vols = daySets.compactMap { set -> Double? in
-                    movedLoadKg(for: set, bodyweightKg: bw).map { $0 * Double(set.reps) }
+                    movedLoadKg(for: set, bodyweightKg: map[set.sessionID]?.bodyweightKg).map { $0 * Double(set.reps) }
                 }
                 value = vols.isEmpty ? nil : vols.reduce(0, +)
             }
@@ -408,31 +409,7 @@ struct WorkoutRepository {
         return series.sorted { $0.dayKey < $1.dayKey }
     }
 
-    // MARK: - Progress: window delta, range summary, headline
-
-    /// Change in a metric over a window: last-in-window value − first-in-window value
-    /// (chronological), for one `variationKey`. Returns nil when the window has fewer
-    /// than 2 data points — callers show no delta chip. The delta reflects the passed
-    /// `range` (in-window), not all-time, so it changes as the range changes.
-    func windowDelta(
-        variationKey: String,
-        metric: ProgressMetric,
-        range: DateInterval? = nil
-    ) throws -> Double? {
-        let series = try progressSeries(variationKey: variationKey, metric: metric, range: range)
-        guard series.count >= 2, let first = series.first, let last = series.last else { return nil }
-        return last.value - first.value
-    }
-
-    /// The most recent day's value for a metric within the window (the "current"
-    /// headline number). nil when the window has no qualifying data.
-    func currentValue(
-        variationKey: String,
-        metric: ProgressMetric,
-        range: DateInterval? = nil
-    ) throws -> Double? {
-        try progressSeries(variationKey: variationKey, metric: metric, range: range).last?.value
-    }
+    // MARK: - Progress: top added load, range volume
 
     /// The heaviest added-load working set for `variationKey` in the workouts of the window (by their day,
     /// `WorkoutPeriod`) — the source of a bodyweight lift's headline (e.g. "+45 × 6"). Ties broken by most

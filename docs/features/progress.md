@@ -55,8 +55,10 @@ by their day; `.all` has no bound), counts them per `variationKey` and returns:
 - with no such set, the catalog default — so the row reads "No data in range".
 
 It is worked out at every read (CLAUDE.md architecture #5); nothing is stored. The row passes that ONE key to every
-per-key repository query it makes — `currentValue` / `topAddedLoadSet` (headline), `progressSeries` (sparkline),
-`windowDelta` (chip) — and its subtitle reads the same key's attributes, `ProgressUI.chosenAttributes(for:variationKey:)`
+per-key repository query it makes. It reads `progressSeries` once per draw and takes from that one result the
+sparkline, the delta chip (`ProgressUI.delta(of:)`: the last point minus the first, none under two points) and a loaded
+exercise's headline (`ProgressUI.currentValue(of:)`: the last point); a bodyweight-added exercise's headline is
+`topAddedLoadSet`. Its subtitle reads the same key's attributes, `ProgressUI.chosenAttributes(for:variationKey:)`
 (`VariationFormatting.attributes`, with the catalog default filling any dimension the key lacks). Changing the range
 re-chooses.
 
@@ -73,8 +75,15 @@ own `loggedAt`. A workout in progress is in no range. In code: `WorkoutRepositor
 set that made it is in the range; records stay relative to all prior history, the sets compared in one total order —
 `loggedAt`, then `orderIndex`, then id; the count is the number of events of the one record walk,
 `WorkoutRepository.recordEvents` in `Repository/WorkoutRepository+Records.swift`, which Coach's new records of a
-period read too — `docs/features/agent-layer.md` "Read tools"), `progressSeries` — with `windowDelta` and
-`currentValue` — and `topAddedLoadSet` read their workouts from it. Only the row's variation chooser (PR1) still matches each set's `loggedAt`.
+period read too — `docs/features/agent-layer.md` "Read tools"), `progressSeries` and
+`topAddedLoadSet` read their workouts from it. Only the row's variation chooser (PR1) still matches each set's `loggedAt`.
+
+**A day's volume.** `progressSeries` gives one point per day. For volume it weighs each set with the body weight its
+OWN workout stored, so two workouts of one day each count with their own; a bodyweight set whose workout stored none adds
+nothing, and a day with no set that can be weighed has no point. What volume is → `docs/metrics.md`.
+
+**The lines.** The row's sparkline and the detail's chart both draw straight lines between the real points, never
+a smoothed curve.
 
 **The strip's Volume cell.** `ProgressUI.volumeCellText` — pure — gives its text from `totalVolume(range:)`'s result:
 "—" when the read failed, or when the volume is 0 and some working set of the range brought no kilograms (a stack or
@@ -88,11 +97,13 @@ metric are its own state — a change there never flows back to the row. It show
 segmented picker per dimension with more than one option; the readout of the selected metric with its delta chip; the
 range control; the metric toggle (Est. 1RM / Volume, or Added load / Volume for a bodyweight-added exercise — never
 Est. 1RM); a line chart when the range holds two or more days, otherwise "Not enough data in this range to chart.";
-the personal records (all time, per variation — `docs/metrics.md`); and the per-day history inside the range.
+the personal records (all time, per variation — `docs/metrics.md`); and the per-day history inside the range. The
+readout (`ProgressUI.currentValue(of:)`), its chip (`ProgressUI.delta(of:)`) and the chart read one `progressSeries`
+result per draw; the chart leaves out a point whose day cannot be read, the readout and the chip use every point.
 
 **Files.** `Views/ProgressChartView.swift` (`ProgressRange`, `ProgressUI`, `ProgressChartView`, `LiftOverviewRow`,
 `ProgressDeepView`); the per-key queries in `Repository/WorkoutRepository.swift` ("Query 4: Progress Chart",
-"Progress metric series", "Progress: window delta, range summary, headline"); the period rule in
+"Progress metric series", "Progress: top added load, range volume"); the period rule in
 `Utilities/WorkoutPeriod.swift` and `Repository/WorkoutRepository+Period.swift`. Seed: `-uitestSeedProgress`
 (`UITestSeed.seedProgress`).
 
@@ -113,6 +124,14 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
   of the rule. Guard: `WorkoutPeriodRangeTests` (a workout on the range's first day counts whole in the volume, the
   workout count and the new PRs, the day before's never; the last day is included; an active workout never; the
   trend follows the same rule; `WorkoutPeriod`'s days, its unreadable-day fallback and no range).
+- **Each workout's own body weight in a day's volume** — guard: `WrongNumbersProgressSeriesTests`:
+  `testVolume_twoWorkoutsOfOneDay_eachWeighedWithItsOwnBodyWeight`,
+  `testVolume_aWorkoutWithoutBodyWeight_addsNothing_besideOneThatHasIt`.
+- **The current value and the delta of one series** (the last point; the last minus the first, none under two points) —
+  guard: `WrongNumbersProgressSeriesTests` (`testCurrentValueAndDelta_threeDays`, `testCurrentValueAndDelta_oneDay`,
+  `testCurrentValueAndDelta_emptySeries`) and `ProgressHelpersTests` (`testWindowDelta_allTimeVsWindow_differ`,
+  `testWindowDelta_singlePointIsNil`, `testWindowDelta_emptyIsNil`, `testCurrentValue_isMostRecentInWindow`).
+- **One read of the series per draw, and straight lines** — neither has a test of its own; the pictures show the lines.
 - **The Volume cell's "—"** — guard: `ProgressVolumeCellTests` (stack-only and unweighable-only ranges read "—", a
   positive volume beside a stack set reads its weight, a failed read "—", an empty range "0 lbs").
 - **Nothing stored** (CLAUDE.md #5) — the chooser takes no store and writes nothing; no separate test.
@@ -124,7 +143,6 @@ the personal records (all time, per variation — `docs/metrics.md`); and the pe
 ## Known issues
 
 - An archived custom exercise's history can't be reached from Progress. → roadmap: (fm)
-- The charts draw smoothed curves that can bulge past the real points (a question for the operator). → roadmap: (df)
 - No stack/band progress view. → roadmap: (cu)
 - No seed logs stack or band sets, so no screenshot shows Progress's excluded-volume note. → roadmap: (v)
 

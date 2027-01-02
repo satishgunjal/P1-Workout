@@ -1219,18 +1219,20 @@ final class ProgressHelpersTests: XCTestCase {
                load: 120, reps: 5, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
     }
 
-    // MARK: windowDelta
+    // MARK: the delta of one series (ProgressUI.delta(of:))
 
     func testWindowDelta_allTimeVsWindow_differ() throws {
         seedThreeBenchDays()
         try context.save()
 
         // e1RM: Jan 100×5 → 116.667, Mar 110×3 → 121, May 120×5 → 140
-        let all = try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM)
+        let allSeries = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM, range: nil)
+        let all = ProgressUI.delta(of: allSeries)
         XCTAssertEqual(all!, 140 - 116.6667, accuracy: 0.001, "All-time last − first")
 
         let window = DateInterval(start: makeDate("2026-02-01 00:00"), end: makeDate("2026-06-01 00:00"))
-        let scoped = try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM, range: window)
+        let windowSeries = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM, range: window)
+        let scoped = ProgressUI.delta(of: windowSeries)
         XCTAssertEqual(scoped!, 140 - 121, accuracy: 0.001, "In-window (Mar→May), NOT all-time")
     }
 
@@ -1240,24 +1242,26 @@ final class ProgressHelpersTests: XCTestCase {
                load: 100, reps: 5, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
         try context.save()
 
-        XCTAssertNil(try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM),
-                     "One data point → no delta chip")
+        let series = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM, range: nil)
+        XCTAssertNil(ProgressUI.delta(of: series), "One data point → no delta chip")
     }
 
     func testWindowDelta_emptyIsNil() throws {
-        XCTAssertNil(try repo.windowDelta(variationKey: flatBarbell, metric: .volume))
+        let series = try repo.progressSeries(variationKey: flatBarbell, metric: .volume, range: nil)
+        XCTAssertNil(ProgressUI.delta(of: series))
     }
 
-    // MARK: currentValue
+    // MARK: the current value of one series (ProgressUI.currentValue(of:))
 
     func testCurrentValue_isMostRecentInWindow() throws {
         seedThreeBenchDays()
         try context.save()
 
-        XCTAssertEqual(try repo.currentValue(variationKey: flatBarbell, metric: .e1RM)!, 140, accuracy: 0.001)
+        let allSeries = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM, range: nil)
+        XCTAssertEqual(ProgressUI.currentValue(of: allSeries)!, 140, accuracy: 0.001)
         let janOnly = DateInterval(start: makeDate("2026-01-01 00:00"), end: makeDate("2026-02-01 00:00"))
-        XCTAssertEqual(try repo.currentValue(variationKey: flatBarbell, metric: .e1RM, range: janOnly)!,
-                       116.6667, accuracy: 0.001)
+        let janSeries = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM, range: janOnly)
+        XCTAssertEqual(ProgressUI.currentValue(of: janSeries)!, 116.6667, accuracy: 0.001)
     }
 
     // MARK: topAddedLoadSet

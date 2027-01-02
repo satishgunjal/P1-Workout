@@ -136,6 +136,19 @@ enum ProgressUI {
         SetFormatting.sessionVolumeText(vol, displayUnit: displayUnit)
     }
 
+    /// The current value of a series as `WorkoutRepository.progressSeries` returns it (in day order): its last point's
+    /// value; nil for an empty series.
+    static func currentValue(of series: [(dayKey: String, value: Double)]) -> Double? {
+        series.last?.value
+    }
+
+    /// The change over a series as `WorkoutRepository.progressSeries` returns it (in day order): the last point's value
+    /// minus the first's; nil under two points — no delta chip.
+    static func delta(of series: [(dayKey: String, value: Double)]) -> Double? {
+        guard series.count >= 2, let first = series.first, let last = series.last else { return nil }
+        return last.value - first.value
+    }
+
     /// Signed delta rendered for a chip: ("+19 lb", up) / ("−195 lb", down); nil when it
     /// rounds to zero at display precision (no "+0" chip).
     static func deltaText(_ kg: Double?, unit: String) -> (text: String, up: Bool)? {
@@ -285,27 +298,21 @@ private struct LiftOverviewRow: View {
                                      attributes: ProgressUI.chosenAttributes(for: lift, variationKey: variationKey))
     }
 
-    private var series: [Double] {
-        ((try? repo.progressSeries(variationKey: variationKey, metric: primaryMetric, range: interval)) ?? [])
-            .map { UnitConversion.toDisplay($0.value, unit: displayUnit) }
-    }
-
-    private var delta: Double? {
-        try? repo.windowDelta(variationKey: variationKey, metric: primaryMetric, range: interval)
-    }
-
-    /// Loaded: current Est. 1RM formatted. Bodyweight: heaviest added-load set as "+45 × 6".
-    private var headline: (label: String, value: String)? {
+    /// Loaded: the current Est. 1RM of the row's `series`, formatted. Bodyweight: heaviest added-load set as "+45 × 6".
+    private func makeHeadline(from series: [(dayKey: String, value: Double)]) -> (label: String, value: String)? {
         if ProgressUI.isBodyweightLoadKind(lift) {
             guard let set = try? repo.topAddedLoadSet(variationKey: variationKey, range: interval) else { return nil }
             return ("TOP ADDED", SetFormatting.notation(for: set, displayUnit: displayUnit))
         } else {
-            guard let v = (try? repo.currentValue(variationKey: variationKey, metric: .e1RM, range: interval)) ?? nil else { return nil }
+            guard let v = ProgressUI.currentValue(of: series) else { return nil }
             return ("EST. 1RM", UnitConversion.formatWeight(v, unit: displayUnit))
         }
     }
 
     var body: some View {
+        // Read ONCE per draw, in kilograms: the headline, the sparkline and the delta chip all take it from here.
+        let series = (try? repo.progressSeries(variationKey: variationKey, metric: primaryMetric, range: interval)) ?? []
+        let headline = makeHeadline(from: series)
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(lift.name).font(.headline)
@@ -323,8 +330,8 @@ private struct LiftOverviewRow: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
-                Sparkline(values: series)
-                if let d = ProgressUI.deltaText(delta, unit: displayUnit) {
+                Sparkline(values: series.map { UnitConversion.toDisplay($0.value, unit: displayUnit) })
+                if let d = ProgressUI.deltaText(ProgressUI.delta(of: series), unit: displayUnit) {
                     DeltaChip(text: d.text, up: d.up)
                 }
             }
@@ -346,7 +353,7 @@ private struct Sparkline: View {
             if values.count >= 2 {
                 Chart(Array(values.enumerated()), id: \.offset) { index, value in
                     LineMark(x: .value("i", index), y: .value("v", value))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.linear)
                         .foregroundStyle(Color.accentColor)
                 }
                 .chartXAxis(.hidden)
@@ -406,12 +413,14 @@ struct ProgressDeepView: View {
     }
 
     var body: some View {
+        // Read ONCE per draw, in kilograms: the readout, its delta chip and the chart all take it from here.
+        let series = (try? repo.progressSeries(variationKey: variationKey, metric: metric, range: interval)) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 variationControl
-                readout
+                readout(of: series)
                 rangeControl
-                chartSection
+                chartSection(of: series)
                 prSection
                 historySection
             }
@@ -466,9 +475,9 @@ struct ProgressDeepView: View {
 
     // MARK: big readout + delta
 
-    private var readout: some View {
-        let current = (try? repo.currentValue(variationKey: variationKey, metric: metric, range: interval)) ?? nil
-        let delta = (try? repo.windowDelta(variationKey: variationKey, metric: metric, range: interval)) ?? nil
+    private func readout(of series: [(dayKey: String, value: Double)]) -> some View {
+        let current = ProgressUI.currentValue(of: series)
+        let delta = ProgressUI.delta(of: series)
         return VStack(alignment: .leading, spacing: 6) {
             Text(ProgressUI.metricLabel(metric).uppercased())
                 .font(.caption).fontWeight(.semibold).foregroundStyle(.secondary)
@@ -496,17 +505,16 @@ struct ProgressDeepView: View {
 
     private struct PlotPoint: Identifiable { let id = UUID(); let date: Date; let value: Double }
 
-    private var plotPoints: [PlotPoint] {
-        let series = (try? repo.progressSeries(variationKey: variationKey, metric: metric, range: interval)) ?? []
-        return series.compactMap { point in
+    private func plotPoints(of series: [(dayKey: String, value: Double)]) -> [PlotPoint] {
+        series.compactMap { point in
             guard let date = Self.parseDayKey(point.dayKey) else { return nil }
             return PlotPoint(date: date, value: UnitConversion.toDisplay(point.value, unit: displayUnit))
         }
     }
 
     @ViewBuilder
-    private var chartSection: some View {
-        let points = plotPoints
+    private func chartSection(of series: [(dayKey: String, value: Double)]) -> some View {
+        let points = plotPoints(of: series)
         VStack(alignment: .leading, spacing: 8) {
             // Metric toggle (2 options; never Est. 1RM for bodyweight)
             if let exercise {
@@ -523,7 +531,7 @@ struct ProgressDeepView: View {
                 Chart(points) { p in
                     LineMark(x: .value("Date", p.date), y: .value(ProgressUI.metricLabel(metric), p.value))
                         .foregroundStyle(Color.accentColor)
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.linear)
                     PointMark(x: .value("Date", p.date), y: .value(ProgressUI.metricLabel(metric), p.value))
                         .foregroundStyle(Color.accentColor)
                         .symbolSize(60)

@@ -128,8 +128,9 @@ struct AnalyticsView: View {
 
     @ViewBuilder
     private var restSection: some View {
+        let averages = restAverages   // read once per draw
         Section {
-            if restAverages.isEmpty {
+            if averages.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "timer")
                         .font(.largeTitle)
@@ -142,7 +143,7 @@ struct AnalyticsView: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .listRowSeparator(.hidden)
             } else {
-                ForEach(restAverages) { avg in
+                ForEach(averages) { avg in
                     HStack {
                         Text(ExerciseCatalog.exercise(id: avg.exerciseID)?.name ?? avg.exerciseID)
                             .fontWeight(.medium)
@@ -279,8 +280,9 @@ struct AnalyticsView: View {
 
     @ViewBuilder
     private var noteSection: some View {
+        let noted = notedSessions   // read once per draw
         Section {
-            if notedSessions.isEmpty {
+            if noted.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "note.text")
                         .font(.largeTitle)
@@ -293,7 +295,7 @@ struct AnalyticsView: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .listRowSeparator(.hidden)
             } else {
-                ForEach(notedSessions) { s in
+                ForEach(noted) { s in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(Self.noteDateText(for: s))
