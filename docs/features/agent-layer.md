@@ -1765,6 +1765,13 @@ the unit only when they named one, and NEVER to convert a load itself. The old `
   on create; before the gone and frozen checks on set-dimensions. With two or fewer both tools go on as before. The
   rule holds on Coach's path only; the custom-exercise screen is unchanged (exercise-catalog.md). Guarded by
   `AgentCustomExerciseVariationLimitTests` (P7).
+- **Variation rows that can't be used** (`create_custom_exercise`, `set_custom_exercise_dimensions`): a variation with a
+  name but no options, and two variations with the same name (the rule is `CustomExerciseInput.resolveDimensions`, the
+  custom-exercise screen's own; exercise-catalog.md "The Exercises screens") → a `.rejected` card with the line, returned
+  to the model as `"rejected"`, at propose; checked again at confirm → `.rejected`, nothing written. A name without
+  options is reported first. Both lines come from one function, `CustomExerciseCreateValidator.dimensionRefusal(_:)`,
+  rows counted from 1: "Variation 1 has a name but no options — give it at least one option, or remove it." and
+  "Variations 1 and 2 have the same name — give each its own name." Guarded by `WrongNumbersCoachVariationNamesTests`.
 - **Custom-exercise defaults** (`create_custom_exercise`, `set_custom_exercise_defaults`): `increment` is given in
   the user's DISPLAY unit, exactly as `log_bodyweight` takes its weight, and Swift converts it to the stored kg with
   `UnitConversion.fromDisplay` — the custom-exercise screen's own conversion — so the model does no unit arithmetic;
@@ -2139,6 +2146,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and before the memory (P9).** → `AgentThingsTests`;
   `AgentLoopBoundsTests.testBlock_ridesTheFirstSystemMessageOnce_beforeTheMemory_onEveryRequestOfAMultiStepTurn`.
 - **Two variations at most on Coach's path (P7).** → `AgentCustomExerciseVariationLimitTests`.
+- **Two variations with the same name, and a variation with a name but no options, are refused on both custom-exercise
+  tools with their exact lines: one rejected card at propose, `.rejected` at confirm, nothing written.** →
+  `WrongNumbersCoachVariationNamesTests`.
 - **The provider choice: the resolver's rules, a provider always paired with its own model and endpoint, honoured
   only when told to.** → `AIProviderResolverTests` (the catalog literals included: Anthropic's list exactly
   `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5` and its default `claude-sonnet-5-6`; an id that left

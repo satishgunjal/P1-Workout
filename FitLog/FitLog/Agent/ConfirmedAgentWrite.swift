@@ -1083,7 +1083,7 @@ struct ConfirmedAgentWrite {
 
     /// SOLE mint site — set_custom_exercise_dimensions. Re-resolve (gone / bundled id → no write), re-read the
     /// LIVE reference count (≥1 → frozen reject BEFORE the repo throw), re-validate the rows into `[Dimension]`
-    /// (label-without-options → reject), mint, delegate.
+    /// (label-without-options or two of one name → reject), mint, delegate.
     @discardableResult
     static func confirmSetCustomExerciseDimensions(_ args: SetCustomExerciseDimensionsArgs, context: ModelContext,
                                                    executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
@@ -1157,7 +1157,7 @@ struct ConfirmedAgentWrite {
     }
 
     /// Resolve (label, options) rows into ordered `[Dimension]`, REUSING the UI's `CustomExerciseInput.resolveDimensions`
-    /// (same label→key slug + first-option-default + label-without-options reject the picker uses, so agent-built
+    /// (same label→key slug + first-option-default + label-without-options and same-name rejects, so agent-built
     /// dimension keys are byte-identical). Zero rows = zero dimensions (valid, mirrors dip).
     static func resolveCustomExerciseDimensions(_ rows: [CustomExerciseCreateValidator.DimRow])
         -> CustomExerciseDimensionsOutcome {
@@ -1165,8 +1165,8 @@ struct ConfirmedAgentWrite {
         switch CustomExerciseInput.resolveDimensions(inputRows) {
         case .success(let dims):
             return .valid(dims)
-        case .failure(.labelWithoutOptions(let row)):
-            return .rejected("Variation \(row + 1) has a name but no options — give it at least one option, or remove it.")
+        case .failure(let error):
+            return .rejected(CustomExerciseCreateValidator.dimensionRefusal(error))
         }
     }
 

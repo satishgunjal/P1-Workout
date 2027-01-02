@@ -217,6 +217,7 @@ struct CustomExerciseEditView: View {
     @State private var restSeconds = 120              // DEFAULT: 120 s — matches the bundled catalog
     @State private var referenceCount = 0
     @State private var showDimensionError = false
+    @State private var showSameNameError = false
     /// Every custom exercise (active + archived) — for the unique-name check.
     @Query private var allCustom: [CustomExercise]
 
@@ -326,6 +327,11 @@ struct CustomExerciseEditView: View {
         } message: {
             Text("A variation with a name needs at least one option (or clear its name to remove it).")
         }
+        .alert("Rename a variation", isPresented: $showSameNameError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Two variations can't have the same name. Give each one its own name.")
+        }
     }
 
     private func dimensionEditor(label: Binding<String>, options: Binding<String>, index: Int) -> some View {
@@ -358,11 +364,14 @@ struct CustomExerciseEditView: View {
     private func save() {
         guard case .available(let trimmed) = nameDecision else { return }   // empty or taken → Save is disabled anyway
         // Dimensions are only editable when not frozen; validate the input either way (a frozen edit
-        // won't touch them, but a clean parse keeps the create path honest).
-        let dimsResult = CustomExerciseInput.resolveDimensions([(dim1Label, dim1Options), (dim2Label, dim2Options)])
+        // won't touch them, but a clean parse keeps the create path honest). A frozen exercise skips the same-name
+        // check: its stored variations can't be changed, and it must still be renamed and have its defaults set.
+        let dimsResult = CustomExerciseInput.resolveDimensions([(dim1Label, dim1Options), (dim2Label, dim2Options)],
+                                                               refusingSameNames: !frozen)
         let dims: [Dimension]
         switch dimsResult {
-        case .failure: showDimensionError = true; return
+        case .failure(.labelWithoutOptions): showDimensionError = true; return
+        case .failure(.sameName): showSameNameError = true; return
         case .success(let d): dims = d
         }
         // Convert the display increment back to kg (Architecture #4 — kg is the internal unit).

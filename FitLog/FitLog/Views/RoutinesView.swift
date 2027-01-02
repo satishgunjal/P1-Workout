@@ -375,8 +375,7 @@ struct VariationPickerSheet: View {
     init(exercise: ExerciseDefinition, onAdd: @escaping ([String: String]) -> Void) {
         self.exercise = exercise
         self.onAdd = onAdd
-        _attributes = State(initialValue: Dictionary(
-            uniqueKeysWithValues: exercise.dimensions.map { ($0.key, $0.defaultValue) }))
+        _attributes = State(initialValue: VariationDefaults.attributes(of: exercise.dimensions))
     }
 
     var body: some View {

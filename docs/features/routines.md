@@ -206,12 +206,15 @@ at the top, its **Days** section — all seven days in the phone's short names, 
 each a toggle (VoiceOver reads the full day name, "Selected" when on); several days may be chosen and two routines may
 share one (RT14). It is shown in the empty-routine state too. A tap saves at once through
 `WriteCommandExecutor.setRoutineWeekdays`. Below it, its entries in `orderIndex` order: add an exercise (pick the
-exercise, then its variation in `VariationPickerSheet`, which starts from each dimension's default; a zero-dimension
+exercise, then its variation in `VariationPickerSheet`, which starts from each dimension's default —
+`VariationDefaults.attributes(of:)`, the function Progress uses too, so the picker also opens for an exercise stored with
+two variations of one key (exercise-catalog.md "Variation keys"); a zero-dimension
 exercise such as dip adds directly), remove entries and reorder them. An empty routine is valid (RT5) and shows an
 "add your first exercise" state. Each entry's subtitle is recovered from its `variationKey` by `VariationFormatting`
 (`Flat · Barbell`; empty for a zero-dimension exercise).
 Files: `Views/RoutinesView.swift` (`RoutineDaysPicker`, `rowDetail`), `Views/RoutineNameSheet.swift`,
-`Views/SettingsView.swift`, `Utilities/VariationFormatting.swift`, `Utilities/RoutineWeekdays.swift`.
+`Views/SettingsView.swift`, `Utilities/VariationDefaults.swift`, `Utilities/VariationFormatting.swift`,
+`Utilities/RoutineWeekdays.swift`.
 
 ### The data and repository
 `Routine` (`id`, `name`, `createdAt`, `sortOrder`, and since v14 `weekdayMask`) and `RoutineExercise` (`id`, `routineID`, `orderIndex`,
@@ -314,6 +317,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testAddEntry_afterRemoval_usesMaxPlusOne_noIndexCollision`).
 - **Entry labels and subtitles come from `VariationFormatting`; dip is a bare name** (RT10). →
   `VariationFormattingTests`.
+- **Building the variation picker for an exercise with two variations of one key doesn't stop the app.** →
+  `WrongNumbersVariationDefaultsTests.testRoutinePicker_opensForSuchAnExercise`.
 - **Unique names, one shared rule, own name excluded, "---" refused** (RT13). → `RoutineNameRuleTests`,
   `AgentRoutineUniqueNameTests`; UI `RoutinesScreenshotTests.testNewRoutine_duplicateName_showsInlineMessage_andDisablesCreate`,
   `testRenameRoutine_sheetOpensPrefilledWithCurrentName`.

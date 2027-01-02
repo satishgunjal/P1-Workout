@@ -29,25 +29,49 @@ enum CustomExerciseInput {
     enum DimensionInputError: Error, Equatable {
         /// A dimension row has a label but zero usable options (index of the offending row).
         case labelWithoutOptions(row: Int)
+        /// Two dimension rows have the same name (`isSameName`) — their indexes in the rows as passed.
+        case sameName(first: Int, second: Int)
+    }
+
+    /// The key a dimension is stored under: its label lowercased, spaces as underscores.
+    private static func storedKey(_ label: String) -> String {
+        label.lowercased().replacingOccurrences(of: " ", with: "_")
+    }
+
+    /// Two variation names are the same when they match under the app-wide `NameRule`, or would be stored under one
+    /// key. The second half covers names with no letter or digit ("—"), which `NameRule` has nothing to compare by.
+    private static func isSameName(_ a: String, _ b: String) -> Bool {
+        let key = NameRule.key(a)
+        return (!key.isEmpty && key == NameRule.key(b)) || storedKey(a) == storedKey(b)
     }
 
     /// Resolve up to-N dimension input rows into ordered `[Dimension]`:
     /// - both label + options empty → the row is ABSENT (skipped; zero dimensions is valid).
     /// - options present but no label → skipped (a dimension needs a label).
-    /// - **label present but zero options → REJECTED** (`.labelWithoutOptions`).
+    /// - **label present but zero options → REJECTED** (`.labelWithoutOptions`), before any shared name.
+    /// - **two rows of the same name → REJECTED** (`.sameName`, the first such pair), unless `refusingSameNames` is
+    ///   false — for an exercise whose stored variations can no longer be changed.
     /// - otherwise → a `Dimension` with `key` = label lowercased + underscores, `options` parsed in
     ///   order, `defaultValue` = the FIRST option.
-    static func resolveDimensions(_ rows: [(label: String, optionsRaw: String)])
+    static func resolveDimensions(_ rows: [(label: String, optionsRaw: String)], refusingSameNames: Bool = true)
         -> Result<[Dimension], DimensionInputError> {
         var dims: [Dimension] = []
+        var named: [(row: Int, label: String)] = []
         for (i, row) in rows.enumerated() {
             let label = row.label.trimmingCharacters(in: .whitespacesAndNewlines)
             let opts = parseOptions(row.optionsRaw)
             if label.isEmpty && opts.isEmpty { continue }        // absent — fine
             if label.isEmpty { continue }                        // options but no label → skip
             guard !opts.isEmpty else { return .failure(.labelWithoutOptions(row: i)) }
-            let key = label.lowercased().replacingOccurrences(of: " ", with: "_")
-            dims.append(Dimension(key: key, label: label, options: opts, defaultValue: opts[0]))
+            dims.append(Dimension(key: storedKey(label), label: label, options: opts, defaultValue: opts[0]))
+            named.append((row: i, label: label))
+        }
+        if refusingSameNames {
+            for (position, later) in named.enumerated() {
+                if let earlier = named[..<position].first(where: { isSameName($0.label, later.label) }) {
+                    return .failure(.sameName(first: earlier.row, second: later.row))
+                }
+            }
         }
         return .success(dims)
     }

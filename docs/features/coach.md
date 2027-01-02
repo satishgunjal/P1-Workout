@@ -702,7 +702,8 @@ of the card. The lines after a tap (confirmed, refused, gone) look as on every c
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
     of: external, externalAdded, stack, band." · "Variation <n> has a name but no options — give it at least one
-    option, or remove it." · the defaults, outside the custom-exercise screen's ranges: "The weight increment must be
+    option, or remove it." · "Variations <n> and <n> have the same name — give each its own name." · the defaults,
+    outside the custom-exercise screen's ranges: "The weight increment must be
     a whole number from 1 to 100 lbs." (lbs) / "The weight increment must be from 0.5 to 45 kg, in steps of 0.5."
     (kg) · "The rest timer must be 30 to 600 seconds, in steps of 15." · "“<name>” is used in <n> set(s) —
     its variations can't be changed." · "“<name>” is used in <n> set(s) — its load type can't be changed." ·

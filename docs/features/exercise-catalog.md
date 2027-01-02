@@ -190,7 +190,13 @@ variation through `LoggerVariationChoices.completed`); Coach's writes refuse an 
 `Agent/VariationKeyValidator` — a missing, unknown or repeated dimension, an invalid value, any choice on a
 zero-dimension exercise, a key for another exercise — for `log_set` (a key string, re-checked at confirm) and
 `add_entry` (chosen options, through `Agent/RoutineEntryKeyBuilder`).
-Files: `Repository/VariationKeyGenerator.swift`, `Agent/VariationKeyValidator.swift`, `Agent/RoutineEntryKeyBuilder.swift`.
+
+Progress and the routine's variation picker take an exercise's default choices from ONE pure function,
+`VariationDefaults.attributes(of:)`: each dimension's key with its default. An exercise can be stored with two variations
+of one key — saved by an older build, or brought by a restored backup; then the FIRST one's default is taken, and neither
+screen stops the app.
+Files: `Repository/VariationKeyGenerator.swift`, `Utilities/VariationDefaults.swift`, `Agent/VariationKeyValidator.swift`,
+`Agent/RoutineEntryKeyBuilder.swift`.
 
 ### The merged catalog and custom exercises
 `CustomExercise` (`id` = `custom_<uuid>`, `name`, `dimensionsJSON`, `loadType`, `loadKind`, `defaultIncrementKg`,
@@ -219,6 +225,14 @@ load-model.md; Variations, up to 2, each a label and options (the first option i
 is refused with an alert; none is valid); Defaults — increment (2.5 kg, shown in the display unit) and rest (120 s,
 30–600 s in 15 s steps). When the exercise is referenced, load type and variations show as read-only text with "Used in
 N set(s). Load type and variations can't be changed." Every write shows the failure toast if it fails.
+
+**Two variations with the same name are refused.** Save stores nothing and shows the alert "Rename a variation" — "Two
+variations can't have the same name. Give each one its own name." — with everything typed kept. Two names are the same
+when they match ignoring letter case, spaces and punctuation (the app-wide rule, routines.md RT13), or when both would be
+stored under the same key, which covers two names with no letter or digit ("—" and "—"). A name without options is
+refused first, with its own alert, "Add options". An exercise that has sets skips the same-name check: its variations
+can't be changed, and it can still be renamed and have its defaults changed when its stored variations share a name. The
+rule is `CustomExerciseInput.resolveDimensions` (`refusingSameNames`, on unless left out).
 Files: `Views/CustomExercisesView.swift`, `Utilities/CustomExerciseInput.swift`, `Views/SettingsView.swift`.
 
 ### Unique custom-exercise names
@@ -243,8 +257,9 @@ Coach's gated custom-exercise writes (set dimensions, set loadKind, delete) are 
 `referenceCount` live at propose — never a remembered `setsLogged` — and again at confirm; archive and unarchive are
 never reference-gated. **Two variations at most on Coach's path, as on the screen:** `create_custom_exercise` and
 `set_custom_exercise_dimensions` refuse more than two dimensions (`CustomExerciseVariationLimit.maxDimensions`) with
-"An exercise can have up to two variations." and no card; the screen's own limit is unchanged. (Owned by
-`docs/features/agent-layer.md`.)
+"An exercise can have up to two variations." and no card; the screen's own limit is unchanged. **Two variations with the
+same name are refused on Coach's path too,** by the same rule as on the screen: both tools give a rejected card, at
+propose and at confirm. (Owned by `docs/features/agent-layer.md`, "Write tools and the command layer".)
 
 ## Rules for changing it
 
@@ -265,9 +280,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Merged order; freezes; delete only at zero references; no `custom_` bundled id.** → `CustomExerciseTests`.
 - **Unique names, one shared rule.** → `CustomExerciseNameRuleTests`, `NameRuleTests`,
   `AgentCustomExerciseUniqueNameTests`; UI `CustomExercisesScreenshotTests.testAddExercise_builtInName_showsInlineMessage_andDisablesSave`.
+- **Two variations with the same name are refused, naming both rows; a name without options is refused first; with the
+  check left out they resolve to two variations.** → `WrongNumbersVariationNamesTests`. **On the screen: the alert
+  "Rename a variation", the typed text kept, nothing saved** → UI
+  `WrongNumbersExerciseUITests.testSave_twoVariationsOfOneName_showsTheAlert_andSavesNothing` (saves
+  `wrong-numbers-03`). That the screen leaves the check out for an exercise with sets → NO GUARD.
+- **Default choices: the first of two variations of one key, and no trap, on Progress and in the routine's picker.** →
+  `WrongNumbersVariationDefaultsTests` (of the picker, only that building it doesn't stop the app).
 - **Coach's custom-exercise writes** → `AgentCustomExerciseWritesB3Tests`, `AgentCustomExerciseFrozenWritesB4Tests`,
   `AgentCustomExerciseDefaultsUnitTests`, `AgentLibraryToolsTests`, `AgentCustomExerciseVariationLimitTests` (the
-  two-variation limit) (owned by `docs/features/agent-layer.md`).
+  two-variation limit), `WrongNumbersCoachVariationNamesTests` (two variations with the same name) (owned by
+  `docs/features/agent-layer.md`).
 - **The Exercises screens** → `CustomExercisesScreenshotTests`.
 
 ## Known issues

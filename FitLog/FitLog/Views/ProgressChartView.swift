@@ -70,7 +70,7 @@ enum ProgressUI {
     }
 
     static func defaultAttributes(_ ex: ExerciseDefinition) -> [String: String] {
-        Dictionary(uniqueKeysWithValues: ex.dimensions.map { ($0.key, $0.defaultValue) })
+        VariationDefaults.attributes(of: ex.dimensions)
     }
 
     /// THE overview row's variation (docs/features/progress.md PR1): among `ex`'s WORKING sets of FINISHED sessions
