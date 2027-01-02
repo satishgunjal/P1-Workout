@@ -146,6 +146,7 @@ struct FitLogApp: App {
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
                     runLoadModeBackfillIfNeeded()
+                    runBodyweightLoadRepairIfNeeded()
                     runAgentRetentionPruneIfNeeded()
                 }
         }
@@ -244,6 +245,12 @@ struct FitLogApp: App {
             // Leave the flag unset so the backfill retries on the next launch.
             print("[FitLog] ⚠️ Load-mode backfill failed; will retry next launch. Error: \(error)")
         }
+    }
+
+    /// One-time repair: a set of a bodyweight exercise stored without a load becomes a bodyweight set (0 kg). The key,
+    /// the log line and the retry after a failure are `BodyweightLoadRepair.runOnce`'s.
+    private func runBodyweightLoadRepairIfNeeded() {
+        BodyweightLoadRepair.runOnce(context: ModelContext(sharedModelContainer), defaults: UserDefaults.standard)
     }
 }
 

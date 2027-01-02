@@ -102,11 +102,12 @@ enum RealStateTripwire {
     /// The state the last armed test left, and its name.
     nonisolated(unsafe) static var lastSeen: (state: State, test: String)?
 
-    /// Keys the HOST APP writes itself, at launch — its one-time clean-up and backfill flags and the daily prune stamp
-    /// (`FitLogApp`'s `onAppear`) — which can land while the first test runs. No test writes them.
+    /// Keys the HOST APP writes itself, at launch — its one-time clean-up, backfill and repair flags and the daily prune
+    /// stamp (`FitLogApp`'s `onAppear`) — which can land while the first test runs. No test writes them.
     @MainActor static let appLaunchKeys: Set<String> = [
         UserDefaultsKeys.ghostCleanupV1Done, UserDefaultsKeys.didBackfillBodyweightV5,
-        UserDefaultsKeys.didBackfillLoadModeV9, UserDefaultsKeys.lastAgentPruneAt,
+        UserDefaultsKeys.didBackfillLoadModeV9, UserDefaultsKeys.didRepairBodyweightLoadsV1,
+        UserDefaultsKeys.lastAgentPruneAt,
     ]
 
     static func take(exempting exempt: Set<String>, storeFolder: URL) -> State {

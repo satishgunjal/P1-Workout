@@ -478,10 +478,12 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     from `BackupService(context:)` and the screen's `onDataReplaced`: `addFromBackupFile(at:)` → `importBackup(at:)`,
     `restoreFromFile(at:)` → `restoreReplace(from:)`, `undoLastRestore()` → `restoreFromLatestPreRestoreSnapshot()`,
     `restoreFromICloud()` → its `iCloudRestore` call (`ICloudBackup.restore(context:)` in the app; a test passes its
-    own). Each calls `onDataReplaced` exactly once, after its call returned without throwing; an error is rethrown
-    unchanged and reports nothing. After a restore the screen refreshes the safety copy's date, then shows "Restore
-    Complete"; after an import, "Import Successful". The main screen's answer to the report is the Bar Weight reload
-    (above).
+    own). After its call returned without throwing, each first runs the bodyweight load repair on the service's context
+    (`BodyweightLoadRepair.runAfterRestore`, owner: `docs/features/load-model.md` "The repair of sets stored without a
+    load"), then calls `onDataReplaced` exactly once. A failed repair is logged only: the restore or import still counts as
+    succeeded and is reported. An error of the call itself is rethrown unchanged, and repairs and reports nothing.
+    After a restore the screen refreshes the safety copy's date, then shows "Restore Complete"; after an import,
+    "Import Successful". The main screen's answer to the report is the Bar Weight reload (above).
 - **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of five groups in order,
   each header carrying an accessibility identifier (`coachHeaderPermissions`, `coachHeaderUsage`, `coachHeaderMemory`,
   `coachHeaderConversation`, `coachHeaderData`) and each with a small grey footnote:
@@ -605,7 +607,7 @@ Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/
 `Views/SettingsDeveloperToolsView.swift`, `Views/SettingsDeveloperFailedSaveSection.swift`,
 `Utilities/DebugSaveFault.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`,
-`Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
+`Utilities/SettingsBackupActions.swift`, `Utilities/BodyweightLoadRepair.swift`, `Utilities/BarWeightField.swift`,
 `Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`, `Utilities/AutoBackupSettings.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`,
 `Agent/AIProviderChoiceModel.swift`.
@@ -719,10 +721,12 @@ the settings. A failed import leaves the store, the audio and the settings exact
 fails to copy after the save is logged and skipped — its note keeps its text — and the import still succeeds.
 An import never touches the daily readiness history: the payload has none, and nothing in the import reads or writes
 `ReadinessDay`.
+After an import that succeeded, `SettingsBackupActions` runs the bodyweight load repair (`docs/features/load-model.md`
+"The repair of sets stored without a load").
 Code: `BackupService.importContainer`, `importData`, `applyPayload`.
 
 Files: `Repository/BackupService.swift`, `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`,
-`Utilities/ExportShareSheet.swift`.
+`Utilities/BodyweightLoadRepair.swift`, `Utilities/ExportShareSheet.swift`.
 
 ### Restore-replace
 **Never while a workout is in progress** (operator decision, 2026-10-16). The safety copy holds FINISHED workouts only,
@@ -827,6 +831,10 @@ Restore sets the importer to restore mode and opens it; Cancel does nothing. The
    can't be copied or removed is logged, not fatal: the store is already restored, so a recording whose copy failed
    keeps its old same-name file if there was one, or leaves its note text-only (the source and the snapshot still
    hold it), and an old file that can't be removed is left for the launch orphan sweep.
+
+After a restore that succeeded — from a file, from iCloud, or the undo — `SettingsBackupActions` runs the bodyweight load
+repair (`docs/features/load-model.md` "The repair of sets stored without a load"). It is no part of `restoreReplace`,
+which keeps every set as the backup holds it.
 
 The App Lock flag is not in the payload, so the device's lock setting is unchanged. A failure shows "Restore Failed"
 with its message — every restore failure message says nothing was changed; success, "Restore Complete".
@@ -1354,10 +1362,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testUndoLastRestore_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
   `testRestoreFromICloud_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
   `testFailedRestoreImportUndoAndICloudRestore_reportNothing_andTheTypedBarStays`), each through
-  `SettingsBackupActions.barWeightReload(for:)` over a binding on a field. That the Backup and Restore screen makes
-  those four calls through `SettingsBackupActions`, and that the main screen passes that handler as the screen's
-  `onDataReplaced` → NO GUARD (a UI test can't complete a restore or an import in Settings). `BarWeightInput.reexpress`
-  → `BarWeightInputTests` pins the helper only; Settings no longer calls it.
+  `SettingsBackupActions.barWeightReload(for:)` over a binding on a field. That each of the four runs the bodyweight
+  load repair before its one report, that a call that throws repairs and reports nothing, and that a failed repair
+  doesn't fail the restore → `WrongNumbersLoadRepairTests` (`testAddFromBackupFile_repairsTheRestoredSet_andReportsOnce`,
+  `testRestoreFromFile_repairsTheRestoredSet_andReportsOnce`,
+  `testUndoLastRestore_repairsTheRestoredSet_andReportsOnce`,
+  `testRestoreFromICloud_repairsTheRestoredSet_andReportsOnce`, `testFailedActions_repairNothing_andReportNothing`,
+  `testRepairFailsAfterARestoreThatSucceeded_theActionStillSucceeds_andReportsOnce`). That the
+  Backup and Restore screen makes those four calls through `SettingsBackupActions`, and that the main screen passes that
+  handler as the screen's `onDataReplaced` → NO GUARD (a UI test can't complete a restore or an import in
+  Settings). `BarWeightInput.reexpress` → `BarWeightInputTests` pins the helper only; Settings no longer calls it.
 - **The Body Weight field enables Log for a usable number ("80,5" in kg logs 80.5 kg), converts a usable typed number
   to kilograms once on a unit change and keeps it ("180" typed in lbs reads "81.75" in kg and "180" back in lbs, and Log
   stores 180 lbs in kilograms, never 180 kg), leaves an unusable entry as typed, replaces the kept number when the user

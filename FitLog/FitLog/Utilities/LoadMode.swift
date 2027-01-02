@@ -134,8 +134,10 @@ enum LoadEntryStyle: Equatable {
 ///
 /// NOTE — the `nil` `externalLoadKg` case (documented deliberately; see docs/decisions.md).
 /// `nil` is the reserved "no kilograms recorded" sentinel (`WorkoutSet.externalLoadKg` comment:
-/// "nil reserved for future repsOnly") and does NOT occur in any real row today (bodyweight is
-/// stored as 0, not nil). Resolving it to `.external` is the neutral choice: it does not FABRICATE
+/// "nil reserved for future repsOnly"). A bodyweight-added set is never STORED with nil any more:
+/// Coach's left-out load is stored as 0, and `BodyweightLoadRepair` rewrites older sets; a barbell
+/// set Coach logs without a load still has nil.
+/// Resolving it to `.external` is the neutral choice: it does not FABRICATE
 /// a bodyweight / added / assisted meaning from absent data, and `.external` with a nil kg simply
 /// falls out of the kg-bearing volume/e1RM math (which already returns nil for a nil load) rather
 /// than being counted against 0. It is NOT resolved to `.bodyweight` because a nil load is not the

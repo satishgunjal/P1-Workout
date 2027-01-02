@@ -6,9 +6,9 @@ stack and band loads are entered and shown, and which metrics each mode feeds.
 ## Scope
 
 **Owns:** `WorkoutSet.loadMode`, `stackPosition` and `bandLabel`; the `LoadMode` and `LoadKind` vocabularies,
-`resolveLoadMode`, the load family and `resolvedLoadMode`; the v9 load-mode backfill; the write-path normalizer; the
-loadType-vs-loadKind rule; load ENTRY styles (`LoadEntryStyle`); set notation for all six modes
-(`SetFormatting.notation`); the excluded-volume note and where it shows; volume, e1RM and PR applicability per mode;
+`resolveLoadMode`, the load family and `resolvedLoadMode`; the v9 load-mode backfill; the repair of sets stored without a
+load (`BodyweightLoadRepair`); the write-path normalizer; the loadType-vs-loadKind rule; load ENTRY styles
+(`LoadEntryStyle`); set notation for all six modes (`SetFormatting.notation`); the excluded-volume note and where it shows; volume, e1RM and PR applicability per mode;
 the backup's load fields; and the hand-made `screenshots/load-model/` captures.
 
 **Does not own** (each is a pointer, never restated here):
@@ -93,12 +93,20 @@ Original, verbatim:
 
 *formerly "LOCKED decisions" bullet 3 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
 
-**LM6**
+**LM6** *(Amended 2027-01-02, operator-approved; original kept below.)*
 
 **The `nil` `externalLoadKg` case resolves to `.external`** (reserved "no kilograms" sentinel; the
   neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
+  **A set of a bodyweight-added exercise is never STORED with a `nil` load:** Coach's left-out load is stored
+  as 0 (`bodyweight`), and a repair at app start and after every restore rewrites such a stored set to 0
+  (`bodyweight`).
 
-*formerly "LOCKED decisions" bullet 4 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+Original, verbatim:
+
+> **The `nil` `externalLoadKg` case resolves to `.external`** (reserved "no kilograms" sentinel; the
+>   neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
+
+*formerly "LOCKED decisions" bullet 4 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9) · amended 2027-01-02 by operator decision (wording approved): a set of a bodyweight-added exercise is never stored without a load — decisions.md: 2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way*
 
 **LM7** *(Amended 2026-10-12, operator-approved; original kept below.)*
 
@@ -184,6 +192,30 @@ Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Views/Activ
 gated on `didBackfillLoadMode_v9` (Swift name `didBackfillLoadModeV9`), set only on success. A row is never wrong
 before then, because the accessor resolves on the fly.
 Files: `Utilities/LoadModeBackfill.swift`, `FitLogApp.swift`.
+
+### The repair of sets stored without a load
+`BodyweightLoadRepair.run` rewrites every set, of finished workouts and of the one in progress alike, whose exercise has
+the load kind `externalAdded` and that holds no load: `externalLoadKg` nil, `loadMode` nil or one of the four kg-bearing
+words, `stackPosition` and `bandLabel` both nil. Such a set gets `externalLoadKg` 0 and `loadMode` "bodyweight" (LM6);
+none of its other fields and nothing of its workout changes. Left alone: a set of any other load kind (a barbell set
+without a load keeps nil), a "stack" or "band" set, a set with an unknown mode word, and a set whose exercise is not
+found.
+
+The load kind is read from the bundled catalog and then from the `CustomExercise` rows of the SAME context, archived ones
+included — not through `ExerciseCatalog.exercise(id:)`, whose provider reads another context. It writes straight on the
+context with one save, only when something changed, not through `WriteCommandExecutor`: no time stamp moves and no alert
+is rescheduled. It returns how many sets it changed; run again it changes none.
+
+It runs at two times:
+- **Once, at the app's start** — `FitLogApp.runBodyweightLoadRepairIfNeeded()`, directly after the load-mode backfill →
+  `BodyweightLoadRepair.runOnce`, gated on `didRepairBodyweightLoads_v1` (Swift name `didRepairBodyweightLoadsV1`), set
+  only on success, so a failed repair is tried again at the next start.
+- **After each of the four restore actions of Settings** — `SettingsBackupActions` (`docs/features/settings-export.md`
+  "The Settings screen") → `BodyweightLoadRepair.runAfterRestore`, which neither reads nor sets the key.
+
+A failure at either time is logged only (`[FitLog] ⚠️`); the user sees nothing, and a restore still counts as succeeded.
+Files: `Utilities/BodyweightLoadRepair.swift`, `FitLogApp.swift`, `Utilities/SettingsBackupActions.swift`,
+`Utilities/UserDefaultsKeys.swift`.
 
 ### The write path
 Every user-facing set creation stores a resolved `loadMode` and runs `LoadMode.normalizedLoadFields`: kg modes keep
@@ -271,8 +303,9 @@ Files: `Views/ProgressChartView.swift`.
 
 ### Backup
 `SetBackup` carries `loadMode`, `stackPosition` and `bandLabel` (optional, defaulted). On restore an absent
-`loadMode` is resolved with `resolveLoadMode`, never defaulted; a present one is kept.
-Files: `Repository/BackupService.swift`.
+`loadMode` is resolved with `resolveLoadMode`, never defaulted; a present one is kept, and so is a nil load, as the file
+holds them. The four restore actions of Settings then run the repair ("The repair of sets stored without a load").
+Files: `Repository/BackupService.swift`, `Utilities/SettingsBackupActions.swift`.
 
 ### The hand-made screenshots
 `screenshots/load-model/` holds six PNGs (1320×2868, dark) and a README; `scripts/regen-screenshots.sh` aborts on a
@@ -289,6 +322,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **`resolveLoadMode`'s mapping, the accessor's fallback and the normalizer per mode** (LM3, LM6). → `LoadModeTests`.
 - **The v8→v9 migration keeps every set and the backfill resolves every mode** (LM4). → `LoadModeMigrationTests` (run
   by `schema-guard-clear.sh`).
+- **The repair rewrites the sets of bodyweight exercises stored without a load and nothing else; at the start once, by
+  its key, set only on success; after each of the four restore actions, before the report, and never after a failed
+  one** (LM6). → `WrongNumbersLoadRepairTests`. That `FitLogApp` calls it at the start, after the load-mode backfill → NO
+  GUARD (the order of the start-up jobs is in no test).
 - **Load-semantics decisions key off `loadKind`** (LM1). → `LoadKindAuditTests`.
 - **Entry style, notation, band-label dedup, carry-forward** → `StackBandEntryTests`.
 - **The line under a button disabled for a missing band label**: its three texts, each whole and for its own action;
