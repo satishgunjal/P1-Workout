@@ -61,9 +61,9 @@ struct ConfirmedAgentWrite {
         case .refused(let refusal): throw WriteResolveError.invalidVariation(refusal.message)
         }
 
-        // Load normalization — Swift-owned at write-time, identical to ActiveWorkoutView.logSet.
-        let mode = resolveLoadMode(loadKind: resolved.loadKind, externalLoadKg: args.loadKg)
-        let fields = mode.normalizedLoadFields(externalLoadKg: args.loadKg, stackPosition: nil, bandLabel: nil)
+        let kg = AgentBodyweightLoad.kilograms(args.loadKg, loadKind: resolved.loadKind)   // omitted on a BW lift = 0
+        let mode = resolveLoadMode(loadKind: resolved.loadKind, externalLoadKg: kg)   // as ActiveWorkoutView.logSet
+        let fields = mode.normalizedLoadFields(externalLoadKg: kg, stackPosition: nil, bandLabel: nil)
 
         let sid = resolved.session.id
         // A dated card adds to a FINISHED workout: identity, attributes and `loggedAt` from its variation's last set,
@@ -158,13 +158,13 @@ struct ConfirmedAgentWrite {
     /// Hand-rolling this dropped the "+" for externalAdded (Slice-1 fix); this obeys the BW/+N/−N convention
     /// like every other screen. The unit token is appended the same way `AgentToolRegistry.notationWithUnit` does.
     static func summary(for args: LogSetArgs, displayUnit: String) -> String {
-        // Full detail so the user can tell which set they're confirming (follow-up b): the variation subtitle
-        // (via VariationFormatting.entryLabel — "Pull-up · Wide · Overhand"), then load × reps, then the warmup
-        // marker and RIR in the SAME convention SetFormatting.agentSetLine uses (`· warmup`, `· RIR n`; rir==0
-        // shows "RIR 0", nil omits — the load-bearing distinction).
+        // Full detail so the user can tell which set they're confirming (follow-up b): the variation subtitle (via
+        // VariationFormatting.entryLabel — "Pull-up · Wide · Overhand"), then load × reps, then the warmup marker and
+        // RIR as SetFormatting.agentSetLine writes them (`· warmup`, `· RIR n`; rir==0 shows "RIR 0", nil omits).
         let exerciseLabel = VariationFormatting.entryLabel(exerciseID: args.exerciseID, variationKey: args.variationKey)
-        let isBodyweight = ExerciseCatalog.exercise(id: args.exerciseID)?.loadKind == "externalAdded"
-        let label = SetFormatting.loadLabel(kg: args.loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
+        let loadKind = ExerciseCatalog.exercise(id: args.exerciseID)?.loadKind ?? ""
+        let kg = AgentBodyweightLoad.kilograms(args.loadKg, loadKind: loadKind)   // omitted on a BW lift = 0 → "BW"
+        let label = SetFormatting.loadLabel(kg: kg, isBodyweight: loadKind == "externalAdded", displayUnit: displayUnit)
         let load = SetFormatting.unitized(label, displayUnit: displayUnit)   // unified token rule (Slice 3b-1b)
         var line = "Log \(exerciseLabel): \(load) × \(args.reps)"
         if args.setKind == "warmup" { line += " · warmup" }

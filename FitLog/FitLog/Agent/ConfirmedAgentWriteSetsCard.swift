@@ -4,7 +4,7 @@ import SwiftData
 extension ConfirmedAgentWrite {
 
     /// The sets card's `WorkoutSet`s for `confirmLogSets`, one per set of the card in the card's (given) order, each built
-    /// exactly as `confirmLogSet` builds one for the workout in progress: the load fields from
+    /// exactly as `confirmLogSet` builds one for the workout in progress: the load fields from `AgentBodyweightLoad`,
     /// `resolveLoadMode(loadKind:externalLoadKg:)` and `normalizedLoadFields`, `attributes` from the canonical key
     /// (`VariationFormatting.attributes`), the exercise, the canonical `variationKey`, reps, RIR and set kind — with
     /// `orderIndex` the workout's highest (as `confirmLogSet` computes it: the max of its sets, 0 when it has none) plus
@@ -18,8 +18,9 @@ extension ConfirmedAgentWrite {
         let highest = existing.map { $0.orderIndex }.max() ?? 0
         return sets.enumerated().map { index, args -> WorkoutSet in
             let variationKey = keys[index]
-            let mode = resolveLoadMode(loadKind: loadKinds[index], externalLoadKg: args.loadKg)
-            let fields = mode.normalizedLoadFields(externalLoadKg: args.loadKg, stackPosition: nil, bandLabel: nil)
+            let kg = AgentBodyweightLoad.kilograms(args.loadKg, loadKind: loadKinds[index])
+            let mode = resolveLoadMode(loadKind: loadKinds[index], externalLoadKg: kg)
+            let fields = mode.normalizedLoadFields(externalLoadKg: kg, stackPosition: nil, bandLabel: nil)
             return WorkoutSet(
                 sessionID: sid,
                 exerciseID: args.exerciseID,

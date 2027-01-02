@@ -1484,7 +1484,8 @@ unchanged. At confirm, `CoachModel.confirmWrite` passes `finishedWorkout: propos
 `FinishedWorkoutEdit.addedSet` unchanged, through `AgentPastWorkoutAdds.addedSet` — its session, exercise,
 `variationKey`, `attributes` and `loggedAt` from that variation's LAST set (highest `orderIndex`), `orderIndex` = the
 workout's highest over ALL its sets + 1 — with the load fields `confirmLogSet` works out for every card
-(`resolveLoadMode` then `normalizedLoadFields`) and the card's reps, kind and RIR, and stored through the same
+(`AgentBodyweightLoad` — a left-out load on a bodyweight exercise is 0 — then `resolveLoadMode`, then
+`normalizedLoadFields`) and the card's reps, kind and RIR, and stored through the same
 `executor.logSet(set, in: session, origin: .agent, confirmed: token)` call, the token minted in `confirmLogSet` as
 before. The executor stamps no time and calls no notifier for a session that is not active, so the session changes
 in no field (HI9); no rest timer runs. A failed save behaves as for every set write (toast, card pending, nothing
@@ -1590,8 +1591,9 @@ exercise no longer in the library (`unknownExercise`; `ExerciseCatalog.exercise(
 every set's key through `VariationKeyValidator` (`invalidVariation`); each `WriteResolveError` reaches `confirmWrite`'s
 catch, which resolves the card to `.rejected` with its `confirmRejectionMessage` and no toast. Every set is checked
 before any is built. Otherwise `setsCardSets` builds one `WorkoutSet` per set of the card exactly as `confirmLogSet`
-builds one for the workout in progress (`resolveLoadMode(loadKind:externalLoadKg:)`, `normalizedLoadFields`,
-`attributes` from the canonical key, the exercise, key, reps, RIR, kind, load mode, stack and band fields), with
+builds one for the workout in progress (`AgentBodyweightLoad` — a left-out load on a bodyweight exercise is 0 —
+then `resolveLoadMode(loadKind:externalLoadKg:)`, `normalizedLoadFields`, `attributes` from the canonical key, the
+exercise, key, reps, RIR, kind, load mode, stack and band fields), with
 `orderIndex` the workout's highest (0 when none) plus 1, plus 2 … in the card's order; the function mints ONE token
 and calls `WriteCommandExecutor.logSets` once, origin `.agent`. The verb is "Logged"; the line after Confirm is
 `AgentSetsCardWords.confirmedLine` (coach.md), the summary unchanged; a second tap writes nothing. A save that throws
@@ -1643,10 +1645,16 @@ runs only after the save succeeds. The rules are owned by
 change omitted = unchanged) and `loadUnit` (`kg` or `lbs`), passed ONLY when the user named a unit. The app converts it
 ONCE, at propose, when the card is made (`AgentLoadArgument`): `UnitConversion.fromDisplay(load, unit:)` in `loadUnit`
 when it was passed, else in the user's display unit — no other rounding or conversion. The card's arguments still carry
-kilograms (`loadKg` inside the app: `LogSetArgs`, `SetEditArgs`, `AgentWorkoutCopyChange`), and everything after
-propose is unchanged. Each schema holds `load` and `loadUnit` (enum `kg`, `lbs`) and no `loadKg`; each description
-tells the model to pass the number as the user said it, the unit only when they named one, and NEVER to convert a load
-itself. The old `loadKg` is refused ("Refusals" above).
+kilograms (`loadKg` inside the app: `LogSetArgs`, `SetEditArgs`, `AgentWorkoutCopyChange`), and nothing after
+propose converts again. **A left-out load on a bodyweight exercise is bodyweight:** for `log_set` (the workout in
+progress or a finished one) and `log_sets`, `load` left out or null on an exercise of load kind `externalAdded`
+(Pull-up, Dip, a custom exercise of that kind) is 0 kilograms, by the one rule `AgentBodyweightLoad`
+(`Agent/AgentBodyweightLoad.swift`). The card's `loadKg` stays nil, as the model gave it; the rule is applied to the
+card's text ("BW × 8") and again at Confirm, which stores `externalLoadKg` 0 and `loadMode` `bodyweight` — so a card
+kept from before the rule stores the same. On an `external` exercise a left-out load stays no load: the card reads
+"— × 5", stored nil and `external`. On stack and band exercises it changes nothing. Each schema holds `load` and
+`loadUnit` (enum `kg`, `lbs`) and no `loadKg`; each description tells the model to pass the number as the user said it,
+the unit only when they named one, and NEVER to convert a load itself. The old `loadKg` is refused ("Refusals" above).
 
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 29 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, load?, loadUnit?)`** — checks the session and
@@ -2300,6 +2308,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   every other word of it unchanged; `log_sets`' three sentences; its parameters).** → `AgentSetsCardDescriptionTests`
   (strings only — whether Coach sends every set in one call is proven on device). A set's key refused only at the tap
   → NO GUARD of its own (the same check and line as `log_set`'s, `AgentLogSetVariationKeyTests`).
+- **A left-out load on a bodyweight exercise is a bodyweight set, for `log_set` (the workout in progress and a finished
+  one) and `log_sets`: the card reads "BW × {reps}", never "—", and Confirm stores `externalLoadKg` 0 and `bodyweight`,
+  also for a card that holds no load from before the rule; a bench press with no load still reads "— × 5" and stores nil
+  and `external`.** → `WrongNumbersCoachBodyweightTests`. Stack and band exercises with no load → NO GUARD.
 - **The delete cards: `delete_workout` on a finished workout records ONE pending card (command `deleteSession`,
   payload `deleteWorkout`, the snapshot of every set), its text exact; `delete_workout_exercise` ONE card (command
   `deleteVariation`) for the sets whose stored key is exactly the one given, its note words counted over that key's
