@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — wrong-numbers, slice 4: sets of a bodyweight exercise stored without a load are repaired, once at the app's start and after every restore](#2027-01-02--wrong-numbers-slice-4-sets-of-a-bodyweight-exercise-stored-without-a-load-are-repaired-once-at-the-apps-start-and-after-every-restore)
 - [2027-01-02 — wrong-numbers, slice 3: a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card and in the store](#2027-01-02--wrong-numbers-slice-3-a-load-coach-leaves-out-on-a-bodyweight-exercise-is-a-bodyweight-set-on-the-card-and-in-the-store)
 - [2027-01-02 — wrong-numbers, slice 2: the edit card follows the set it edits, an untouched weight is stored back as it was, and the variation sheet takes the block's heading](#2027-01-02--wrong-numbers-slice-2-the-edit-card-follows-the-set-it-edits-an-untouched-weight-is-stored-back-as-it-was-and-the-variation-sheet-takes-the-blocks-heading)
 - [2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way](#2027-01-02--wrong-numbers-every-figure-is-shown-as-it-is-stored-and-worked-out-one-way)
@@ -503,7 +504,33 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 482 entries -->
+<!-- index: 483 entries -->
+
+---
+
+## 2027-01-02 — wrong-numbers, slice 4: sets of a bodyweight exercise stored without a load are repaired, once at the app's start and after every restore
+WHY: slice 4 of 6 of the feature "wrong-numbers" (run 20270102-1006-wrong-numbers). The operator's decisions are in the entry "Wrong numbers: every figure is shown as it is stored, and worked out one way", below. That entry is not changed: this log is append-only, so slice 4's facts stand here. The second half of its DECISION (2), the repair of the stored sets, is now built, and with it its DECISION (5), LM6's added sentence. Built in 872a554. Before: slice 3 stores a load Coach leaves out as 0, but the sets stored before it, and such sets in a backup, still had no load.
+BUILT — SLICE 4 (872a554): sets of a bodyweight exercise (load kind `externalAdded`) stored without a load are repaired to 0 kilograms and "bodyweight", once at the app's start by a key and again after each of the four restore actions of Settings.
+- (1) `BodyweightLoadRepair` (`Utilities/BodyweightLoadRepair.swift`, new). `run` repairs, in the context it is given, every set, of finished workouts and of the one in progress, whose exercise has load kind `externalAdded` and that has no `externalLoadKg`, a `loadMode` that is nil or one of the four kg-bearing words, no `stackPosition` and no `bandLabel`. It writes `externalLoadKg` 0 and `loadMode` "bodyweight", nothing else. It makes one save, straight on the context, not through `WriteCommandExecutor`, so no time stamp moves. It returns the number of sets it changed; a second run changes none.
+- (2) The load kind comes from the bundled catalog and then from the `CustomExercise` rows of the same context, archived ones included, not from the registered provider, which reads another context. WHY: after a restore the rows are in the context that was restored.
+- (3) Left alone: a barbell set without a load, stack and band sets, a set with an unknown mode word, and a set whose exercise is not found.
+- (4) At the start: `FitLogApp.runBodyweightLoadRepairIfNeeded()` runs after the load-mode backfill, behind the new key `didRepairBodyweightLoads_v1`, which is set only on success. A failure is logged and tried again at the next start.
+- (5) After each restore action: `SettingsBackupActions` has one private function, `repairThenReport()`, which all four actions call after their service call succeeded, so no action can report without the repair. It neither reads nor sets the key. A failed repair is logged only; the restore still counts as succeeded. `BackupService` is not changed: a bare `restoreReplace` still keeps a set as the file holds it.
+- (6) No `rollback()` after a failed save, on purpose: in the app's main context it would discard the user's other unsaved edits, while the repaired values themselves are right.
+- (7) LM6 in `docs/features/load-model.md` is amended with the operator's approved wording, with its original quoted beneath it; the original wording is also in the feature's first entry. `docs/features/load-model.md` and `docs/features/settings-export.md` follow.
+- (8) A comment in `LoadMode.swift` that said a nil load occurs in no real row was put right. `resolveLoadMode` is not changed.
+THE TESTS: the new unit test class `WrongNumbersLoadRepairTests` (10 tests). The new key joined the launch keys of `TestIsolation.swift`. No other existing test changed, no picture. Gate PASS, with every UI test run. Ten plants RED. No schema change.
+REVIEW: one review, nothing blocking. One finding, score 2, below 8, so the code was left alone; it is (f997) in `docs/roadmap.md`, word for word.
+KNOWN:
+- (1) No test covers that `FitLogApp` calls the repair, nor that it does so after the load-mode backfill.
+- (2) A restore of real data and the owner's own older sets are for the feature's phone check.
+- (3) A repair that fails after a restore that succeeded is only logged, and the start's key is already set: (f998).
+- (4) The repair's mode filter is only partly tested: (f997).
+- (5) The comment in `Models/WorkoutSet.swift` that calls a nil load a future "repsOnly" value is not changed, and neither is `docs/data-model.md`, which names a nil load for stack and band sets only. Both are outside this run's fence.
+ALSO RECORDED:
+- (1) Roadmap follow-up (f913) is closed by slices 3 and 4. Item 3 of "NEXT — in order" in `docs/roadmap.md` is not marked built: two slices are still to come.
+- (2) New roadmap follow-ups: (f997), from this slice's review; (f998), KNOWN (3) above. (f999) to (f1002) stay free.
+- (3) Nothing is added to `docs/device-signoff.md` in this slice.
 
 ---
 

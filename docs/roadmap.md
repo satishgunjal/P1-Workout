@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f996)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f998)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f997)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f999)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -40,8 +40,8 @@ design and its own phone test. The labels are notes under "Open follow-ups".
    hidden tabs stop redrawing. **BUILT** (2027-01-01 to 2027-01-02, slices 1 to 6 and slice 7, the phone fix; the last
    code commit 9da065a). The phone test passed on 2027-01-02: all eight checks are signed off in `docs/device-signoff.md`.
    Still open: what a hidden tab does when a set is saved, (f987).
-3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (f914) and (f763) — see
-   "Closed follow-up labels".
+3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (f913), (f914) and (f763) —
+   see "Closed follow-up labels".
 4. **Coach's words match its tools** — (f757), (f902), (wo).
 5. **The tests** — fewer, shorter and faster tests; no change of the app.
 6. **Coach's new sign-in, without a server of the operator's** — it replaces the key server of (p). With it:
@@ -813,12 +813,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 #### 18. Volume, records and totals
 
 **Before we go live**
-- (f913) Coach logs pull-ups and dips with no load: the set shows "— × 8" and is missing from the added-load
-  chart, because the tool's own text tells Coach to leave the load out. Volume is right. A test pins the wrong
-  reading. The sets already stored this way are repaired too (operator, 2026-12-30).
-  Noted 2027-01-02: new sets are done (6cddf6f, slice 3 of "Wrong numbers"): a load Coach leaves out on a bodyweight
-  exercise reads "BW × 8" and is stored as 0, "bodyweight". What is left is the repair of the sets already stored
-  without a load. It stays open until slice 4. (found 2026-12-30, the audits)
 - (f915) Two workouts in one day share one body weight, the first workout's, in Progress and in Coach's
   `get_variation_trend` (`WorkoutRepository.progressSeries`): the pull-up volume is wrong when the two stored
   different body weights. (found 2026-12-30, the audits)
@@ -1418,6 +1412,11 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   loses its quarter (61.25 − 60 gives 1.3). HOW OFTEN 2 × HOW BAD 3. (score 6) Owner: `docs/features/agent-layer.md`.
   (found 2027-01-02)
 - (f995) FitLog/FitLog/Views/ActiveWorkoutView.swift — A typed weight with more than two decimals is not always stored as typed (decision 3: stored as typed, shown with two). When the weight field loses focus before Log Set, commitWeightText reads 61.125, writes back formatValue's text "61.13", and logSet's own commitWeightText then reads that text and stores 61.13. If the field still has focus when Log Set is tapped, 61.125 is stored. The same path existed before this slice with one decimal, so the slice makes it smaller, not worse. (score 2) Owner: `docs/features/logger.md`. (found 2027-01-02)
+- (f997) FitLog/FitLogTests/WrongNumbersLoadRepairTests.swift — The repair's mode filter is only partly tested. Every faulty set in the tests has the mode "external" or nil. No test holds a bodyweight-exercise set with no load whose stored mode is "bodyweight", "added" or "assisted" (decision 13 says these are repaired). None holds one with an unknown mode word (the doc says it is left alone). A later change narrowing the filter to nil/"external", or widening it to every mode but stack and band, would pass all tests. The code itself is right today. (score 2) Owner: `docs/features/load-model.md`. (found 2027-01-02)
+- (f998) A repair of the sets without a load (`BodyweightLoadRepair`) that fails after a restore that succeeded is only
+  logged, and the start's key is already set, so such sets can stay without a load until the next restore. From slice 4
+  of "Wrong numbers" (872a554). HOW OFTEN 1 × HOW BAD 3. (score 3) Owner: `docs/features/load-model.md`.
+  (found 2027-01-02)
 
 ## Known limitations, features, deferred work and candidates
 
@@ -1565,3 +1564,4 @@ Closed — detail in the archive and `docs/decisions.md`; never reused. Closed u
 - (bn) (closed 2027-01-02, 56ed724 and edeb821, wrong-numbers slices 1 and 2 — the quarter prints exactly and the field's text reads back as its number (slice 1), and an Update that did not change the weight keeps the stored load (slice 2) (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersFormatTests` and `WrongNumbersEditLoadTests`, except that the logger's Update calls the tested function, which no test shows, (f996); the feature's phone check is still to come; the entry, word for word: `UnitConversion.formatWeight` / `formatValue` print one decimal place after `toDisplay` rounds kg to quarter steps, so 2.25 kg shows as "2.2" and 1.25 kg as "1.2". Investigate every place it formats a kg value — especially logged loads in the logger and History for a kg user. Owner: `docs/features/logger.md` (display) and the formatter's callers. It is not only the display: `UnitConversion.formatValue` does not round-trip a quarter-kg value (61.25 shows as "61.2"), and the logger's edit path can STORE the rounded figure, 61.2, when it reads its field's text again. History's edit sheet is already guarded: it ignores a field text equal to its own current text, so an untouched load is never read again. (Scored 9 = how often 3 × how bad 3; no data loss.) Noted 2027-01-02: the format and the reading back are done (56ed724, slice 1 of "Wrong numbers"): 61.25 kg prints "61.25", and that text reads back as 61.25. What is left is an untouched Update in the logger's edit card, which still stores the load read from the shown value. It stays open until slice 2. (merged in: (un), 2026-12-31) (found 2026-10-06))
 - (f914) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the edit card takes its style from the set being edited, not from the variation picker (`docs/decisions.md` 2027-01-02); proven by the UI tests `WrongNumbersLoggerUITests`; the feature's phone check is still to come; the entry, word for word: The edit card can say "Per hand" for a barbell set: it takes its title from the variation selected, not from the set. (found 2026-12-30, the audits))
 - (f763) (closed 2027-01-02, edeb821, wrong-numbers slice 2 — the variation sheet's date line is the "Last time" block's heading, from the stored day; (lb), merged into it, is closed with it (`docs/decisions.md` 2027-01-02); proven by the UI test `WrongNumbersLoggerUITests.testVariationSheet_showsTheLastTimeBlocksHeading`; the feature's phone check is still to come; the entry, word for word: FitLog/FitLog/Views/ActiveWorkoutView.swift — The variation sheet's own last-time line ("3 Days Ago · Nov 1", recapDateLabel(contextDate)) still dates the same session by its FINISH in the phone's zone of now, while the "Last time · …" block on the same screen now uses the session's stored day. Before this slice, both used the session's start and finish in the phone's zone of now, so they disagreed only for a session crossing midnight (roadmap (lb), scored 2). Now they also disagree after any time-zone change that moves the finish to another calendar day than the stored day, e.g. block "Last time · Thu · Jul 16" vs sheet "… · Jul 17". Nothing is written. It also leaves decision (1) ("the stored day everywhere a day is shown") unmet on this screen. That may be planned for a later slice of the feature; the feature file is not in the repo, so this review can't tell. (score 6) The older half, from 2026-11-05: for a session that crosses midnight, the block's heading (the session's start) and the sheet's recap (its finish) can show different days (scored 2). The sheet writes a relative date with `RelativeDateTimeFormatter`, capitalized, while the block uses the shared date line (`ActiveWorkoutView` ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`. (merged in: (lb), 2026-12-31) (found 2026-12-18))
+- (f913) (closed 2027-01-02, 6cddf6f and 872a554, wrong-numbers slices 3 and 4 — a load Coach leaves out on a bodyweight exercise is stored as bodyweight (slice 3), and the sets already stored without a load are repaired, once at the app's start and after every restore (slice 4) (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersCoachBodyweightTests` and `WrongNumbersLoadRepairTests`, except that the app's start calls the repair, which no test shows; the feature's phone check is still to come; the entry, word for word: Coach logs pull-ups and dips with no load: the set shows "— × 8" and is missing from the added-load chart, because the tool's own text tells Coach to leave the load out. Volume is right. A test pins the wrong reading. The sets already stored this way are repaired too (operator, 2026-12-30). Noted 2027-01-02: new sets are done (6cddf6f, slice 3 of "Wrong numbers"): a load Coach leaves out on a bodyweight exercise reads "BW × 8" and is stored as 0, "bodyweight". What is left is the repair of the sets already stored without a load. It stays open until slice 4. (found 2026-12-30, the audits))
