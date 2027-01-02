@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — wrong-numbers, slice 6: two variations with the same name are refused, in Settings and by Coach, and a stored pair no longer crashes Progress or the routine's variation picker](#2027-01-02--wrong-numbers-slice-6-two-variations-with-the-same-name-are-refused-in-settings-and-by-coach-and-a-stored-pair-no-longer-crashes-progress-or-the-routines-variation-picker)
 - [2027-01-02 — wrong-numbers, slice 5: a day's volume weighs each workout with its own body weight, each Progress series and each Stats list is read once per draw, and the Progress lines are straight](#2027-01-02--wrong-numbers-slice-5-a-days-volume-weighs-each-workout-with-its-own-body-weight-each-progress-series-and-each-stats-list-is-read-once-per-draw-and-the-progress-lines-are-straight)
 - [2027-01-02 — wrong-numbers, slice 4: sets of a bodyweight exercise stored without a load are repaired, once at the app's start and after every restore](#2027-01-02--wrong-numbers-slice-4-sets-of-a-bodyweight-exercise-stored-without-a-load-are-repaired-once-at-the-apps-start-and-after-every-restore)
 - [2027-01-02 — wrong-numbers, slice 3: a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card and in the store](#2027-01-02--wrong-numbers-slice-3-a-load-coach-leaves-out-on-a-bodyweight-exercise-is-a-bodyweight-set-on-the-card-and-in-the-store)
@@ -505,7 +506,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 484 entries -->
+<!-- index: 485 entries -->
+
+---
+
+## 2027-01-02 — wrong-numbers, slice 6: two variations with the same name are refused, in Settings and by Coach, and a stored pair no longer crashes Progress or the routine's variation picker
+WHY: slice 6 of 6, the last, of the feature "wrong-numbers" (run 20270102-1006-wrong-numbers). The operator's decisions are in the entry "Wrong numbers: every figure is shown as it is stored, and worked out one way", below. That entry is not changed: this log is append-only, so slice 6's facts stand here. Its DECISION (4), two variations with the same name are refused and stored data never crashes the app, is now built. Built in 55c6392. Before:
+- nothing checked variation names at any entry, neither in Settings nor on Coach's path;
+- two places built a dictionary that crashes on a repeated key: Progress, at every draw of the overview, and the routine's variation picker. So a custom exercise with "Grip" and "grip" crashed Progress at every opening.
+BUILT — SLICE 6 (55c6392): two variations with the same name are refused, in Settings and by Coach, and an exercise already stored with such a pair no longer crashes Progress or the routine's variation picker.
+- (1) `CustomExerciseInput.resolveDimensions` refuses two variations with the same name and names both rows. Two names are the same when `NameRule.key` is equal (case, spaces and punctuation ignored: "Grip Width", "grip_width", "GripWidth"), or when both have the same stored key, which covers names with no letter or digit ("—" and "—"). A name without options is refused first, as before. The caller can leave the check out (`refusingSameNames`).
+- (2) Settings: Save stores nothing, keeps what was typed and shows the alert "Rename a variation" — "Two variations can't have the same name. Give each one its own name." An exercise that has sets skips the check. WHY: its variations can't be changed, and it must still be possible to rename it and change its defaults.
+- (3) Coach: `create_custom_exercise` and `set_custom_exercise_dimensions` refuse it at propose (a rejected card) and at confirm: "Variations 1 and 2 have the same name — give each its own name." That line and the no-options line come from one function, `CustomExerciseCreateValidator.dimensionRefusal`. `ConfirmedAgentWrite.swift` stays at its ceiling of 1,178 lines.
+- (4) `VariationDefaults.attributes(of:)` (`Utilities/VariationDefaults.swift`, new) gives an exercise's default choices, those of the FIRST of two variations of one key. `ProgressUI.defaultAttributes` and `VariationPickerSheet` both call it.
+- (5) `docs/features/exercise-catalog.md`, `docs/features/routines.md`, `docs/features/agent-layer.md` and `docs/features/coach.md` follow. Stored pairs are not repaired.
+THE TESTS: the new unit test classes `WrongNumbersVariationNamesTests` (4 tests), `WrongNumbersCoachVariationNamesTests` (3) and `WrongNumbersVariationDefaultsTests` (2), and the new UI test class `WrongNumbersExerciseUITests` (1 test). One new picture, `screenshots/wrong-numbers/wrong-numbers-03-exercise-same-variation-name-alert-dark.png`. Gate PASS (with warnings): it was the feature's full gate, with every UI test, and it passed on its first run. Eight plants RED. No schema change.
+REVIEW: one review, nothing blocking. Three findings, scores 2, 1 and 1, all below 8, so the code was left alone. They stand in `docs/roadmap.md`, word for word, as (f1004) to (f1006).
+KNOWN:
+- (1) No test shows that the screen leaves the check out for an exercise with sets, nor the routine's picker on screen for a stored pair (only that building it does not stop the app): no test seed holds such an exercise.
+- (2) A stored pair no longer crashes, but the screens can mix up its two variations: (f1004).
+- (3) How it works on the phone, and whether Coach passes the refusal on in plain words, is for the feature's phone check.
+ALSO RECORDED:
+- (1) The six slices of the feature are built: 56ed724, edeb821, 6cddf6f, 872a554, 89782f4 and 55c6392. The phone test is still to come. Item 3 of "NEXT — in order" in `docs/roadmap.md` is marked BUILT, not done; (f916) in it is still open.
+- (2) Roadmap follow-up (f912) is closed by this slice.
+- (3) New roadmap follow-ups: (f1002), the custom exercise screen stores the weight increment from its rounded display value; (f1003), two equal options inside one variation, and three dictionaries keyed by a workout's id; (f1004) to (f1006), from this slice's review. (f1007) to (f1009) stay free.
+- (4) The feature's ten phone checks (its section 12) are recorded, unticked, in `docs/device-signoff.md`.
 
 ---
 

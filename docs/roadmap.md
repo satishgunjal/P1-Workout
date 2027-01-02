@@ -15,10 +15,10 @@ stand in this file only until the next clean-up. A clean-up moves them, word for
 [`archive/roadmap-closed.md`](archive/roadmap-closed.md). It is due when this file is larger than 300 KB.
 It changes records only: no code, no gate.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f1001)`, is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(zz)`, then `(f703)`…`(f1006)`, is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end and, after a clean-up, in [`archive/roadmap-closed.md`](archive/roadmap-closed.md), so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(f1002)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
+follow-up is `(f1007)` — (ii) is skipped, and after (zz) the series goes on with a number, `(f703)`, `(f704)`, … (see
 the notes under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -40,8 +40,10 @@ design and its own phone test. The labels are notes under "Open follow-ups".
    hidden tabs stop redrawing. **BUILT** (2027-01-01 to 2027-01-02, slices 1 to 6 and slice 7, the phone fix; the last
    code commit 9da065a). The phone test passed on 2027-01-02: all eight checks are signed off in `docs/device-signoff.md`.
    Still open: what a hidden tab does when a set is saved, (f987).
-3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). Closed: (bn), (df), (f913), (f914),
-   (f915) and (f763) — see "Closed follow-up labels".
+3. **Wrong numbers** — (bn), (df), (f912), (f913), (f914), (f915), (f916). **BUILT** (2027-01-02, slices 1 to 6, the
+   last code commit 55c6392), not yet tried on the phone. The phone test is still to come: its ten checks are open in
+   `docs/device-signoff.md`. Closed: (bn), (df), (f912), (f913), (f914), (f915) and (f763) — see "Closed follow-up
+   labels". Still open: (f916), whether Stats shows a workout that has just ended; the operator checks it on the phone.
 4. **Coach's words match its tools** — (f757), (f902), (wo).
 5. **The tests** — fewer, shorter and faster tests; no change of the app.
 6. **Coach's new sign-in, without a server of the operator's** — it replaces the key server of (p). With it:
@@ -973,8 +975,6 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 #### 22. Progress and Stats
 
 **Before we go live**
-- (f912) Progress crashes at every opening when a custom exercise has two variations with one name ("Grip"
-  and "grip", or two equal names); the Routines screen has the same trap. (found 2026-12-30, the audits)
 - (f916) Stats may not show a workout that has just ended: nothing reads its workout figures again on return.
   Not proven; the operator checks it on the phone first.
   Noted 2027-01-02: not proven from the code. It stays open; the operator checks it on his phone after the Speed
@@ -1422,6 +1422,16 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
   HOW OFTEN 2 × HOW BAD 3. (score 6) See also (f858), which names the same gap. Owner: `docs/features/progress.md`.
   (found 2027-01-02)
 - (f1001) screenshots/progress/ — Decision 20 orders the nine pictures of screenshots/progress/ and screenshots/analytics/analytics-04-tab-icons-on-progress.png to be retaken. None of them is changed in the working tree, so the committed pictures were taken before the change to straight lines. docs/features/progress.md line 134 already says 'the pictures show the lines', which does not hold until they are retaken. The repo's /capture step runs before the gate, so this may simply still be to come. The app itself is not affected. (score 1) Noted 2027-01-02: eight of the ten were retaken after the review and are in 89782f4; the two left are (f999). Owner: `docs/features/progress.md`. (found 2027-01-02)
+- (f1002) The custom exercise screen stores the weight increment from its rounded display value on every Save, also one
+  that changed nothing (5 lbs becomes 2.25 kg for a kg user). From slice 6 of "Wrong numbers" (55c6392).
+  HOW OFTEN 2 × HOW BAD 2. (score 4) Owner: `docs/features/exercise-catalog.md`. (found 2027-01-02)
+- (f1003) Two equal options inside one variation are accepted and give two rows with one id; and three dictionaries of
+  `WorkoutRepository` keyed by a workout's id would trap on a backup file that holds one id twice. From slice 6 of
+  "Wrong numbers" (55c6392). Unscored, for the operator. Owner: `docs/features/exercise-catalog.md` for the first half,
+  `docs/features/settings-export.md` for the second. (found 2027-01-02)
+- (f1004) FitLog/FitLog/Views/RoutinesView.swift — The routine's variation picker no longer traps, but it still lists the variations with ForEach(id: \.key). Two variations of one key give two rows with the same identity, which SwiftUI does not support: it may draw the first variation twice or leave one out. Both rows also share one stored value, so one of the two pickers can hold a value that is not among its options. The read-only variations list of an exercise with sets (CustomExercisesView.swift:286) uses the same id. This touches only stored duplicates from before this build or from a restore. The test states that what the picker shows is not checked. (score 2) Owner: `docs/features/routines.md`. (found 2027-01-02)
+- (f1005) docs/features/exercise-catalog.md — The guard line says the UI test proves "the typed text kept". After OK the test reads back only the exercise's name. It does not check that the two variation names and their options are still there, so that part of the claim has no guard. From the code the text is kept: save() returns before any change of state. (score 1) Owner: `docs/features/exercise-catalog.md`. (found 2027-01-02)
+- (f1006) FitLog/FitLog/Agent/WriteToolExecutor.swift — The comment on setCustomExerciseDimensions still names a label without options as the only row refusal at propose. Two variations of the same name are now refused there too. The matching comments in ConfirmedAgentWrite and CustomExerciseCreateValidator were updated; this one was not. (score 1) Owner: `docs/features/agent-layer.md`. (found 2027-01-02)
 
 ## Known limitations, features, deferred work and candidates
 
@@ -1572,3 +1582,4 @@ Closed — detail in the archive and `docs/decisions.md`; never reused. Closed u
 - (f913) (closed 2027-01-02, 6cddf6f and 872a554, wrong-numbers slices 3 and 4 — a load Coach leaves out on a bodyweight exercise is stored as bodyweight (slice 3), and the sets already stored without a load are repaired, once at the app's start and after every restore (slice 4) (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersCoachBodyweightTests` and `WrongNumbersLoadRepairTests`, except that the app's start calls the repair, which no test shows; the feature's phone check is still to come; the entry, word for word: Coach logs pull-ups and dips with no load: the set shows "— × 8" and is missing from the added-load chart, because the tool's own text tells Coach to leave the load out. Volume is right. A test pins the wrong reading. The sets already stored this way are repaired too (operator, 2026-12-30). Noted 2027-01-02: new sets are done (6cddf6f, slice 3 of "Wrong numbers"): a load Coach leaves out on a bodyweight exercise reads "BW × 8" and is stored as 0, "bodyweight". What is left is the repair of the sets already stored without a load. It stays open until slice 4. (found 2026-12-30, the audits))
 - (f915) (closed 2027-01-02, 89782f4, wrong-numbers slice 5 — a day's volume weighs each set with the body weight its own workout stored, in Progress and in Coach's `get_variation_trend` (`docs/decisions.md` 2027-01-02); proven by the unit test `WrongNumbersProgressSeriesTests`; the feature's phone check is still to come; the entry, word for word: Two workouts in one day share one body weight, the first workout's, in Progress and in Coach's `get_variation_trend` (`WorkoutRepository.progressSeries`): the pull-up volume is wrong when the two stored different body weights. (found 2026-12-30, the audits))
 - (df) (closed 2027-01-02, 89782f4, wrong-numbers slice 5 — the row's sparkline and the detail's chart draw straight lines between the real points (`docs/decisions.md` 2027-01-02); it has no test of its own, the retaken pictures show the straight lines, and the two overview pictures not retaken are (f999); the feature's phone check is still to come; the entry, word for word: A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`, `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points. Owner: `docs/features/progress.md`. (found 2026-10-12))
+- (f912) (closed 2027-01-02, 55c6392, wrong-numbers slice 6 — two variations with the same name are refused, in Settings and by Coach, and an exercise already stored with such a pair no longer crashes Progress or the routine's variation picker (`docs/decisions.md` 2027-01-02); proven by the unit tests `WrongNumbersVariationNamesTests`, `WrongNumbersCoachVariationNamesTests` and `WrongNumbersVariationDefaultsTests` and the UI test `WrongNumbersExerciseUITests`, except the routine's picker on screen, which is in no test; what the screens show for a stored pair is (f1004); the feature's phone check is still to come; the entry, word for word: Progress crashes at every opening when a custom exercise has two variations with one name ("Grip" and "grip", or two equal names); the Routines screen has the same trap. (found 2026-12-30, the audits))
