@@ -20,6 +20,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2027-01-02 — wrong-numbers, slice 3: a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card and in the store](#2027-01-02--wrong-numbers-slice-3-a-load-coach-leaves-out-on-a-bodyweight-exercise-is-a-bodyweight-set-on-the-card-and-in-the-store)
 - [2027-01-02 — wrong-numbers, slice 2: the edit card follows the set it edits, an untouched weight is stored back as it was, and the variation sheet takes the block's heading](#2027-01-02--wrong-numbers-slice-2-the-edit-card-follows-the-set-it-edits-an-untouched-weight-is-stored-back-as-it-was-and-the-variation-sheet-takes-the-blocks-heading)
 - [2027-01-02 — Wrong numbers: every figure is shown as it is stored, and worked out one way](#2027-01-02--wrong-numbers-every-figure-is-shown-as-it-is-stored-and-worked-out-one-way)
 - [2027-01-02 — speed-health-coach-tabs, slice 7, the phone fix: a reading that Today is served is recorded once, and a reading that left Health access off is never served](#2027-01-02--speed-health-coach-tabs-slice-7-the-phone-fix-a-reading-that-today-is-served-is-recorded-once-and-a-reading-that-left-health-access-off-is-never-served)
@@ -502,7 +503,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 481 entries -->
+<!-- index: 482 entries -->
+
+---
+
+## 2027-01-02 — wrong-numbers, slice 3: a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card and in the store
+WHY: slice 3 of 6 of the feature "wrong-numbers" (run 20270102-1006-wrong-numbers). The operator's decisions are in the entry "Wrong numbers: every figure is shown as it is stored, and worked out one way", below. That entry is not changed: this log is append-only, so slice 3's facts stand here. The first half of its DECISION (2), Coach's left-out load on a bodyweight exercise is bodyweight, is now built; the second half, the repair of the stored sets, is not. Built in 6cddf6f. Before: the tools' text said "Omit or 0 for bodyweight", but a left-out load on a pull-up or dip reached the store as nil with the mode "external", and the card read "— × 8".
+BUILT — SLICE 3 (6cddf6f): a load Coach leaves out on a bodyweight exercise is a bodyweight set, on the card ("BW × 8") and in the store, for `log_set`, a set added to a finished workout, and `log_sets`.
+- (1) `AgentBodyweightLoad.kilograms(_:loadKind:)` (`Agent/AgentBodyweightLoad.swift`, new) is one pure function: nil on load kind `externalAdded` is 0, and everything else is unchanged.
+- (2) It is applied at three places: the card's text (`ConfirmedAgentWrite.summary`, from which the sets card's lines are cut), `confirmLogSet` (the workout in progress and a finished one) and `setsCardSets` (`log_sets`). Confirm stores `externalLoadKg` 0 and `loadMode` "bodyweight".
+- (3) The card's payload keeps `loadKg` nil, as the model gave it. Because Confirm applies the rule again, a card made before this build stores a bodyweight set too.
+- (4) Unchanged: a bench press with no load ("— × 5", nil, "external"), stack and band exercises, `edit_set`, `copy_workout`, `resolveLoadMode` and the tools' texts.
+- (5) `ConfirmedAgentWrite.swift` stays at its ceiling of 1,178 lines.
+- (6) `docs/features/agent-layer.md` follows.
+THE TESTS: the new unit test class `WrongNumbersCoachBodyweightTests` (8 tests). No existing test changed, no picture. Gate PASS (with warnings). Four plants RED. No schema change.
+REVIEW: one review, no finding.
+KNOWN:
+- (1) Sets already stored without a load are not repaired by this slice. Slice 4 does that, and LM6's added sentence comes with it.
+- (2) No test covers a left-out load on a stack or band exercise (`docs/features/agent-layer.md` marks it NO GUARD), nor on a custom exercise of kind `externalAdded` (the rule reads only the load kind).
+- (3) What Coach really sends on a phone is in no test; the feature's phone check tries it.
+ALSO RECORDED:
+- (1) Roadmap follow-up (f913) has a note from this slice and stays open until slice 4. Item 3 of "NEXT — in order" in `docs/roadmap.md` is not marked built.
+- (2) No new roadmap follow-up. (f997) to (f1001) stay free.
+- (3) Nothing is added to `docs/device-signoff.md` in this slice.
 
 ---
 

@@ -815,7 +815,10 @@ closed or merged note moves, word for word, to [`archive/roadmap-closed.md`](arc
 **Before we go live**
 - (f913) Coach logs pull-ups and dips with no load: the set shows "— × 8" and is missing from the added-load
   chart, because the tool's own text tells Coach to leave the load out. Volume is right. A test pins the wrong
-  reading. The sets already stored this way are repaired too (operator, 2026-12-30). (found 2026-12-30, the audits)
+  reading. The sets already stored this way are repaired too (operator, 2026-12-30).
+  Noted 2027-01-02: new sets are done (6cddf6f, slice 3 of "Wrong numbers"): a load Coach leaves out on a bodyweight
+  exercise reads "BW × 8" and is stored as 0, "bodyweight". What is left is the repair of the sets already stored
+  without a load. It stays open until slice 4. (found 2026-12-30, the audits)
 - (f915) Two workouts in one day share one body weight, the first workout's, in Progress and in Coach's
   `get_variation_trend` (`WorkoutRepository.progressSeries`): the pull-up volume is wrong when the two stored
   different body weights. (found 2026-12-30, the audits)
